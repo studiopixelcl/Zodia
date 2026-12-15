@@ -1,34 +1,45 @@
 "use client";
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { apiFetch } from '../../lib/api';
 import { CATEGORIZED_INTERESTS } from '../../lib/dating';
 import { calculateAstralProfile } from '../../lib/astrology';
+import { compressImage } from '../../lib/media-processor';
+import { getAstralAvatarDataUri, isPlaceholderImageUrl } from '../../lib/astral-avatar';
 import { ZodiacBadge } from '../../components/astral/ZodiacBadge';
-import { Sparkles, Camera, MapPin, Heart, ArrowRight, Check, Star, User, Compass, Calendar, AlertCircle } from 'lucide-react';
+import {
+  Sparkles, Camera, MapPin, Heart, ArrowRight, ArrowLeft,
+  Check, Calendar, User, Compass, MessageCircle, AlertCircle, Loader2
+} from 'lucide-react';
+
+const STEPS = [
+  { id: 'intro', label: 'Bienvenida' },
+  { id: 'essence', label: 'Esencia' },
+  { id: 'photo', label: 'Foto' },
+  { id: 'identity', label: 'Sintonía' },
+  { id: 'interests', label: 'Pasiones' }
+];
 
 export default function WelcomePage() {
   const { data: session, status } = useSession();
-  const router = useRouter();
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  // Control del flujo por turnos
+  const [stepIndex, setStepIndex] = useState(0);
+  const [stepError, setStepError] = useState('');
 
   // Campos de configuración
   const [dob, setDob] = useState('');
   const [name, setName] = useState('');
-  const [location, setLocation] = useState('Santiago, Chile');
+  const [location, setLocation] = useState('');
   const [intent, setIntent] = useState('Citas y Pareja');
-  const [bio, setBio] = useState('Amante de la astrología, la buena música y las conversaciones que duran hasta tarde ✨');
+  const [bio, setBio] = useState('');
   const [avatarSrc, setAvatarSrc] = useState(null);
-  const [selectedInterests, setSelectedInterests] = useState([
-    'Música indie',
-    'Café de especialidad',
-    'Astrología',
-    'Festivales en vivo'
-  ]);
+  const [selectedInterests, setSelectedInterests] = useState([]);
 
   // Cargar perfil al iniciar
   useEffect(() => {
@@ -60,12 +71,17 @@ export default function WelcomePage() {
           if (data.profile.location) setLocation(data.profile.location);
           if (data.profile.intent) setIntent(data.profile.intent);
           if (data.profile.bio) setBio(data.profile.bio);
-          if (data.profile.user_image || activeUser?.image) {
-            setAvatarSrc(data.profile.user_image || activeUser?.image);
+
+          const existingImg = data.profile.user_image || activeUser?.image;
+          if (existingImg && !isPlaceholderImageUrl(existingImg)) {
+            setAvatarSrc(existingImg);
           }
+
           if (data.profile.interests) {
             try {
-              const parsed = typeof data.profile.interests === 'string' ? JSON.parse(data.profile.interests) : data.profile.interests;
+              const parsed = typeof data.profile.interests === 'string'
+                ? JSON.parse(data.profile.interests)
+                : data.profile.interests;
               if (Array.isArray(parsed) && parsed.length > 0) setSelectedInterests(parsed);
             } catch {}
           }
@@ -74,13 +90,17 @@ export default function WelcomePage() {
             setDob(activeUser.dob);
           }
           setName(activeUser.name || '');
-          if (activeUser.image) setAvatarSrc(activeUser.image);
+          if (activeUser.image && !isPlaceholderImageUrl(activeUser.image)) {
+            setAvatarSrc(activeUser.image);
+          }
         }
       } catch (err) {
         console.error('Error cargando perfil:', err);
         if (activeUser) {
           setName(activeUser.name || '');
-          if (activeUser.image) setAvatarSrc(activeUser.image);
+          if (activeUser.image && !isPlaceholderImageUrl(activeUser.image)) {
+            setAvatarSrc(activeUser.image);
+          }
         }
       } finally {
         setLoading(false);
@@ -90,58 +110,83 @@ export default function WelcomePage() {
     loadProfile();
   }, [status, session]);
 
-  // Manejar cambio de foto de perfil
-  const handleAvatarChange = (e) => {
+  // Subir foto de perfil desde el dispositivo (con compresión WebP + Cloudflare R2)
+  const handleAvatarChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      alert('La imagen no debe superar los 3 MB.');
+    e.target.value = '';
+    setStepError('');
+
+    if (!file.type.startsWith('image/')) {
+      setStepError('Por favor selecciona una imagen válida desde tu dispositivo.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      setAvatarSrc(ev.target.result);
-    };
-    reader.readAsDataURL(file);
+
+    setIsUploadingPhoto(true);
+    try {
+      const { file: readyFile, previewUrl } = await compressImage(file, 1024, 0.85);
+      setAvatarSrc(previewUrl);
+
+      const formData = new FormData();
+      formData.append('file', readyFile);
+      formData.append('type', 'photo');
+
+      const uploadRes = await apiFetch('/api/upload', {
+        method: 'POST',
+        body: formData
+      });
+      const uploadData = await uploadRes.json().catch(() => ({}));
+      if (uploadRes.ok && uploadData?.url) {
+        setAvatarSrc(uploadData.url);
+      } else {
+        setStepError(uploadData?.error || 'No se pudo subir tu foto, pero puedes intentarlo más tarde desde tu Perfil.');
+      }
+    } catch {
+      setStepError('No pudimos procesar la imagen. Puedes configurarla más tarde desde tu Perfil.');
+    } finally {
+      setIsUploadingPhoto(false);
+    }
   };
 
-  // Alternar selección de etiqueta de interés
+  // Alternar etiqueta de interés
   const toggleInterest = (tag) => {
+    setStepError('');
     setSelectedInterests(prev => {
       if (prev.includes(tag)) {
         return prev.filter(t => t !== tag);
-      } else {
-        if (prev.length >= 12) {
-          alert('Puedes seleccionar hasta 12 intereses para mantener tu perfil enfocado.');
-          return prev;
-        }
-        return [...prev, tag];
       }
+      if (prev.length >= 12) {
+        setStepError('Puedes elegir hasta 12 intereses para mantener tu perfil enfocado.');
+        return prev;
+      }
+      return [...prev, tag];
     });
   };
 
-  // Guardar y continuar al Dashboard de Citas
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (!dob) {
-      alert('Por favor ingresa tu fecha de nacimiento. Es indispensable para calcular tu firma cósmica y tus afinidades.');
+  // Guardar y entrar a Zodia
+  const handleFinish = async (skipOptionalFields = false) => {
+    if (!dob || !name.trim()) {
+      setStepIndex(1);
+      setStepError('Tu nombre y fecha de nacimiento son necesarios para calcular tu carta astral.');
       return;
     }
 
     setIsSaving(true);
+    setStepError('');
 
     try {
+      const safeImage = (avatarSrc && !avatarSrc.startsWith('blob:')) ? avatarSrc : null;
+
       await apiFetch('/api/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           dob,
           name: name.trim() || session?.user?.name || 'Sintonizador',
-          location: location.trim(),
+          location: skipOptionalFields ? location.trim() : location.trim(),
           intent,
           bio: bio.trim(),
-          image: avatarSrc,
+          image: safeImage,
           interests: selectedInterests
         })
       });
@@ -153,42 +198,72 @@ export default function WelcomePage() {
             const parsed = JSON.parse(stored);
             parsed.name = name.trim() || parsed.name;
             parsed.dob = dob;
-            if (avatarSrc) parsed.image = avatarSrc;
+            if (safeImage) parsed.image = safeImage;
             localStorage.setItem('zodia_session', JSON.stringify(parsed));
 
-            // Sync directo e inmediato con D1
             const syncUrl = `/api/check-user?action=sync&email=${encodeURIComponent(parsed.email || `${parsed.id}@zodia.eter`)}&name=${encodeURIComponent(parsed.name || 'Sintonizador')}&image=${encodeURIComponent(parsed.image || '')}&dob=${encodeURIComponent(dob)}&id=${encodeURIComponent(parsed.id || '')}`;
             await apiFetch(syncUrl).catch(() => {});
           }
-        } catch {}
-      }
-
-      if (typeof window !== 'undefined') {
-        try {
           localStorage.removeItem('zodia_onboarding');
         } catch {}
       }
 
-      // Redirigir directamente al dashboard (pestaña citas)
       window.location.href = '/zodia/dashboard';
     } catch (err) {
       console.error('Error al guardar el perfil:', err);
       if (typeof window !== 'undefined') {
         try { localStorage.removeItem('zodia_onboarding'); } catch {}
       }
-      alert('Ocurrió un detalle al guardar tu perfil. Redirigiendo...');
       window.location.href = '/zodia/dashboard';
     } finally {
       setIsSaving(false);
     }
   };
 
+  // Avanzar al siguiente paso con validación solo en los campos obligatorios
+  const handleNext = () => {
+    setStepError('');
+
+    if (stepIndex === 1) {
+      if (!name.trim()) {
+        setStepError('Escribe tu nombre o alias para presentarte en Zodia.');
+        return;
+      }
+      if (!dob) {
+        setStepError('Selecciona tu fecha de nacimiento para calcular tu Signo Solar y Camino de Vida.');
+        return;
+      }
+    }
+
+    if (stepIndex < STEPS.length - 1) {
+      setStepIndex(prev => prev + 1);
+    } else {
+      handleFinish();
+    }
+  };
+
+  const handlePrev = () => {
+    setStepError('');
+    if (stepIndex > 0) {
+      setStepIndex(prev => prev - 1);
+    }
+  };
+
+  const handleSkipStep = () => {
+    setStepError('');
+    if (stepIndex < STEPS.length - 1) {
+      setStepIndex(prev => prev + 1);
+    } else {
+      handleFinish(true);
+    }
+  };
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center p-6 text-white text-center">
+      <div className="min-h-[100dvh] bg-[#050505] flex flex-col items-center justify-center p-6 text-white text-center">
         <div className="w-12 h-12 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin mb-4" />
         <h2 className="mystic-font text-xl text-cyan-300">Sincronizando con el Cosmos...</h2>
-        <p className="text-xs text-gray-400 mt-2">Calculando tu esencia cósmica</p>
+        <p className="text-xs text-gray-400 mt-2">Preparando tu bienvenida</p>
       </div>
     );
   }
@@ -201,165 +276,234 @@ export default function WelcomePage() {
     } catch {}
   }
 
-  const userSign = dynamicAstral?.sign || profile?.sign || null;
-  const userElement = dynamicAstral?.element || profile?.element || null;
+  const userSign = dynamicAstral?.sign || profile?.sign || 'Cosmos';
+  const userElement = dynamicAstral?.element || profile?.element || 'Éter';
   const lifePath = dynamicAstral?.lifePath || profile?.life_path_number || null;
   const archetype = dynamicAstral?.archetype || profile?.archetype || null;
 
+  const nativeAvatarFallback = getAstralAvatarDataUri({
+    name: name || 'Zodia',
+    sign: userSign,
+    element: userElement,
+    variant: 'avatar'
+  });
+
+  const currentStep = STEPS[stepIndex];
+  const isOptionalStep = stepIndex >= 2;
+  const progressPct = Math.round(((stepIndex + 1) / STEPS.length) * 100);
+
   return (
-    <div className="min-h-screen w-full bg-[#050505] text-white py-8 px-4 sm:px-6 relative overflow-x-hidden selection:bg-cyan-500 selection:text-black">
-      
-      {/* Luces de fondo cósmicas */}
-      <div className="fixed top-0 left-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="fixed bottom-10 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
+    <div className="min-h-[100dvh] w-full bg-[#050505] text-white flex flex-col justify-between relative overflow-x-hidden selection:bg-cyan-500 selection:text-black">
+      {/* Luces ambientales cósmicas */}
+      <div className="fixed top-0 left-1/4 w-80 h-80 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="fixed bottom-10 right-1/4 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
 
-      <div className="max-w-2xl mx-auto space-y-8 animate-fadeIn">
-        
-        {/* ── 1. CABECERA: BIENVENIDA & REVELACIÓN ASTRAL ── */}
-        <div className="text-center pt-2">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-bold uppercase tracking-widest mb-4 shadow-[0_0_20px_rgba(6,182,212,0.25)]">
-            <Sparkles size={14} className="text-amber-400 animate-spin" /> ¡Bienvenido/a a ZODIA!
-          </div>
-
-          <h1 className="text-3xl sm:text-5xl font-extrabold mystic-font text-transparent bg-clip-text bg-gradient-to-r from-white via-cyan-100 to-purple-200 tracking-wide leading-tight">
-            Tu Espejo Astral Ha Nacido
-          </h1>
-          <p className="text-sm sm:text-base text-gray-300 mt-3 max-w-lg mx-auto leading-relaxed font-light">
-            Tu fecha de nacimiento nos permite calcular tu mapa astral y la afinidad cósmica con personas en tu misma sintonía.
-          </p>
-
-          {/* Tarjeta de Revelación Cósmica Dinámica */}
-          {userSign && lifePath ? (
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 mt-6 p-4 sm:p-5 rounded-3xl bg-gradient-to-b from-[#0e1222] to-black border border-cyan-500/30 shadow-[0_0_35px_rgba(6,182,212,0.15)] text-left animate-fadeIn">
-              
-              {/* Signo Solar */}
-              <div className="flex items-center gap-3 p-2">
-                <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center shrink-0 shadow-inner">
-                  <ZodiacBadge sign={userSign} size="md" zoom={1.2} className="w-10 h-10" />
-                </div>
-                <div>
-                  <span className="text-[10px] text-cyan-400 uppercase font-bold tracking-wider block">Tu Signo Solar</span>
-                  <span className="text-base sm:text-lg font-bold text-white leading-tight">{userSign}</span>
-                  <span className="text-xs text-gray-400 font-light block mt-0.5">{userElement}</span>
-                </div>
-              </div>
-
-              {/* Camino de Vida */}
-              <div className="flex items-center gap-3 p-2 border-l border-white/10 pl-4">
-                <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 shadow-inner">
-                  <span className="mystic-font text-2xl sm:text-3xl text-amber-400 font-extrabold">{lifePath}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-amber-400 uppercase font-bold tracking-wider block">Camino de Vida</span>
-                  <span className="text-base sm:text-lg font-bold text-white leading-tight">Número {lifePath}</span>
-                  <span className="text-xs text-gray-400 font-light block mt-0.5 truncate max-w-[120px] sm:max-w-none">{archetype}</span>
-                </div>
-              </div>
-
-            </div>
-          ) : (
-            <div className="mt-6 p-4 rounded-3xl bg-amber-500/[0.08] border border-amber-500/30 text-amber-200 text-xs flex items-center justify-center gap-2">
-              <Sparkles size={16} className="text-amber-400 animate-spin" />
-              Ingresa tu fecha de nacimiento a continuación para descubrir tu Signo Solar y Número Sagrado.
-            </div>
-          )}
+      {/* ── BARRA SUPERIOR DE PROGRESO SUTIL ── */}
+      <header className="w-full max-w-xl mx-auto px-4 pt-5 pb-2 shrink-0">
+        <div className="flex items-center justify-between text-[11px] text-gray-400 mb-2">
+          <span className="font-mono uppercase tracking-widest text-cyan-300 flex items-center gap-1.5">
+            <Sparkles size={12} className="text-amber-400" /> Zodia
+          </span>
+          <span className="font-mono">
+            Paso {stepIndex + 1} de {STEPS.length} • {currentStep.label}
+          </span>
         </div>
+        <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-purple-500 rounded-full transition-all duration-500 ease-out"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      </header>
 
-        {/* ── 2. FORMULARIO PRINCIPAL DE BIENVENIDA ── */}
-        <form onSubmit={handleSubmit} className="space-y-8">
-          
-          {/* ── PASO OBLIGATORIO: FECHA DE NACIMIENTO ── */}
-          <div className="glass-panel p-6 sm:p-7 rounded-3xl border-2 border-sky-400/40 bg-gradient-to-b from-[#0b1220] via-[#070b14] to-black shadow-[0_0_40px_rgba(56,189,248,0.15)] space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-bold text-sky-300 uppercase tracking-wider flex items-center gap-2">
-                <Calendar size={18} className="text-sky-400" /> Fecha de Nacimiento (Paso Obligatorio)
-              </label>
-              <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40">
-                Imprescindible
-              </span>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed font-light">
-              La fecha y año son fundamentales para calcular las posiciones planetarias de tu nacimiento, tu regente cósmico y tu compatibilidad en la sección de Citas.
-            </p>
-            <div className="relative pt-1">
-              <input
-                type="date"
-                required
-                value={dob}
-                onChange={(e) => setDob(e.target.value)}
-                max={new Date().toISOString().split('T')[0]}
-                className="w-full bg-black/70 border border-sky-500/40 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 text-white rounded-2xl p-4 text-base font-semibold outline-none transition shadow-inner cursor-pointer"
-              />
-            </div>
-          </div>
+      {/* ── CONTENIDO DEL PASO ACTUAL (CENTRADO Y DIGERIBLE) ── */}
+      <main className="flex-1 w-full max-w-xl mx-auto px-4 py-4 flex flex-col justify-center">
+        <div key={currentStep.id} className="animate-fadeIn space-y-5">
 
-          {/* FOTO DE PERFIL & DATOS DE IDENTIDAD */}
-          <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-white/15 bg-gradient-to-b from-[#0a0d18] to-black space-y-6">
-            
-            <div className="text-center">
-              <h2 className="mystic-font text-xl text-white flex items-center justify-center gap-2">
-                <Camera className="text-cyan-400" size={20} /> Tu Foto de Presentación
-              </h2>
-              <p className="text-xs text-gray-400 mt-1">Una buena foto auténtica conecta de inmediato con almas afines</p>
-            </div>
+          {/* ══ PASO 0: BIENVENIDA E INTRODUCCIÓN ══ */}
+          {stepIndex === 0 && (
+            <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-cyan-500/25 bg-gradient-to-b from-[#0b1022] to-black/95 space-y-6 text-center shadow-[0_0_40px_rgba(6,182,212,0.12)]">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold uppercase tracking-widest">
+                <Sparkles size={13} className="text-amber-400" /> Bienvenido/a a Zodia
+              </div>
 
-            {/* Selector Central de Avatar */}
-            <div className="flex flex-col items-center justify-center">
-              <label className="relative block cursor-pointer group">
-                <input type="file" accept="image/*" hidden onChange={handleAvatarChange} />
-                
-                <div className="p-1 rounded-full bg-gradient-to-tr from-cyan-400 via-indigo-500 to-amber-300 shadow-[0_0_30px_rgba(6,182,212,0.35)] group-hover:scale-105 transition-transform duration-300">
-                  <img
-                    src={avatarSrc || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'Z')}&background=06b6d4&color=fff&bold=true`}
-                    alt="Avatar"
-                    className="w-28 h-28 sm:w-32 sm:h-32 rounded-full border-4 border-black object-cover bg-black"
-                  />
-                  <div className="absolute bottom-1 right-1 p-2.5 rounded-full bg-black/90 border border-cyan-400/50 text-cyan-300 shadow-lg group-hover:bg-cyan-500 group-hover:text-black transition-colors">
-                    <Camera size={16} />
+              <div className="space-y-2.5">
+                <h1 className="text-2xl sm:text-4xl font-extrabold mystic-font text-transparent bg-clip-text bg-gradient-to-r from-white via-cyan-100 to-purple-200 leading-tight">
+                  Conexiones reales guiadas por tu energía astral
+                </h1>
+                <p className="text-xs sm:text-sm text-gray-300 leading-relaxed font-light max-w-md mx-auto">
+                  En menos de un minuto crearemos tu perfil cósmico. Solo te pediremos lo esencial y podrás completar el resto cuando quieras.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 text-left pt-1">
+                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+                  <div className="p-2 rounded-xl bg-cyan-500/15 text-cyan-300 shrink-0">
+                    <Compass size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-bold text-white">1. Tu Espejo Astral</h3>
+                    <p className="text-[11px] text-gray-400 font-light mt-0.5">
+                      Calculamos tu Signo Solar, Elemento y Camino de Vida con tu fecha de nacimiento.
+                    </p>
                   </div>
                 </div>
-              </label>
-              <span className="text-xs text-cyan-300 font-semibold mt-3">
-                Toca la foto para subir tu imagen desde tu dispositivo
-              </span>
-            </div>
 
-            {/* Campos de Nombre y Ubicación */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <div>
-                <label className="block text-[11px] font-bold text-cyan-400 uppercase tracking-widest mb-1.5 pl-1">
-                  Tu Nombre o Alias
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Tu nombre"
-                  className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-cyan-400 outline-none transition shadow-inner"
-                />
-              </div>
+                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+                  <div className="p-2 rounded-xl bg-pink-500/15 text-pink-300 shrink-0">
+                    <Heart size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-bold text-white">2. Citas & Sinastría Real</h3>
+                    <p className="text-[11px] text-gray-400 font-light mt-0.5">
+                      Descubre personas reales ordenadas por compatibilidad astral y gustos compartidos.
+                    </p>
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-cyan-400 uppercase tracking-widest mb-1.5 pl-1 flex items-center gap-1">
-                  <MapPin size={12} /> Ciudad o Ubicación
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Ej: Santiago, Chile"
-                  className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-cyan-400 outline-none transition shadow-inner"
-                />
+                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+                  <div className="p-2 rounded-xl bg-purple-500/15 text-purple-300 shrink-0">
+                    <MessageCircle size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-bold text-white">3. Muro, Historias & Vínculos</h3>
+                    <p className="text-[11px] text-gray-400 font-light mt-0.5">
+                      Comparte momentos, consulta el Oráculo y conversa con tus matches en privado.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
+          )}
 
-            {/* ¿Qué buscas en Zodia? */}
-            <div>
-              <label className="block text-[11px] font-bold text-cyan-400 uppercase tracking-widest mb-2 pl-1 flex items-center gap-1">
-                <Heart size={12} className="text-pink-400" /> ¿Qué buscas en Zodia?
-              </label>
+          {/* ══ PASO 1: ESENCIA CÓSMICA (OBLIGATORIO: NOMBRE + FECHA) ══ */}
+          {stepIndex === 1 && (
+            <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-sky-400/35 bg-gradient-to-b from-[#0b1220] to-black/95 space-y-5 shadow-[0_0_40px_rgba(56,189,248,0.12)]">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="mystic-font text-xl sm:text-2xl text-white">Tu Esencia Cósmica</h2>
+                  <p className="text-xs text-gray-400 mt-0.5 font-light">
+                    Solo estos dos datos son obligatorios para activar tu carta natal.
+                  </p>
+                </div>
+                <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40 shrink-0">
+                  Obligatorio
+                </span>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-cyan-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                    <User size={13} /> ¿Cómo quieres que te llamen?
+                  </label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => { setName(e.target.value); setStepError(''); }}
+                    placeholder="Tu nombre o alias"
+                    className="w-full bg-black/70 border border-white/15 focus:border-cyan-400 rounded-2xl px-4 py-3.5 text-sm text-white placeholder:text-gray-500 outline-none transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-sky-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                    <Calendar size={13} /> Fecha de nacimiento
+                  </label>
+                  <input
+                    type="date"
+                    value={dob}
+                    onChange={(e) => { setDob(e.target.value); setStepError(''); }}
+                    max={new Date().toISOString().split('T')[0]}
+                    className="w-full bg-black/70 border border-sky-500/40 focus:border-sky-400 rounded-2xl px-4 py-3.5 text-sm text-white outline-none transition cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Revelación en vivo al elegir fecha */}
+              {dynamicAstral ? (
+                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 animate-fadeIn">
+                  <div className="flex items-center gap-2.5">
+                    <ZodiacBadge sign={userSign} size="sm" />
+                    <div>
+                      <span className="text-[10px] text-cyan-400 uppercase font-bold block">Signo Solar</span>
+                      <span className="text-sm font-bold text-white">{userSign}</span>
+                      <span className="text-[11px] text-gray-400 block">{userElement}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5 border-l border-white/10 pl-3">
+                    <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                      <span className="mystic-font text-lg text-amber-300 font-extrabold">{lifePath}</span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[10px] text-amber-400 uppercase font-bold block">Camino</span>
+                      <span className="text-sm font-bold text-white block">#{lifePath}</span>
+                      <span className="text-[10px] text-gray-400 block truncate">{archetype}</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 text-[11px] text-gray-400 text-center">
+                  Al ingresar tu fecha, revelaremos tu Signo y Camino de Vida aquí.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ══ PASO 2: FOTO DE PRESENTACIÓN (OPCIONAL) ══ */}
+          {stepIndex === 2 && (
+            <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-white/15 bg-gradient-to-b from-[#0a0d18] to-black/95 space-y-6 text-center">
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-white/10 text-gray-300 border border-white/15">
+                  Opcional
+                </span>
+                <h2 className="mystic-font text-xl sm:text-2xl text-white pt-1">Tu Foto de Presentación</h2>
+                <p className="text-xs text-gray-400 font-light max-w-xs mx-auto">
+                  Subir una foto real ayuda a conectar más rápido en Citas. Si prefieres, puedes hacerlo luego desde tu Perfil.
+                </p>
+              </div>
+
+              <div className="flex flex-col items-center justify-center py-2">
+                <label className="relative block cursor-pointer group">
+                  <input type="file" accept="image/*" hidden onChange={handleAvatarChange} disabled={isUploadingPhoto} />
+
+                  <div className="p-1 rounded-full bg-gradient-to-tr from-cyan-400 via-indigo-500 to-amber-300 shadow-[0_0_30px_rgba(6,182,212,0.3)] group-hover:scale-105 transition-transform duration-300">
+                    <img
+                      src={avatarSrc || nativeAvatarFallback}
+                      alt="Tu foto"
+                      className="w-32 h-32 sm:w-36 sm:h-36 rounded-full border-4 border-black object-cover bg-black"
+                    />
+                    <div className="absolute bottom-1 right-1 p-2.5 rounded-full bg-black/90 border border-cyan-400/60 text-cyan-300 shadow-lg group-hover:bg-cyan-500 group-hover:text-black transition-colors">
+                      {isUploadingPhoto ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
+                    </div>
+                  </div>
+                </label>
+
+                <span className="text-xs text-cyan-300 font-semibold mt-4">
+                  {isUploadingPhoto
+                    ? 'Optimizando y guardando tu imagen...'
+                    : avatarSrc
+                      ? '✓ Foto lista • Toca para cambiarla'
+                      : 'Toca el círculo para elegir una foto de tu dispositivo'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* ══ PASO 3: INTENCIÓN, CIUDAD Y BIO (OPCIONAL) ══ */}
+          {stepIndex === 3 && (
+            <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-white/15 bg-gradient-to-b from-[#0a0d18] to-black/95 space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="mystic-font text-xl sm:text-2xl text-white">¿Qué buscas en Zodia?</h2>
+                  <p className="text-xs text-gray-400 mt-0.5 font-light">
+                    Personaliza tu sintonía. Todo en este paso es opcional.
+                  </p>
+                </div>
+                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-white/10 text-gray-300 border border-white/15 shrink-0">
+                  Opcional
+                </span>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {[
                   { label: 'Citas y Pareja', desc: 'Romance y conexión' },
@@ -372,7 +516,7 @@ export default function WelcomePage() {
                     onClick={() => setIntent(opt.label)}
                     className={`p-3 rounded-2xl text-left transition-all border ${
                       intent === opt.label
-                        ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_15px_rgba(6,182,212,0.25)]'
+                        ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_15px_rgba(6,182,212,0.2)]'
                         : 'bg-black/40 border-white/10 text-gray-400 hover:text-white hover:border-white/20'
                     }`}
                   >
@@ -381,94 +525,156 @@ export default function WelcomePage() {
                   </button>
                 ))}
               </div>
-            </div>
 
-            {/* Biografía / Sobre mí */}
-            <div>
-              <label className="block text-[11px] font-bold text-cyan-400 uppercase tracking-widest mb-1.5 pl-1">
-                Sobre Mí (Presentación de Citas)
-              </label>
-              <textarea
-                rows={3}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder="Cuéntanos un poco sobre tus gustos, qué te hace reír o qué plan te gustaría tener en una primera cita..."
-                className="w-full bg-black/60 border border-white/10 rounded-2xl p-3.5 text-sm text-white focus:border-cyan-400 outline-none transition shadow-inner resize-none leading-relaxed"
-              />
-            </div>
-
-          </div>
-
-          {/* ── 3. ETIQUETAS DE GUSTOS & COMPATIBILIDAD ── */}
-          <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-cyan-500/30 bg-gradient-to-b from-[#0c0d1c] to-black space-y-6">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
               <div>
-                <h2 className="mystic-font text-xl text-white flex items-center gap-2">
-                  <Sparkles className="text-amber-400" size={20} /> Tus Pasiones & Estilo de Vida
-                </h2>
-                <p className="text-xs text-gray-300 mt-0.5">
-                  Estas etiquetas potenciarán directamente tu <strong>% de Afinidad</strong> con personas afines
-                </p>
+                <label className="block text-[11px] font-bold text-cyan-300 uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                  <MapPin size={12} /> Ciudad o ubicación
+                </label>
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="Ej: Santiago, Buenos Aires, Madrid..."
+                  className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white placeholder:text-gray-500 focus:border-cyan-400 outline-none transition"
+                />
               </div>
-              <span className="self-start sm:self-center px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold">
-                {selectedInterests.length} seleccionadas
-              </span>
+
+              <div>
+                <label className="block text-[11px] font-bold text-cyan-300 uppercase tracking-wider mb-1.5">
+                  Sobre ti (breve presentación)
+                </label>
+                <textarea
+                  rows={3}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Cuéntanos qué te apasiona o qué plan disfrutas en una primera cita..."
+                  className="w-full bg-black/60 border border-white/10 rounded-2xl p-3.5 text-sm text-white placeholder:text-gray-500 focus:border-cyan-400 outline-none transition resize-none leading-relaxed"
+                />
+              </div>
             </div>
+          )}
 
-            {/* Bloques por categoría */}
-            <div className="space-y-5">
-              {CATEGORIZED_INTERESTS.map((catGroup) => (
-                <div key={catGroup.category} className="space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300 pl-1">
-                    <span>{catGroup.icon}</span>
-                    <span>{catGroup.category}</span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {catGroup.tags.map((tag) => {
-                      const isSelected = selectedInterests.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => toggleInterest(tag)}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border ${
-                            isSelected
-                              ? 'bg-gradient-to-r from-cyan-500/30 to-purple-500/30 border-cyan-400 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)] scale-[1.03]'
-                              : 'bg-black/50 border-white/10 text-gray-400 hover:text-white hover:border-white/20'
-                          }`}
-                        >
-                          {isSelected && <Check size={12} className="text-cyan-300" />}
-                          {tag}
-                        </button>
-                      );
-                    })}
-                  </div>
+          {/* ══ PASO 4: PASIONES E INTERESES (OPCIONAL) ══ */}
+          {stepIndex === 4 && (
+            <div className="glass-panel p-5 sm:p-7 rounded-3xl border border-cyan-500/25 bg-gradient-to-b from-[#0c0d1c] to-black/95 space-y-4">
+              <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
+                <div>
+                  <h2 className="mystic-font text-xl text-white flex items-center gap-2">
+                    <Sparkles className="text-amber-400" size={18} /> Tus Pasiones
+                  </h2>
+                  <p className="text-xs text-gray-400 mt-0.5 font-light">
+                    Elige algunas etiquetas para mejorar tu % de afinidad (opcional).
+                  </p>
                 </div>
-              ))}
+                <span className="px-2.5 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-[11px] font-bold shrink-0">
+                  {selectedInterests.length}/12
+                </span>
+              </div>
+
+              <div className="space-y-4 max-h-[46vh] overflow-y-auto pr-1">
+                {CATEGORIZED_INTERESTS.map((catGroup) => (
+                  <div key={catGroup.category} className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                      <span>{catGroup.icon}</span>
+                      <span>{catGroup.category}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {catGroup.tags.map((tag) => {
+                        const isSelected = selectedInterests.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleInterest(tag)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1 border ${
+                              isSelected
+                                ? 'bg-gradient-to-r from-cyan-500/30 to-purple-500/30 border-cyan-400 text-white shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                                : 'bg-black/50 border-white/10 text-gray-400 hover:text-white hover:border-white/20'
+                            }`}
+                          >
+                            {isSelected && <Check size={11} className="text-cyan-300" />}
+                            {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
+          )}
 
-          </div>
+          {/* Mensaje de error integrado */}
+          {stepError && (
+            <div className="p-3 rounded-2xl bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs flex items-center gap-2 animate-fadeIn">
+              <AlertCircle size={15} className="text-rose-400 shrink-0" />
+              <span>{stepError}</span>
+            </div>
+          )}
+        </div>
+      </main>
 
-          {/* ── BOTÓN FINAL DE ACTIVACIÓN ── */}
-          <div className="pt-2">
+      {/* ── BARRA INFERIOR FIJA DE NAVEGACIÓN (THUMBS-FRIENDLY EN MÓVIL) ── */}
+      <footer className="sticky bottom-0 w-full bg-[#050505]/95 backdrop-blur-xl border-t border-white/10 px-4 py-3.5 shrink-0">
+        <div className="max-w-xl mx-auto space-y-2">
+          <div className="flex items-center gap-2.5">
+            {stepIndex > 0 && (
+              <button
+                type="button"
+                onClick={handlePrev}
+                disabled={isSaving || isUploadingPhoto}
+                className="px-4 py-3.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0"
+              >
+                <ArrowLeft size={15} /> Atrás
+              </button>
+            )}
+
             <button
-              type="submit"
-              disabled={isSaving}
-              className="btn-mystic w-full py-4 sm:py-5 rounded-2xl text-white font-extrabold tracking-widest text-sm uppercase flex items-center justify-center gap-3 shadow-[0_0_35px_rgba(6,182,212,0.4)] hover:scale-[1.01] transition-transform"
+              type="button"
+              onClick={handleNext}
+              disabled={isSaving || isUploadingPhoto}
+              className="btn-mystic flex-1 py-3.5 px-5 rounded-2xl text-white font-extrabold tracking-wider text-xs sm:text-sm uppercase flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(6,182,212,0.35)] disabled:opacity-50 transition"
             >
-              {isSaving ? "MANIFESTANDO PERFIL..." : "ACTIVAR MI PERFIL Y EXPLORAR CITAS"}
-              {!isSaving && <ArrowRight size={18} />}
+              {isSaving ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Activando tu Perfil...</span>
+                </>
+              ) : stepIndex === 0 ? (
+                <>
+                  <span>Comenzar</span>
+                  <ArrowRight size={16} />
+                </>
+              ) : stepIndex === STEPS.length - 1 ? (
+                <>
+                  <span>Activar y Entrar a Zodia</span>
+                  <ArrowRight size={16} />
+                </>
+              ) : (
+                <>
+                  <span>Siguiente</span>
+                  <ArrowRight size={16} />
+                </>
+              )}
             </button>
-            <p className="text-[11px] text-center text-gray-400 mt-3">
-              Podrás editar toda tu información y fotos en cualquier momento desde tu Perfil.
-            </p>
           </div>
 
-        </form>
-
-      </div>
+          {isOptionalStep && (
+            <div className="flex items-center justify-center">
+              <button
+                type="button"
+                onClick={handleSkipStep}
+                disabled={isSaving || isUploadingPhoto}
+                className="text-[11px] text-gray-400 hover:text-cyan-300 transition py-1 px-3"
+              >
+                {stepIndex === STEPS.length - 1
+                  ? 'Configurar más tarde y entrar a Zodia →'
+                  : 'Dejar para más tarde'}
+              </button>
+            </div>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }
