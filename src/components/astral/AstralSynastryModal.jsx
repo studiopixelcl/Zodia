@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { AstralPortalModal } from './AstralPortalModal';
 import { ZodiacBadge } from './ZodiacBadge';
+import { resolveAstralImage, getAstralAvatarDataUri } from '../../lib/astral-avatar';
 import { getZodiacSymbol, calculateResonance, ZODIAC_DETAILS, LIFE_PATH_DETAILS } from '../../lib/astrology';
 
 // Matriz de sinastría elemental completa
@@ -276,7 +277,7 @@ export function AstralSynastryModal({
           <div className="flex flex-col items-center gap-1">
             <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-600 shadow-[0_0_15px_rgba(6,182,212,0.5)]">
               <img
-                src={profileA?.user_image || profileA?.image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200'}
+                src={resolveAstralImage(profileA, 'avatar')}
                 alt="Tú"
                 className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-black"
               />
@@ -305,12 +306,12 @@ export function AstralSynastryModal({
           <div className="flex flex-col items-center gap-1">
             <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-purple-400 to-pink-500 shadow-[0_0_15px_rgba(236,72,153,0.5)]">
               <img
-                src={candidate.image || candidate.photos?.[0] || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200'}
+                src={resolveAstralImage(candidate, 'avatar')}
                 alt={candidate.name}
                 className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-black"
                 onError={(e) => {
                   e.target.onerror = null;
-                  e.target.src = 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=200&auto=format&fit=crop&q=80';
+                  e.target.src = getAstralAvatarDataUri({ name: candidate.name, sign: candidate.sign, element: candidate.element, variant: 'avatar' });
                 }}
               />
               <span className="absolute -bottom-1 -right-1 text-xs">

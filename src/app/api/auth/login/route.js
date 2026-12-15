@@ -1,5 +1,7 @@
 import { calculateAstralProfile } from '../../../../lib/astrology';
-import { hashPassword, verifyPassword } from '../../../../lib/auth-edge';
+import { hashPassword, verifyPassword, signSessionToken, buildSessionCookieHeader } from '../../../../lib/auth-edge';
+import { getDB } from '../../../../lib/cloudflare';
+import { ensureDatabaseSchema } from '../../../../lib/db-init';
 import { sendWelcomeEmail } from '../../../../lib/resend';
 
 export const runtime = 'edge';
@@ -8,15 +10,6 @@ const COOKIE_NAME = 'next-auth.session-token';
 
 // Memoria volátil para desarrollo local cuando D1 no está vinculado
 const localMockUsers = new Map();
-
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext()?.env?.DB ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * POST /api/auth/login
@@ -44,23 +37,9 @@ export async function POST(request) {
 
     const db = await getDB();
 
-    // Migraciones en segundo plano si la base de datos está disponible
+    // Asegurar esquema si la base de datos está disponible
     if (db) {
-      try {
-        await db.prepare("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'").run();
-      } catch {}
-      try {
-        await db.prepare("ALTER TABLE users ADD COLUMN ban_reason TEXT").run();
-      } catch {}
-      try {
-        await db.prepare("ALTER TABLE users ADD COLUMN password_hash TEXT").run();
-      } catch {}
-      try {
-        await db.prepare("ALTER TABLE users ADD COLUMN reset_code TEXT").run();
-      } catch {}
-      try {
-        await db.prepare("ALTER TABLE users ADD COLUMN reset_expires INTEGER").run();
-      } catch {}
+      await ensureDatabaseSchema(db);
     }
 
     // ─── MODO REGISTRO ────────────────────────────────────────────────────────
@@ -174,12 +153,12 @@ export async function POST(request) {
         dob: dob
       };
 
-      const cookieVal = encodeURIComponent(JSON.stringify(userSession));
+      const signedToken = await signSessionToken(userSession);
       const headers = new Headers();
       headers.set('Content-Type', 'application/json');
       headers.append(
         'Set-Cookie',
-        `${COOKIE_NAME}=${cookieVal}; Path=/; Max-Age=${30 * 24 * 60 * 60}; SameSite=Lax`
+        buildSessionCookieHeader(COOKIE_NAME, signedToken)
       );
 
       return new Response(JSON.stringify({
@@ -241,6 +220,12 @@ export async function POST(request) {
                 error: 'Contraseña incorrecta. Por favor verifica o usa "¿Olvidaste tu contraseña?".'
               }), { status: 401, headers: { 'Content-Type': 'application/json' } });
             }
+            // Migrar hashes legacy SHA-256 a PBKDF2 de forma transparente
+            if (!found.password_hash.startsWith('pbkdf2$')) {
+              const upgradedHash = await hashPassword(password);
+              await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+                .bind(upgradedHash, found.id).run().catch(() => {});
+            }
           }
         }
       } catch (dbErr) {
@@ -283,12 +268,12 @@ export async function POST(request) {
       dob: userBirthDate
     };
 
-    const cookieVal = encodeURIComponent(JSON.stringify(userSession));
+    const signedToken = await signSessionToken(userSession);
     const headers = new Headers();
     headers.set('Content-Type', 'application/json');
     headers.append(
       'Set-Cookie',
-      `${COOKIE_NAME}=${cookieVal}; Path=/; Max-Age=${30 * 24 * 60 * 60}; SameSite=Lax`
+      buildSessionCookieHeader(COOKIE_NAME, signedToken)
     );
 
     return new Response(JSON.stringify({

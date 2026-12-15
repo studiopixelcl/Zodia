@@ -1,17 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
+import { getDB } from '../../../lib/cloudflare';
+import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
 
 export const runtime = 'edge';
 
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext().env?.DB ?? null;
-  } catch {
-    return null;
-  }
-}
+const VALID_TYPES = new Set(['like', 'pass', 'superlike']);
 
 export async function GET(request) {
   const token = await getAuthUser(request);
@@ -24,33 +19,76 @@ export async function GET(request) {
   const myRawId = resolveUserId(token);
 
   if (!db) {
-    return NextResponse.json({ swipedIds: [], matches: [] });
+    try {
+      const { devStore } = await import('../../../lib/dev-store');
+      const myInteractions = (devStore.interactions || []).filter(
+        i => i.user_id === myId || i.user_id === myRawId
+      );
+      const swipedIds = myInteractions.map(i => i.target_id);
+      const myMatches = (devStore.resonances || []).filter(
+        r => r.user_a_id === myId || r.user_a_id === myRawId || r.user_b_id === myId || r.user_b_id === myRawId
+      );
+      const matchedSet = new Set(
+        myMatches.map(r => (r.user_a_id === myId || r.user_a_id === myRawId ? r.user_b_id : r.user_a_id))
+      );
+      const incomingLikes = (devStore.interactions || []).filter(
+        i =>
+          (i.target_id === myId || i.target_id === myRawId) &&
+          (i.type === 'like' || i.type === 'superlike') &&
+          !matchedSet.has(i.user_id)
+      );
+      return NextResponse.json({
+        swipedIds,
+        matches: myMatches,
+        incomingLikesCount: new Set(incomingLikes.map(i => i.user_id)).size
+      });
+    } catch {
+      return NextResponse.json({ swipedIds: [], matches: [], incomingLikesCount: 0 });
+    }
   }
 
   try {
+    await ensureDatabaseSchema(db);
+
     const interactions = await db.prepare(`
       SELECT target_id, type, created_at FROM interactions 
-      WHERE user_id = ? OR user_id = ?
+      WHERE user_id IN (?, ?)
     `).bind(myId, myRawId).all();
 
-    const swipedIds = (interactions.results || []).map(i => i.target_id);
+    const swipedIds = Array.from(new Set((interactions.results || []).map(i => i.target_id)));
 
     // Obtener matches mutuos confirmados
     const dbMatches = await db.prepare(`
       SELECT 
-        CASE WHEN user_a_id = ? THEN user_b_id ELSE user_a_id END AS match_id,
+        CASE WHEN user_a_id IN (?, ?) THEN user_b_id ELSE user_a_id END AS match_id,
         score, created_at
       FROM resonances
-      WHERE user_a_id = ? OR user_b_id = ?
-    `).bind(myId, myId, myId).all();
+      WHERE user_a_id IN (?, ?) OR user_b_id IN (?, ?)
+    `).bind(myId, myRawId, myId, myRawId, myId, myRawId).all();
+
+    const matchedIds = new Set((dbMatches.results || []).map(m => m.match_id).filter(Boolean));
+
+    // Contar cuántos sintonizadores reales nos dieron Like o Superlike y aún no son Match
+    const incomingRows = await db.prepare(`
+      SELECT DISTINCT i.user_id
+      FROM interactions i
+      INNER JOIN users u ON u.id = i.user_id
+      WHERE i.target_id IN (?, ?)
+        AND i.type IN ('like', 'superlike')
+        AND i.user_id NOT IN (?, ?)
+        AND COALESCE(u.status, 'active') = 'active'
+    `).bind(myId, myRawId, myId, myRawId).all().catch(() => ({ results: [] }));
+
+    const pendingIncoming = (incomingRows.results || []).filter(r => !matchedIds.has(r.user_id));
 
     return NextResponse.json({
       swipedIds,
-      matches: dbMatches.results || []
+      matches: dbMatches.results || [],
+      incomingLikesCount: pendingIncoming.length
     });
   } catch (err) {
     console.error("Error al consultar interacciones:", err);
-    return NextResponse.json({ swipedIds: [], matches: [] });
+    return NextResponse.json({ swipedIds: [], matches: [], incomingLikesCount: 0 });
   }
 }
 
@@ -75,96 +113,155 @@ export async function POST(request) {
   if (!targetUserId) {
     return NextResponse.json({ error: "targetUserId es requerido." }, { status: 400 });
   }
+  if (!VALID_TYPES.has(type)) {
+    return NextResponse.json({ error: "Tipo de interacción no válido." }, { status: 400 });
+  }
 
   let actualTargetId = targetUserId;
   let targetUserRow = null;
   if (db) {
+    await ensureDatabaseSchema(db);
     targetUserRow = await db.prepare(
-      "SELECT id, name, email FROM users WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))"
+      "SELECT id, name, nombre_actual, email FROM users WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))"
     ).bind(targetUserId, targetUserId.toLowerCase().trim()).first().catch(() => null);
     if (targetUserRow?.id) actualTargetId = targetUserRow.id;
   }
 
+  if (actualTargetId === myId || actualTargetId === myRawId) {
+    return NextResponse.json({ error: "No puedes interactuar con tu propio perfil." }, { status: 400 });
+  }
+
   let isMatch = false;
 
-  // Persistir en D1 si está disponible
-  if (db) {
+  if (!db) {
     try {
-      // Guardar la interacción (Like / Pass / Superlike)
-      await db.prepare(`
-        INSERT OR REPLACE INTO interactions (user_id, target_id, type)
-        VALUES (?, ?, ?)
-      `).bind(myId, actualTargetId, type).run();
+      const { devStore } = await import('../../../lib/dev-store');
+      devStore.interactions = (devStore.interactions || []).filter(
+        i => !((i.user_id === myId || i.user_id === myRawId) && (i.target_id === actualTargetId || i.target_id === targetUserId))
+      );
+      devStore.interactions.push({
+        user_id: myId,
+        target_id: actualTargetId,
+        type,
+        created_at: new Date().toISOString()
+      });
 
       if (type === 'like' || type === 'superlike') {
-        // Verificar si el otro usuario ya nos dio like en D1 (por ID canónico o raw)
-        const reverseLike = await db.prepare(`
-          SELECT id FROM interactions
-          WHERE user_id IN (?, ?) AND target_id IN (?, ?) AND type IN ('like', 'superlike')
-        `).bind(actualTargetId, targetUserId, myId, myRawId).first();
-
-        if (reverseLike) {
+        const reverse = devStore.interactions.find(
+          i =>
+            (i.user_id === actualTargetId || i.user_id === targetUserId) &&
+            (i.target_id === myId || i.target_id === myRawId) &&
+            (i.type === 'like' || i.type === 'superlike')
+        );
+        if (reverse) {
           isMatch = true;
-
-          // Registrar en resonances si no existe ya
-          const existingRes = await db.prepare(`
-            SELECT id FROM resonances
-            WHERE (user_a_id IN (?, ?) AND user_b_id IN (?, ?)) 
-               OR (user_a_id IN (?, ?) AND user_b_id IN (?, ?))
-          `).bind(
-            myId, myRawId, actualTargetId, targetUserId,
-            actualTargetId, targetUserId, myId, myRawId
-          ).first();
-
-          if (!existingRes) {
-            await db.prepare(`
-              INSERT INTO resonances (user_a_id, user_b_id, score)
-              VALUES (?, ?, ?)
-            `).bind(myId, actualTargetId, type === 'superlike' ? 98 : 88).run();
+          const exists = (devStore.resonances || []).some(
+            r =>
+              (r.user_a_id === myId && r.user_b_id === actualTargetId) ||
+              (r.user_a_id === actualTargetId && r.user_b_id === myId)
+          );
+          if (!exists) {
+            devStore.resonances.push({
+              user_a_id: myId,
+              user_b_id: actualTargetId,
+              score: type === 'superlike' ? 98 : 88,
+              created_at: new Date().toISOString()
+            });
           }
-
-          // Emitir notificaciones de Match Cósmico
-          const meUser = await db.prepare("SELECT name, nombre_actual FROM users WHERE id = ?").bind(myId).first().catch(() => null);
-          const myName = meUser?.nombre_actual || meUser?.name || token.name || 'Alguien';
-          const targetName = targetUserRow?.nombre_actual || targetUserRow?.name || 'Tu match';
-
-          await sendNotification({
-            db,
-            userId: actualTargetId,
-            title: '¡Nueva Resonancia Cósmica! ✨',
-            body: `${myName} ha sintonizado contigo en el Éter. ¡Hicieron Match!`,
-            url: `/zodia/dashboard?tab=vinculos&userId=${myId}`,
-            type: 'match'
-          });
-
-          await sendNotification({
-            db,
-            userId: myId,
-            title: '¡Nueva Resonancia Cósmica! ✨',
-            body: `Has conectado con ${targetName} en Zodia.`,
-            url: `/zodia/dashboard?tab=vinculos&userId=${actualTargetId}`,
-            type: 'match'
-          });
-        } else {
-          // Si aún no es match mutuo, avisar al destinatario del nuevo Like o Superlike
-          const meUser = await db.prepare("SELECT name, nombre_actual FROM users WHERE id = ?").bind(myId).first().catch(() => null);
-          const myName = meUser?.nombre_actual || meUser?.name || token.name || 'Alguien';
-
-          await sendNotification({
-            db,
-            userId: actualTargetId,
-            title: type === 'superlike' ? '¡Superlike Cósmico! ⭐' : '¡Nueva Sintonía Astral! ✨',
-            body: type === 'superlike'
-              ? `${myName} te ha enviado un Superlike desde el Éter.`
-              : `A un sintonizador le ha gustado tu energía cósmica en el Éter.`,
-            url: `/zodia/dashboard?tab=eter`,
-            type: 'like'
-          });
         }
       }
-    } catch (err) {
-      console.error("Error al persistir interacción en D1:", err);
+    } catch {}
+
+    return NextResponse.json({
+      success: true,
+      targetUserId: actualTargetId,
+      type,
+      isMatch
+    });
+  }
+
+  // Persistir en D1
+  try {
+    // Eliminar interacción previa con ese mismo usuario para evitar duplicados y permitir actualizar pass -> like
+    await db.prepare(`
+      DELETE FROM interactions
+      WHERE user_id IN (?, ?) AND target_id IN (?, ?)
+    `).bind(myId, myRawId, actualTargetId, targetUserId).run();
+
+    await db.prepare(`
+      INSERT INTO interactions (user_id, target_id, type)
+      VALUES (?, ?, ?)
+    `).bind(myId, actualTargetId, type).run();
+
+    if (type === 'like' || type === 'superlike') {
+      // Verificar si el otro usuario ya nos dio like o superlike en D1
+      const reverseLike = await db.prepare(`
+        SELECT id, type FROM interactions
+        WHERE user_id IN (?, ?) AND target_id IN (?, ?) AND type IN ('like', 'superlike')
+      `).bind(actualTargetId, targetUserId, myId, myRawId).first();
+
+      if (reverseLike) {
+        isMatch = true;
+
+        // Registrar en resonances si no existe ya
+        const existingRes = await db.prepare(`
+          SELECT id FROM resonances
+          WHERE (user_a_id IN (?, ?) AND user_b_id IN (?, ?)) 
+             OR (user_a_id IN (?, ?) AND user_b_id IN (?, ?))
+        `).bind(
+          myId, myRawId, actualTargetId, targetUserId,
+          actualTargetId, targetUserId, myId, myRawId
+        ).first();
+
+        if (!existingRes) {
+          const matchScore = (type === 'superlike' || reverseLike.type === 'superlike') ? 98 : 88;
+          await db.prepare(`
+            INSERT INTO resonances (user_a_id, user_b_id, score)
+            VALUES (?, ?, ?)
+          `).bind(myId, actualTargetId, matchScore).run();
+        }
+
+        // Emitir notificaciones de Match Cósmico
+        const meUser = await db.prepare("SELECT name, nombre_actual FROM users WHERE id = ?").bind(myId).first().catch(() => null);
+        const myName = meUser?.nombre_actual || meUser?.name || token.name || 'Alguien';
+        const targetName = targetUserRow?.nombre_actual || targetUserRow?.name || 'Tu match';
+
+        await sendNotification({
+          db,
+          userId: actualTargetId,
+          title: '¡Nueva Resonancia Cósmica! ✨',
+          body: `${myName} ha sintonizado contigo en el Éter. ¡Hicieron Match!`,
+          url: `/zodia/dashboard?tab=vinculos&userId=${myId}`,
+          type: 'match'
+        });
+
+        await sendNotification({
+          db,
+          userId: myId,
+          title: '¡Nueva Resonancia Cósmica! ✨',
+          body: `Has conectado con ${targetName} en Zodia.`,
+          url: `/zodia/dashboard?tab=vinculos&userId=${actualTargetId}`,
+          type: 'match'
+        });
+      } else {
+        // Si aún no es match mutuo, avisar al destinatario del nuevo Like o Superlike
+        const meUser = await db.prepare("SELECT name, nombre_actual FROM users WHERE id = ?").bind(myId).first().catch(() => null);
+        const myName = meUser?.nombre_actual || meUser?.name || token.name || 'Alguien';
+
+        await sendNotification({
+          db,
+          userId: actualTargetId,
+          title: type === 'superlike' ? '¡Superlike Cósmico! ⭐' : '¡Nueva Sintonía Astral! ✨',
+          body: type === 'superlike'
+            ? `${myName} te ha enviado un Superlike desde el Éter.`
+            : `A ${myName} le ha gustado tu energía cósmica en el Éter.`,
+          url: `/zodia/dashboard?tab=eter`,
+          type: 'like'
+        });
+      }
     }
+  } catch (err) {
+    console.error("Error al persistir interacción en D1:", err);
   }
 
   return NextResponse.json({
@@ -175,4 +272,97 @@ export async function POST(request) {
     matchedUser: isMatch ? targetUserRow : null,
     candidate: isMatch ? targetUserRow : null
   });
+}
+
+/**
+ * DELETE /api/interactions
+ * - ?targetUserId=<id>: revierte (Rewind) la última interacción con ese perfil si aún no es Match.
+ * - ?action=reset_passes: limpia todos los descartes ('pass') del usuario para volver a explorar perfiles.
+ */
+export async function DELETE(request) {
+  const token = await getAuthUser(request);
+  if (!token) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const action = searchParams.get('action');
+  const targetUserId = searchParams.get('targetUserId');
+
+  const db = await getDB();
+  const myId = await resolveCanonicalUserId(db, token);
+  const myRawId = resolveUserId(token);
+
+  if (!db) {
+    try {
+      const { devStore } = await import('../../../lib/dev-store');
+      if (action === 'reset_passes') {
+        devStore.interactions = (devStore.interactions || []).filter(
+          i => !((i.user_id === myId || i.user_id === myRawId) && i.type === 'pass')
+        );
+        return NextResponse.json({ success: true, action: 'reset_passes' });
+      }
+      if (targetUserId) {
+        devStore.interactions = (devStore.interactions || []).filter(
+          i => !((i.user_id === myId || i.user_id === myRawId) && i.target_id === targetUserId)
+        );
+        return NextResponse.json({ success: true, rewoundUserId: targetUserId });
+      }
+    } catch {}
+    return NextResponse.json({ success: true });
+  }
+
+  try {
+    await ensureDatabaseSchema(db);
+
+    if (action === 'reset_passes') {
+      const res = await db.prepare(`
+        DELETE FROM interactions
+        WHERE user_id IN (?, ?) AND type = 'pass'
+      `).bind(myId, myRawId).run();
+
+      return NextResponse.json({
+        success: true,
+        action: 'reset_passes',
+        cleared: res?.meta?.changes ?? 0
+      });
+    }
+
+    if (!targetUserId) {
+      return NextResponse.json({ error: "targetUserId o action=reset_passes requerido." }, { status: 400 });
+    }
+
+    let actualTargetId = targetUserId;
+    const targetRow = await db.prepare(
+      "SELECT id FROM users WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))"
+    ).bind(targetUserId, targetUserId.toLowerCase().trim()).first().catch(() => null);
+    if (targetRow?.id) actualTargetId = targetRow.id;
+
+    // No deshacer si ya existe un Match mutuo consolidado en resonances
+    const existingMatch = await db.prepare(`
+      SELECT id FROM resonances
+      WHERE (user_a_id IN (?, ?) AND user_b_id IN (?, ?))
+         OR (user_a_id IN (?, ?) AND user_b_id IN (?, ?))
+    `).bind(
+      myId, myRawId, actualTargetId, targetUserId,
+      actualTargetId, targetUserId, myId, myRawId
+    ).first().catch(() => null);
+
+    if (existingMatch) {
+      return NextResponse.json({ error: "No se puede deshacer un Match ya confirmado." }, { status: 409 });
+    }
+
+    await db.prepare(`
+      DELETE FROM interactions
+      WHERE user_id IN (?, ?) AND target_id IN (?, ?)
+    `).bind(myId, myRawId, actualTargetId, targetUserId).run();
+
+    return NextResponse.json({
+      success: true,
+      rewoundUserId: actualTargetId
+    });
+  } catch (err) {
+    console.error("Error en DELETE /api/interactions:", err);
+    return NextResponse.json({ error: "No se pudo revertir la interacción." }, { status: 500 });
+  }
 }

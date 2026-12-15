@@ -1,3 +1,5 @@
+import { signSessionToken, verifySessionToken, buildSessionCookieHeader } from '../../../../lib/auth-edge';
+
 export const runtime = 'edge';
 
 const COOKIE_NAME = 'next-auth.session-token';
@@ -33,16 +35,18 @@ export async function GET(req) {
       const sessionCookie = cookies[COOKIE_NAME];
       if (sessionCookie) {
         try {
-          const user = JSON.parse(sessionCookie);
-          return new Response(JSON.stringify({
-            user,
-            expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-          }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        } catch (e) {
-          // Ignorar cookie corrupta
+          const user = await verifySessionToken(sessionCookie);
+          if (user) {
+            return new Response(JSON.stringify({
+              user,
+              expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+            }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' }
+            });
+          }
+        } catch {
+          // Ignorar cookie inválida o expirada
         }
       }
       return new Response(JSON.stringify({}), {
@@ -119,12 +123,12 @@ export async function POST(req) {
           dob: dob
         };
 
-        const cookieVal = encodeURIComponent(JSON.stringify(user));
+        const signedToken = await signSessionToken(user);
         const headers = new Headers();
         headers.set('Content-Type', 'application/json');
         headers.append(
           'Set-Cookie',
-          `${COOKIE_NAME}=${cookieVal}; Path=/; Max-Age=${30 * 24 * 60 * 60}; SameSite=Lax`
+          buildSessionCookieHeader(COOKIE_NAME, signedToken)
         );
 
         return new Response(JSON.stringify({ url: '/zodia/dashboard', user }), {

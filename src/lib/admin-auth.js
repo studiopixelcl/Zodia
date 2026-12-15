@@ -1,48 +1,59 @@
+import { getEnvVar } from './cloudflare';
+import { signSessionToken, verifySessionToken } from './auth-edge';
+
 export const ADMIN_COOKIE_NAME = 'zodia_admin_token';
 
-// Credenciales por defecto configurables mediante variables de entorno
-export const DEFAULT_ADMIN_USER = process.env.ADMIN_USER || 'admin';
-export const DEFAULT_ADMIN_PASS = process.env.ADMIN_PASSWORD || 'studiopixel2026!';
+async function getAdminCredentials() {
+  const user = await getEnvVar('ADMIN_USER', 'admin');
+  const pass = await getEnvVar('ADMIN_PASSWORD', 'studiopixel2026!');
+  return { user, pass };
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
 
 /**
  * Valida si las credenciales coinciden con las del administrador
  */
-export function verifyAdminCredentials(username, password) {
+export async function verifyAdminCredentials(username, password) {
   if (!username || !password) return false;
-  return username.trim() === DEFAULT_ADMIN_USER && password.trim() === DEFAULT_ADMIN_PASS;
+  const { user, pass } = await getAdminCredentials();
+  return timingSafeEqual(username.trim(), user) && timingSafeEqual(password.trim(), pass);
 }
 
 /**
- * Verifica si la solicitud entrante tiene una cookie de administrador válida
+ * Verifica si la solicitud entrante tiene una cookie de administrador firmada y válida
  */
-export function checkAdminSession(request) {
+export async function checkAdminSession(request) {
   try {
     const cookieHeader = request.headers.get('cookie') || '';
     const match = cookieHeader.match(new RegExp(`${ADMIN_COOKIE_NAME}=([^;]+)`));
     if (!match || !match[1]) return false;
 
     const token = decodeURIComponent(match[1]);
-    const payload = JSON.parse(token);
+    const payload = await verifySessionToken(token);
+    if (!payload) return false;
 
-    if (payload.role === 'zodia_master_admin' && payload.user === DEFAULT_ADMIN_USER) {
-      if (payload.exp && Date.now() < payload.exp) {
-        return true;
-      }
-    }
-    return false;
+    const { user } = await getAdminCredentials();
+    return payload.role === 'zodia_master_admin' && payload.user === user;
   } catch {
     return false;
   }
 }
 
 /**
- * Genera la cookie de sesión de administrador
+ * Genera el token firmado de sesión de administrador (8 horas)
  */
-export function createAdminSessionPayload() {
-  const payload = {
+export async function createAdminSessionPayload() {
+  const { user } = await getAdminCredentials();
+  return signSessionToken({
     role: 'zodia_master_admin',
-    user: DEFAULT_ADMIN_USER,
-    exp: Date.now() + 8 * 60 * 60 * 1000 // 8 horas
-  };
-  return encodeURIComponent(JSON.stringify(payload));
+    user,
+  }, 8 * 60 * 60);
 }

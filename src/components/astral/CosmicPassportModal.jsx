@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { ZodiacBadge } from './ZodiacBadge';
 import { getZodiacSymbol } from '../../lib/astrology';
+import { resolveAstralImage } from '../../lib/astral-avatar';
 import { triggerHaptic, playMatchCelebrationSound } from '../../lib/sound-effects';
 
 export function CosmicPassportModal({ isOpen, onClose, profile, user }) {
@@ -15,9 +16,9 @@ export function CosmicPassportModal({ isOpen, onClose, profile, user }) {
   const cardRef = useRef(null);
 
   const userName = profile?.user_name || user?.name || 'Sintonizador Cósmico';
-  const userPhoto = (Array.isArray(profile?.photos) && profile.photos[0]) || profile?.photos || profile?.user_image || user?.image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600';
   const userSign = profile?.sign || 'Aries';
   const userElement = profile?.element || 'Fuego';
+  const userPhoto = resolveAstralImage({ ...profile, image: profile?.user_image || user?.image, name: userName, sign: userSign, element: userElement }, 'avatar');
   const userLifePath = profile?.life_path_number || profile?.lifePath || 7;
   const userArchetype = profile?.archetype || 'El Místico Intuitivo';
 
@@ -96,7 +97,7 @@ export function CosmicPassportModal({ isOpen, onClose, profile, user }) {
             <div className={`absolute inset-0 rounded-full bg-gradient-to-tr ${elementStyles.gradient} blur-md opacity-70 animate-pulse`} />
             <div className="relative w-full h-full rounded-full overflow-hidden border-2 border-white/80 p-0.5 bg-black shadow-2xl">
               <img
-                src={typeof userPhoto === 'string' ? userPhoto : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600'}
+                src={userPhoto}
                 alt={userName}
                 className="w-full h-full object-cover rounded-full"
               />

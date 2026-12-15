@@ -1,15 +1,13 @@
 import { hashPassword } from '../../../../lib/auth-edge';
+import { getDB } from '../../../../lib/cloudflare';
 import { sendPasswordResetEmail } from '../../../../lib/resend';
 
 export const runtime = 'edge';
 
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext()?.env?.DB ?? null;
-  } catch {
-    return null;
-  }
+function generateSixDigitPin() {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(100000 + (arr[0] % 900000));
 }
 
 /**
@@ -41,8 +39,8 @@ export async function POST(request) {
       const userId = cleanId.startsWith('tuner_') ? cleanId : 'tuner_' + cleanId;
       const userEmail = rawEmail.includes('@') ? rawEmail : `${userId}@zodia.eter`;
 
-      // Generar PIN cósmico de 6 dígitos
-      const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+      // Generar PIN cósmico criptográficamente seguro de 6 dígitos
+      const resetCode = generateSixDigitPin();
       const resetExpires = Date.now() + 15 * 60 * 1000; // 15 minutos
 
       let userName = rawEmail.split('@')[0];
@@ -92,8 +90,7 @@ export async function POST(request) {
 
       return new Response(JSON.stringify({
         success: true,
-        message: 'Código cósmico de recuperación enviado a tu correo.',
-        code: resetCode,
+        message: 'Si existe una cuenta asociada, hemos enviado un código cósmico de recuperación a tu correo.',
         expiresInMinutes: 15
       }), {
         status: 200,

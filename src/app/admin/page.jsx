@@ -12,7 +12,9 @@ import {
   Clock, 
   Sparkles,
   RefreshCw,
-  Eye
+  Eye,
+  Newspaper,
+  CheckCircle2
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 
@@ -66,6 +68,15 @@ export default function AdminDashboardPage() {
       iconColor: 'text-indigo-400'
     },
     {
+      title: 'Muro & Historias',
+      value: stats?.totalPosts ?? '...',
+      sub: `${stats?.activeStories ?? 0} historias 24h activas`,
+      icon: Newspaper,
+      color: 'from-purple-500/20 to-pink-500/10',
+      border: 'border-purple-500/30',
+      iconColor: 'text-purple-400'
+    },
+    {
       title: 'Cuentas Sancionadas',
       value: stats?.bannedUsers ?? 0,
       sub: 'Bloqueadas por moderación',
@@ -116,7 +127,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {cards.map((card, i) => {
           const Icon = card.icon;
           return (
@@ -140,7 +151,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Quick Links / Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link
           href="/admin/users"
           className="p-5 rounded-2xl bg-[#0a0e22] border border-cyan-500/15 hover:border-cyan-500/40 transition-all group flex flex-col justify-between"
@@ -179,6 +190,27 @@ export default function AdminDashboardPage() {
           </div>
           <div className="mt-4 flex items-center gap-1 text-xs text-indigo-400 font-medium">
             <span>Revisar chats activos</span>
+            <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/content"
+          className="p-5 rounded-2xl bg-[#0a0e22] border border-cyan-500/15 hover:border-purple-500/40 transition-all group flex flex-col justify-between"
+        >
+          <div>
+            <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-3 group-hover:scale-110 transition-transform">
+              <Newspaper className="w-5 h-5" />
+            </div>
+            <h3 className="text-base font-semibold text-white group-hover:text-purple-300 transition-colors">
+              Muro e Historias 24h
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Revisa y modera publicaciones del Muro Cósmico y fotos efímeras activas.
+            </p>
+          </div>
+          <div className="mt-4 flex items-center gap-1 text-xs text-purple-400 font-medium">
+            <span>Moderar contenido</span>
             <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
           </div>
         </Link>
@@ -237,12 +269,23 @@ export default function AdminDashboardPage() {
                   <tr key={user.id} className="hover:bg-slate-800/30 transition-colors">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center font-bold text-cyan-300 text-xs">
-                          {user.name ? user.name[0].toUpperCase() : 'Z'}
-                        </div>
+                        {user.image ? (
+                          <img
+                            src={user.image}
+                            alt={user.name}
+                            className="w-8 h-8 rounded-full object-cover border border-cyan-500/40 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center font-bold text-cyan-300 text-xs shrink-0">
+                            {user.name ? user.name[0].toUpperCase() : 'Z'}
+                          </div>
+                        )}
                         <div>
-                          <div className="font-medium text-white">{user.name}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">{user.id}</div>
+                          <div className="font-medium text-white flex items-center gap-1">
+                            <span>{user.name}</span>
+                            {user.is_verified && <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono">{user.email || user.id}</div>
                         </div>
                       </div>
                     </td>
@@ -272,7 +315,7 @@ export default function AdminDashboardPage() {
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <Link
-                        href="/admin/users"
+                        href={`/admin/users?userId=${encodeURIComponent(user.id)}`}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors text-[11px]"
                       >
                         <Eye className="w-3 h-3" />

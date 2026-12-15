@@ -1,18 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
+import { getDB } from '../../../lib/cloudflare';
+import { resolveAstralImage } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
 
 export const runtime = 'edge';
-
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext().env?.DB ?? null;
-  } catch {
-    return null;
-  }
-}
 
 // Fallback en memoria en desarrollo
 let devFeed = [];
@@ -99,11 +92,11 @@ export async function GET(request) {
         id: row.id,
         user_id: row.user_id,
         author_name: row.author_name,
-        author_image: row.author_image,
+        author_image: resolveAstralImage(row, 'avatar'),
         author_sign: row.author_sign,
         author_element: row.author_element,
         content: row.content,
-        media_url: row.media_url,
+        media_url: (row.media_url && !row.media_url.includes('unsplash.com')) ? row.media_url : null,
         vibe_tag: row.vibe_tag,
         poll,
         music_track,
@@ -160,14 +153,25 @@ export async function POST(request) {
       voters: {}
     } : null;
 
+    // Solo aceptar imágenes subidas desde el dispositivo (/zodia/api/media/... o fallback local data:image/...)
+    if (mediaUrl && typeof mediaUrl === 'string') {
+      const isUploadedMedia = mediaUrl.startsWith('/zodia/api/media/') || mediaUrl.startsWith('/api/media/') || (!db && mediaUrl.startsWith('data:image/'));
+      if (!isUploadedMedia) {
+        return NextResponse.json({ error: "Solo se permiten fotos subidas directamente desde tu dispositivo." }, { status: 400 });
+      }
+    }
+
     const newPostId = 'post_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+    const resolvedName = authorName || token.name || 'Sintonizador';
+    const resolvedSign = authorSign || 'Cosmos';
+    const resolvedElement = authorElement || 'Éter';
     const newPost = {
       id: newPostId,
       user_id: rawId,
-      author_name: authorName || token.name || 'Sintonizador',
-      author_image: authorImage || token.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(authorName || 'Z')}&background=06b6d4&color=fff`,
-      author_sign: authorSign || 'Capricornio',
-      author_element: authorElement || 'Tierra',
+      author_name: resolvedName,
+      author_image: resolveAstralImage({ image: authorImage || token.image, name: resolvedName, sign: resolvedSign, element: resolvedElement }, 'avatar'),
+      author_sign: resolvedSign,
+      author_element: resolvedElement,
       content: content.trim(),
       media_url: mediaUrl || null,
       vibe_tag: vibeTag || 'Reflexión ✨',
@@ -305,13 +309,15 @@ export async function POST(request) {
     }
 
     const commentId = 'com_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+    const resolvedComName = authorName || token.name || 'Sintonizador';
+    const resolvedComSign = authorSign || 'Cosmos';
     const newComment = {
       id: commentId,
       post_id: postId,
       user_id: rawId,
-      author_name: authorName || token.name || 'Sintonizador',
-      author_image: authorImage || token.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(authorName || 'Z')}&background=06b6d4&color=fff`,
-      author_sign: authorSign || 'Cosmos',
+      author_name: resolvedComName,
+      author_image: resolveAstralImage({ image: authorImage || token.image, name: resolvedComName, sign: resolvedComSign }, 'avatar'),
+      author_sign: resolvedComSign,
       content: content.trim(),
       created_at: new Date().toISOString()
     };

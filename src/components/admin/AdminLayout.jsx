@@ -13,7 +13,8 @@ import {
   ShieldCheck,
   Sparkles,
   Menu,
-  X
+  X,
+  Newspaper
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 
@@ -72,6 +73,7 @@ export default function AdminLayout({ children }) {
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { name: 'Sintonizadores (Cuentas)', href: '/admin/users', icon: Users },
     { name: 'Moderación de Chats', href: '/admin/conversations', icon: MessageSquare },
+    { name: 'Muro e Historias', href: '/admin/content', icon: Newspaper },
     { name: 'Mensajería y Difusión', href: '/admin/messaging', icon: Radio },
   ];
 

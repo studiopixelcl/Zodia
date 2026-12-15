@@ -2,7 +2,7 @@
 import React from 'react';
 import { User, Flame, BookOpen, Heart, Gamepad2, Sparkles } from 'lucide-react';
 
-export const BottomNav = ({ activeTab, setActiveTab }) => (
+export const BottomNav = ({ activeTab, setActiveTab, unreadMatchesCount = 0 }) => (
   <nav className="w-full max-w-sm sm:max-w-md mx-auto z-40 pointer-events-auto select-none" aria-label="Navegación principal">
     <div className="relative p-0.5 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-cyan-500/20 via-purple-500/25 to-pink-500/20 shadow-[0_10px_35px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
       <div className="flex justify-around items-center px-1 py-1 rounded-[15px] sm:rounded-[22px] bg-[#05070e]/95 border border-white/10">
@@ -28,12 +28,17 @@ export const BottomNav = ({ activeTab, setActiveTab }) => (
               {isActive && (
                 <span className="absolute -top-1 w-5 h-0.5 sm:h-1 rounded-full bg-cyan-400 shadow-[0_0_10px_#06b6d4] animate-pulse" />
               )}
-              <div className={`p-1.5 sm:p-2 rounded-xl transition-all duration-300 ${
+              <div className={`relative p-1.5 sm:p-2 rounded-xl transition-all duration-300 ${
                 isActive
                   ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/50 shadow-[0_0_15px_rgba(6,182,212,0.45)]'
                   : 'bg-transparent'
               }`}>
                 {icon}
+                {id === 'vinculos' && unreadMatchesCount > 0 && (
+                  <span className="absolute -top-1 -right-1 px-1 min-w-[16px] h-[16px] rounded-full bg-pink-500 text-white text-[9px] font-black flex items-center justify-center shadow-[0_0_10px_rgba(236,72,153,0.8)]">
+                    {unreadMatchesCount > 99 ? '99+' : unreadMatchesCount}
+                  </span>
+                )}
               </div>
               <span className={`text-[8px] sm:text-[9px] tracking-wider uppercase mt-0.5 font-semibold transition-colors ${
                 isActive ? 'text-cyan-300 font-extrabold' : 'text-gray-400'

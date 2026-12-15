@@ -1,22 +1,15 @@
 import { checkAdminSession } from '../../../../lib/admin-auth';
+import { getDB } from '../../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../../lib/db-init';
+import { resolveAstralImage } from '../../../../lib/astral-avatar';
 
 export const runtime = 'edge';
 
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext()?.env?.DB ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * GET /api/admin/conversations - Ver lista de conversaciones o mensajes de un chat entre usuarios reales
+ * GET /api/admin/conversations - Lista conversaciones reales o mensajes de un chat específico
  */
 export async function GET(request) {
-  if (!checkAdminSession(request)) {
+  if (!(await checkAdminSession(request))) {
     return new Response(JSON.stringify({ error: 'No autorizado' }), { status: 401 });
   }
 
@@ -29,14 +22,13 @@ export async function GET(request) {
     try {
       const { devStore } = await import('../../../../lib/dev-store');
       if (userA && userB) {
-        const msgs = (devStore.messages || []).filter(m => 
+        const msgs = (devStore.messages || []).filter(m =>
           (m.sender_id === userA && m.receiver_id === userB) ||
           (m.sender_id === userB && m.receiver_id === userA)
         );
         return new Response(JSON.stringify({ messages: msgs }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
 
-      // Agrupar mensajes en devStore
       const pairs = new Map();
       for (const m of (devStore.messages || [])) {
         if (m.sender_id.startsWith('candidate_') || m.receiver_id.startsWith('candidate_')) continue;
@@ -67,14 +59,14 @@ export async function GET(request) {
   try {
     await ensureDatabaseSchema(db);
 
-    // Si se solicitan los mensajes de un chat específico
     if (userA && userB) {
       const messages = await db.prepare(`
         SELECT 
           m.id, 
           m.sender_id, 
           m.receiver_id, 
-          COALESCE(m.content, m.contenido) as content, 
+          m.content, 
+          m.is_read,
           m.created_at,
           COALESCE(NULLIF(u_sender.nombre_actual, ''), NULLIF(u_sender.nombre_completo, ''), NULLIF(u_sender.name, ''), u_sender.email, m.sender_id) as sender_name,
           COALESCE(u_sender.avatar_url, u_sender.image) as sender_image
@@ -82,8 +74,8 @@ export async function GET(request) {
         LEFT JOIN users u_sender ON u_sender.id = m.sender_id
         WHERE (m.sender_id = ? AND m.receiver_id = ?) 
            OR (m.sender_id = ? AND m.receiver_id = ?)
-        ORDER BY m.created_at ASC
-        LIMIT 100
+        ORDER BY m.id ASC
+        LIMIT 200
       `).bind(userA, userB, userB, userA).all();
 
       return new Response(JSON.stringify({ messages: messages?.results || [] }), {
@@ -92,16 +84,16 @@ export async function GET(request) {
       });
     }
 
-    // Listar las conversaciones agrupadas únicamente entre usuarios reales
     const convs = await db.prepare(`
       SELECT 
         MIN(m.sender_id, m.receiver_id) as user_a_id,
         MAX(m.sender_id, m.receiver_id) as user_b_id,
-        COALESCE(NULLIF(u1.nombre_actual, ''), NULLIF(u1.nombre_completo, ''), NULLIF(u1.name, ''), u1.email, 'Sintonizador A') as user_a_name,
-        COALESCE(NULLIF(u2.nombre_actual, ''), NULLIF(u2.nombre_completo, ''), NULLIF(u2.name, ''), u2.email, 'Sintonizador B') as user_b_name,
+        COALESCE(NULLIF(u1.nombre_actual, ''), NULLIF(u1.nombre_completo, ''), NULLIF(u1.name, ''), u1.email, MIN(m.sender_id, m.receiver_id)) as user_a_name,
+        COALESCE(NULLIF(u2.nombre_actual, ''), NULLIF(u2.nombre_completo, ''), NULLIF(u2.name, ''), u2.email, MAX(m.sender_id, m.receiver_id)) as user_b_name,
         COALESCE(u1.avatar_url, u1.image) as user_a_image,
         COALESCE(u2.avatar_url, u2.image) as user_b_image,
         COUNT(m.id) as message_count,
+        MAX(m.id) as last_msg_id,
         MAX(m.created_at) as last_activity
       FROM messages m
       LEFT JOIN users u1 ON u1.id = MIN(m.sender_id, m.receiver_id)
@@ -113,11 +105,29 @@ export async function GET(request) {
         AND m.sender_id != 'zodia_bot' 
         AND m.receiver_id != 'zodia_bot'
       GROUP BY MIN(m.sender_id, m.receiver_id), MAX(m.sender_id, m.receiver_id)
-      ORDER BY last_activity DESC
-      LIMIT 50
+      ORDER BY last_msg_id DESC
+      LIMIT 60
     `).all();
 
-    return new Response(JSON.stringify({ conversations: convs?.results || [] }), {
+    const rows = convs?.results || [];
+    const lastIds = rows.map(r => r.last_msg_id).filter(Boolean);
+    let lastMsgMap = new Map();
+
+    if (lastIds.length > 0) {
+      const lastMsgs = await db.prepare(`
+        SELECT id, content FROM messages WHERE id IN (${lastIds.map(() => '?').join(',')})
+      `).bind(...lastIds).all().catch(() => ({ results: [] }));
+      lastMsgMap = new Map((lastMsgs.results || []).map(m => [m.id, m.content]));
+    }
+
+    const conversations = rows.map(r => ({
+      ...r,
+      user_a_image: resolveAstralImage({ image: r.user_a_image, name: r.user_a_name }, 'avatar'),
+      user_b_image: resolveAstralImage({ image: r.user_b_image, name: r.user_b_name }, 'avatar'),
+      last_message: lastMsgMap.get(r.last_msg_id) || ''
+    }));
+
+    return new Response(JSON.stringify({ conversations }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -128,21 +138,37 @@ export async function GET(request) {
 }
 
 /**
- * DELETE /api/admin/conversations - Borrar un mensaje individual por moderación
+ * DELETE /api/admin/conversations
+ * - ?messageId=<id>: elimina un mensaje individual
+ * - ?userA=<id>&userB=<id>: elimina toda la conversación entre ambos usuarios
  */
 export async function DELETE(request) {
-  if (!checkAdminSession(request)) {
+  if (!(await checkAdminSession(request))) {
     return new Response(JSON.stringify({ error: 'No autorizado' }), { status: 401 });
   }
 
   try {
     const { searchParams } = new URL(request.url);
     const messageId = searchParams.get('messageId');
-    if (!messageId) {
-      return new Response(JSON.stringify({ error: 'messageId requerido' }), { status: 400 });
-    }
+    const userA = searchParams.get('userA');
+    const userB = searchParams.get('userB');
 
     const db = await getDB();
+
+    if (userA && userB) {
+      if (db) {
+        await db.prepare(`
+          DELETE FROM messages
+          WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
+        `).bind(userA, userB, userB, userA).run();
+      }
+      return new Response(JSON.stringify({ success: true, clearedChat: true }), { status: 200 });
+    }
+
+    if (!messageId) {
+      return new Response(JSON.stringify({ error: 'messageId o userA+userB requerido' }), { status: 400 });
+    }
+
     if (db) {
       await db.prepare("DELETE FROM messages WHERE id = ?").bind(messageId).run();
     }

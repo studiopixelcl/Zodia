@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Sparkles, MessageCircle, ArrowRight, Heart, Star, X } from 'lucide-react';
 import { ZodiacBadge } from './ZodiacBadge';
 import { getZodiacSymbol } from '../../lib/astrology';
+import { resolveAstralImage } from '../../lib/astral-avatar';
 import { playMatchCelebrationSound } from '../../lib/sound-effects';
 
 export const MatchCelebrationModal = ({
@@ -66,7 +67,7 @@ export const MatchCelebrationModal = ({
           <div className="relative group">
             <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 border-cyan-400 p-1 shadow-[0_0_30px_rgba(6,182,212,0.6)] bg-black">
               <img
-                src={typeof userAvatar === 'string' ? userAvatar.replace(/w=\d+/, 'w=1200') : (userAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1200')}
+                src={resolveAstralImage({ ...userProfile, image: userAvatar }, 'avatar')}
                 alt="Tú"
                 className="w-full h-full object-cover object-[center_18%] rounded-full"
               />
@@ -91,7 +92,7 @@ export const MatchCelebrationModal = ({
           <div className="relative group">
             <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 border-pink-500 p-1 shadow-[0_0_30px_rgba(236,72,153,0.6)] bg-black">
               <img
-                src={candidate.image ? candidate.image.replace(/w=\d+/, 'w=1200') : (candidate.photos?.[0] || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1200')}
+                src={resolveAstralImage(candidate, 'avatar')}
                 alt={candidate.name}
                 className="w-full h-full object-cover object-[center_18%] rounded-full"
               />
@@ -100,7 +101,7 @@ export const MatchCelebrationModal = ({
               {candidateSymbol}
             </div>
             <span className="text-[11px] font-bold text-gray-300 mt-2 block truncate max-w-[90px]">
-              {candidate.name.split(' ')[0]}
+              {(candidate.name || 'Sintonizador').split(' ')[0]}
             </span>
           </div>
         </div>
@@ -120,7 +121,7 @@ export const MatchCelebrationModal = ({
         <div className="space-y-2.5 pt-2">
           <button
             onClick={() => onStartChat(candidate)}
-            className="btn-mystic w-full py-3.5 rounded-2xl text-white font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 shadow-[0_0_30px_rgba(6,182,212,0.5)] hover:scale-102 transition"
+            className="btn-mystic w-full py-3.5 rounded-2xl text-white font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 shadow-[0_0_30px_rgba(6,182,212,0.5)] hover:scale-[1.02] transition"
           >
             <MessageCircle size={18} /> Enviar Mensaje Cósmico Ahora
           </button>

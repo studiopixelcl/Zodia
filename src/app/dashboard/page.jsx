@@ -46,10 +46,11 @@ export default function Dashboard() {
   const [activeTab,      setActiveTab]      = useState('espejo');
   const [selectedUserId, setSelectedUserId] = useState(null);
 
-  // Estados de Notificaciones Cósmicas In-App
-  const [notifications,    setNotifications]    = useState([]);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
-  const [isNotifDrawerOpen, setIsNotifDrawerOpen] = useState(false);
+  // Estados de Notificaciones Cósmicas In-App y Mensajes No Leídos
+  const [notifications,      setNotifications]      = useState([]);
+  const [unreadNotifCount,   setUnreadNotifCount]   = useState(0);
+  const [unreadMatchesCount, setUnreadMatchesCount] = useState(0);
+  const [isNotifDrawerOpen,  setIsNotifDrawerOpen]  = useState(false);
 
   // Estados de Gamificación, Modo 432Hz y Modo Offline
   const [isStreakModalOpen, setIsStreakModalOpen] = useState(false);
@@ -78,6 +79,26 @@ export default function Dashboard() {
       window.removeEventListener('online', updateOnline);
       window.removeEventListener('offline', updateOnline);
     };
+  }, []);
+
+  // ── Sincronización ligera de mensajes no leídos para el badge de Matches ─────
+  useEffect(() => {
+    const syncUnreadChats = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const res = await apiFetch('/api/vinculos');
+        if (res.ok) {
+          const list = await res.json();
+          if (Array.isArray(list)) {
+            const totalUnread = list.reduce((sum, item) => sum + Number(item.unreadCount || 0), 0);
+            setUnreadMatchesCount(totalUnread);
+          }
+        }
+      } catch {}
+    };
+    syncUnreadChats();
+    const timer = setInterval(syncUnreadChats, 15000);
+    return () => clearInterval(timer);
   }, []);
 
   // ── Sincronización de URL inicial y control de retroceso en móviles ────────
@@ -167,12 +188,6 @@ export default function Dashboard() {
     }
 
     if (!activeUser && status !== 'authenticated') return;
-
-    if (activeUser && typeof document !== 'undefined') {
-      try {
-        document.cookie = `next-auth.session-token=${encodeURIComponent(JSON.stringify(activeUser))}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
-      } catch {}
-    }
 
     // Sincronización directa e inmediata con Cloudflare D1
     if (activeUser && (activeUser.email || activeUser.id)) {
@@ -434,6 +449,7 @@ export default function Dashboard() {
             }}
             profile={profile}
             currentUser={currentUser}
+            onUnreadCountChange={setUnreadMatchesCount}
           />
         )}
         {activeTab === 'feed' && (
@@ -449,7 +465,7 @@ export default function Dashboard() {
       {/* Nav Inferior en su propio espacio (NUNCA tapa ni invade el contenido) */}
       {!isGameActive && (
         <footer className="shrink-0 w-full px-2 pt-1.5 pb-2 sm:pb-3 z-30 bg-[#030308]/95 backdrop-blur-2xl border-t border-white/5">
-          <BottomNav activeTab={activeTab} setActiveTab={handleSwitchTab} />
+          <BottomNav activeTab={activeTab} setActiveTab={handleSwitchTab} unreadMatchesCount={unreadMatchesCount} />
         </footer>
       )}
 

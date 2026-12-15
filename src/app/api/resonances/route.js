@@ -1,18 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
+import { getDB } from '../../../lib/cloudflare';
 import { calculateResonance } from '../../../lib/astrology';
+import { extractRealPhotos, getAstralAvatarDataUri } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 
 export const runtime = 'edge';
-
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext().env?.DB ?? null;
-  } catch {
-    return null;
-  }
-}
 
 export async function GET(request) {
   const token = await getAuthUser(request);
@@ -21,6 +14,7 @@ export async function GET(request) {
   }
 
   const { searchParams } = new URL(request.url);
+  const mode = searchParams.get('mode')?.toLowerCase() || 'deck'; // 'deck' | 'likes' | 'radar'
   const search = searchParams.get('search')?.toLowerCase()?.trim() || '';
   const elementFilter = searchParams.get('element')?.toLowerCase() || 'todos';
   const signFilter = searchParams.get('sign')?.toLowerCase() || 'todos';
@@ -44,6 +38,8 @@ export async function GET(request) {
   let myProfile = defaultMyProfile;
   let othersList = [];
   let matchedIds = new Set();
+  const mySwipesMap = new Map();
+  const incomingLikesMap = new Map();
 
   if (db) {
     try {
@@ -68,9 +64,35 @@ export async function GET(request) {
         SELECT CASE WHEN user_a_id IN (?, ?) THEN user_b_id ELSE user_a_id END AS other_id
         FROM resonances
         WHERE user_a_id IN (?, ?) OR user_b_id IN (?, ?)
-      `).bind(activeMyId, rawMyId, activeMyId, rawMyId).all().catch(() => ({ results: [] }));
+      `).bind(activeMyId, rawMyId, activeMyId, rawMyId, activeMyId, rawMyId).all().catch(() => ({ results: [] }));
 
       matchedIds = new Set((matchesRows?.results || []).map(r => r.other_id).filter(Boolean));
+
+      // 1.6 Obtener mis interacciones previas (like, superlike, pass) y los likes/superlikes recibidos
+      const mySwipesRows = await db.prepare(`
+        SELECT target_id, type FROM interactions
+        WHERE user_id IN (?, ?)
+      `).bind(activeMyId, rawMyId).all().catch(() => ({ results: [] }));
+
+      for (const row of (mySwipesRows?.results || [])) {
+        if (row.target_id) {
+          mySwipesMap.set(row.target_id, row.type);
+        }
+      }
+
+      const incomingRows = await db.prepare(`
+        SELECT user_id, type FROM interactions
+        WHERE target_id IN (?, ?) AND type IN ('like', 'superlike')
+      `).bind(activeMyId, rawMyId).all().catch(() => ({ results: [] }));
+
+      for (const row of (incomingRows?.results || [])) {
+        if (row.user_id && !matchedIds.has(row.user_id)) {
+          const prev = incomingLikesMap.get(row.user_id);
+          if (!prev || row.type === 'superlike') {
+            incomingLikesMap.set(row.user_id, row.type);
+          }
+        }
+      }
 
       // 2. Obtener todos los demás sintonizadores reales desde la tabla users
       const dbOthers = await db.prepare(`
@@ -85,10 +107,10 @@ export async function GET(request) {
           COALESCE(p.archetype, 'El Explorador') as archetype,
           COALESCE(p.bio, '') as bio,
           COALESCE(p.intent, 'Citas y Pareja') as intent,
-          COALESCE(p.location, 'Santiago, Chile') as location,
+          COALESCE(p.location, '') as location,
           COALESCE(p.photos, '[]') as photos,
           p.video_url,
-          COALESCE(p.interests, '["Astrología", "Música indie"]') as interests,
+          COALESCE(p.interests, '[]') as interests,
           COALESCE(u.is_verified, p.is_verified, 0) as is_verified
         FROM users u
         LEFT JOIN astral_profiles p ON (
@@ -101,6 +123,7 @@ export async function GET(request) {
           AND u.id NOT LIKE 'candidate_%'
           AND u.id NOT LIKE 'guide_%'
           AND u.id != 'zodia_bot'
+          AND u.id != 'admin_zodia'
           AND (u.email IS NULL OR u.email NOT LIKE '%@zodia.eter')
           AND u.id != 'tuner_bot_spam'
           AND COALESCE(u.status, 'active') = 'active'
@@ -110,69 +133,59 @@ export async function GET(request) {
       `).bind(activeMyId, rawMyId, myEmail).all();
 
       othersList = (dbOthers.results || [])
-        .filter(o => !matchedIds.has(o.user_id))
+        .filter(o => {
+          if (matchedIds.has(o.user_id)) return false;
+          if (mode === 'likes') return incomingLikesMap.has(o.user_id);
+          if (mode === 'deck') return !mySwipesMap.has(o.user_id);
+          return true; // 'radar': muestra la comunidad no-matcheada completa
+        })
         .map(o => {
-        let photoList = [];
-        try {
-          photoList = typeof o.photos === 'string' ? JSON.parse(o.photos) : (o.photos || []);
-        } catch {}
-        if (!Array.isArray(photoList)) photoList = [];
-        if (photoList.length === 0 && o.image) {
-          photoList = [o.image];
-        }
+          const realPhotos = extractRealPhotos(o.photos, o.image);
+          const hasRealPhoto = realPhotos.length > 0;
 
-        let interestsList = ['Astrología', 'Música indie'];
-        try {
-          interestsList = typeof o.interests === 'string' ? JSON.parse(o.interests) : (o.interests || interestsList);
-        } catch {}
-        if (!Array.isArray(interestsList)) interestsList = ['Astrología', 'Música indie'];
+          let interestsList = [];
+          try {
+            interestsList = typeof o.interests === 'string' ? JSON.parse(o.interests) : (o.interests || []);
+          } catch { }
+          if (!Array.isArray(interestsList)) interestsList = [];
 
-        let age = 26;
-        if (o.birth_date && o.birth_date.length >= 4) {
-          const birthYear = parseInt(o.birth_date.slice(0, 4), 10);
-          if (!isNaN(birthYear) && birthYear > 1920 && birthYear < 2015) {
-            age = Math.max(18, new Date().getFullYear() - birthYear);
+          let age = null;
+          if (o.birth_date && o.birth_date.length >= 4) {
+            const birthYear = parseInt(o.birth_date.slice(0, 4), 10);
+            if (!isNaN(birthYear) && birthYear > 1920 && birthYear < 2015) {
+              age = Math.max(18, new Date().getFullYear() - birthYear);
+            }
           }
-        }
 
-        const HIGHRES_ELEMENT_PORTRAITS = {
-          Fuego: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1200&auto=format&fit=crop&q=85",
-          Tierra: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=1200&auto=format&fit=crop&q=85",
-          Aire: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=1200&auto=format&fit=crop&q=85",
-          Agua: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=1200&auto=format&fit=crop&q=85",
-          Éter: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=1200&auto=format&fit=crop&q=85",
-          Default: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=1200&auto=format&fit=crop&q=85"
-        };
-        const fallback = HIGHRES_ELEMENT_PORTRAITS[o.element] || HIGHRES_ELEMENT_PORTRAITS.Default;
-        let resolvedImage = o.image;
-        if (!resolvedImage || resolvedImage.includes('ui-avatars.com') || resolvedImage.includes('photo-1518709268805')) {
-          resolvedImage = (photoList.length > 0 && !photoList[0].includes('ui-avatars.com') && !photoList[0].includes('photo-1518709268805')) ? photoList[0] : fallback;
-        }
+          const resolvedAvatar = hasRealPhoto
+            ? realPhotos[0]
+            : getAstralAvatarDataUri({ name: o.name, sign: o.sign, element: o.element, variant: 'avatar' });
 
-        const cleanPhotos = photoList
-          .map(p => (typeof p === 'string' && (p.includes('ui-avatars.com') || p.includes('photo-1518709268805')) ? fallback : p))
-          .filter(Boolean);
-        if (cleanPhotos.length === 0) {
-          cleanPhotos.push(resolvedImage);
-        }
+          const cleanPhotos = hasRealPhoto
+            ? realPhotos
+            : [getAstralAvatarDataUri({ name: o.name, sign: o.sign, element: o.element, variant: 'card' })];
 
         return {
           id: o.user_id,
           name: o.name,
           age,
-          image: resolvedImage,
+          image: resolvedAvatar,
+          hasRealPhoto,
           sign: o.sign,
           element: o.element,
           path: o.life_path_number,
           archetype: o.archetype,
           bio: o.bio ?? '',
           intent: o.intent ?? 'Citas y Pareja',
-          location: o.location ?? 'Santiago, Chile',
-          distanceKm: 3.5,
+          location: o.location ?? '',
+          distanceKm: null,
           photos: cleanPhotos,
           video_url: o.video_url || null,
           interests: interestsList,
           is_verified: o.is_verified === 1 || o.is_verified === true,
+          likedMe: incomingLikesMap.has(o.user_id),
+          likedMeType: incomingLikesMap.get(o.user_id) || null,
+          myInteraction: mySwipesMap.get(o.user_id) || null,
           isRealUser: true
         };
       });
@@ -193,7 +206,7 @@ export async function GET(request) {
   // Calcular afinidad astral personalizada y bono por intereses en común
   let resonances = othersList.map(other => {
     const otherInterests = Array.isArray(other.interests) ? other.interests : [];
-    const sharedInterests = myInterests.filter(myInt => 
+    const sharedInterests = myInterests.filter(myInt =>
       otherInterests.some(otherInt => otherInt.toLowerCase() === myInt.toLowerCase())
     );
 
@@ -206,7 +219,7 @@ export async function GET(request) {
     // Bono de +4% por cada interés compartido (máximo 99%)
     const interestBonus = sharedInterests.length * 4;
     const totalAffinity = Math.min(99, Math.max(60, baseAstralScore + interestBonus));
-    
+
     return {
       ...other,
       affinity: `${totalAffinity}%`,
@@ -230,7 +243,7 @@ export async function GET(request) {
   }
 
   if (search) {
-    resonances = resonances.filter(r => 
+    resonances = resonances.filter(r =>
       r.name?.toLowerCase()?.includes(search) ||
       r.location?.toLowerCase()?.includes(search) ||
       r.bio?.toLowerCase()?.includes(search) ||
@@ -243,24 +256,32 @@ export async function GET(request) {
     resonances = resonances.filter(r => r.affinityScore >= minScore);
   }
 
-  // Filtro por Distancia Geográfica máxima (km)
+  // Filtro por Distancia Geográfica máxima (km) cuando el perfil dispone de distancia real
   if (maxDistParam && maxDistParam !== 'todos') {
     const maxD = parseInt(maxDistParam, 10);
     if (!isNaN(maxD) && maxD > 0) {
-      resonances = resonances.filter(r => (r.distanceKm ?? 4) <= maxD);
+      resonances = resonances.filter(r => r.distanceKm == null || r.distanceKm <= maxD);
     }
   }
 
   // Filtro por Rango de Edad
   if (minAge > 18 || maxAge < 99) {
     resonances = resonances.filter(r => {
-      const a = r.age ?? 26;
-      return a >= minAge && a <= maxAge;
+      if (r.age == null) return true;
+      return r.age >= minAge && r.age <= maxAge;
     });
   }
 
-  // PRIORIDAD MÁXIMA: Los sintonizadores reales auténticos van siempre primero en la fila de Citas
+  // PRIORIDAD: 1) Quienes te enviaron Superlike, 2) Quienes te dieron Like, 3) Mayor afinidad astral
+  const getLikePriority = (item) => {
+    if (item.likedMeType === 'superlike') return 2;
+    if (item.likedMeType === 'like') return 1;
+    return 0;
+  };
+
   resonances.sort((a, b) => {
+    const likeDiff = getLikePriority(b) - getLikePriority(a);
+    if (likeDiff !== 0) return likeDiff;
     if (a.isRealUser && !b.isRealUser) return -1;
     if (!a.isRealUser && b.isRealUser) return 1;
     return b.affinityScore - a.affinityScore;

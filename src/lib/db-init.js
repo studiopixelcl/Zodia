@@ -26,6 +26,7 @@ export async function ensureDatabaseSchema(db) {
     "ALTER TABLE users ADD COLUMN ban_reason TEXT",
     "ALTER TABLE users ADD COLUMN password_hash TEXT",
     "ALTER TABLE users ADD COLUMN reset_pin TEXT",
+    "ALTER TABLE users ADD COLUMN reset_code TEXT",
     "ALTER TABLE users ADD COLUMN reset_expires INTEGER",
     "ALTER TABLE users ADD COLUMN is_verified INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN is_ghost_mode INTEGER DEFAULT 0",
@@ -180,7 +181,16 @@ export async function ensureDatabaseSchema(db) {
       inventory TEXT DEFAULT '[]',
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )`
+    )`,
+
+    // 11. Índices de rendimiento para consultas frecuentes
+    "CREATE INDEX IF NOT EXISTS idx_messages_participants ON messages(sender_id, receiver_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_resonances_users ON resonances(user_a_id, user_b_id)",
+    "CREATE INDEX IF NOT EXISTS idx_interactions_user_target ON interactions(user_id, target_id)",
+    "CREATE INDEX IF NOT EXISTS idx_interactions_target_type ON interactions(target_id, type)",
+    "CREATE INDEX IF NOT EXISTS idx_feed_posts_created ON feed_posts(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_stories_expires ON astral_stories(expires_at)",
+    "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC)"
   ];
 
   for (const sql of statements) {

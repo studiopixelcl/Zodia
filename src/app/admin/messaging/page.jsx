@@ -20,6 +20,9 @@ export default function AdminMessagingPage() {
   
   // Broadcast state
   const [broadcastMsg, setBroadcastMsg] = useState('');
+  const [elementFilter, setElementFilter] = useState('Todos');
+  const [signFilter, setSignFilter] = useState('Todos');
+  const [confirmBroadcast, setConfirmBroadcast] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [sendResult, setSendResult] = useState(null);
 
@@ -49,11 +52,12 @@ export default function AdminMessagingPage() {
   const handleSendBroadcast = async (e) => {
     e.preventDefault();
     if (!broadcastMsg.trim()) return;
-
-    if (!confirm('¿Estás seguro de enviar este comunicado a TODOS los usuarios registrados de Zodia?')) {
+    if (!confirmBroadcast) {
+      setConfirmBroadcast(true);
       return;
     }
 
+    setConfirmBroadcast(false);
     setIsSending(true);
     setSendResult(null);
 
@@ -63,7 +67,9 @@ export default function AdminMessagingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'broadcast',
-          message: broadcastMsg.trim()
+          message: broadcastMsg.trim(),
+          elementFilter,
+          signFilter
         })
       });
 
@@ -194,6 +200,37 @@ export default function AdminMessagingPage() {
             </div>
 
             <form onSubmit={handleSendBroadcast} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+                    Segmentar por Elemento
+                  </label>
+                  <select
+                    value={elementFilter}
+                    onChange={(e) => { setElementFilter(e.target.value); setConfirmBroadcast(false); }}
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-400"
+                  >
+                    {['Todos', 'Fuego', 'Tierra', 'Aire', 'Agua'].map(el => (
+                      <option key={el} value={el}>{el === 'Todos' ? 'Todos los Elementos' : el}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+                    Segmentar por Signo
+                  </label>
+                  <select
+                    value={signFilter}
+                    onChange={(e) => { setSignFilter(e.target.value); setConfirmBroadcast(false); }}
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-400"
+                  >
+                    {['Todos', 'Aries', 'Tauro', 'Géminis', 'Cáncer', 'Leo', 'Virgo', 'Libra', 'Escorpio', 'Sagitario', 'Capricornio', 'Acuario', 'Piscis'].map(s => (
+                      <option key={s} value={s}>{s === 'Todos' ? 'Todos los Signos' : s}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs text-slate-300 mb-1.5 font-medium">
                   Contenido del Mensaje Masivo
@@ -201,7 +238,7 @@ export default function AdminMessagingPage() {
                 <textarea
                   rows={6}
                   value={broadcastMsg}
-                  onChange={(e) => setBroadcastMsg(e.target.value)}
+                  onChange={(e) => { setBroadcastMsg(e.target.value); setConfirmBroadcast(false); }}
                   placeholder="Escribe el anuncio para toda la comunidad... (Ej: ¡La luna llena en Aries potencia las resonancias esta noche! Revisa tus nuevos vínculos cósmicos en Zodia ✨)"
                   required
                   className="w-full p-3.5 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 leading-relaxed"
@@ -211,27 +248,51 @@ export default function AdminMessagingPage() {
               <div className="p-3.5 rounded-xl bg-cyan-950/20 border border-cyan-500/20 flex items-start gap-3">
                 <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  Este mensaje aparecerá en la bandeja de entrada de <strong>Vínculos</strong> de todos los usuarios registrado como enviado por <strong>Zodia Oficial ✨</strong> con insignia de verificación.
+                  Este mensaje aparecerá en <strong>Vínculos</strong> y disparará una notificación para los destinatarios seleccionados como <strong>Zodia Oficial ✨</strong>.
                 </p>
               </div>
 
-              <button
-                type="submit"
-                disabled={isSending || !broadcastMsg.trim()}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-medium text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25 transition-all disabled:opacity-50"
-              >
-                {isSending ? (
-                  <>
-                    <Sparkles className="w-4 h-4 animate-spin" />
-                    <span>Transmitiendo a la Red...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Emitir Comunicado Global (1-Clic)</span>
-                  </>
-                )}
-              </button>
+              {confirmBroadcast ? (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2.5">
+                  <p className="text-xs text-amber-200">
+                    Confirmar envío masivo ({elementFilter !== 'Todos' ? `Elemento ${elementFilter}` : 'Todos los elementos'} • {signFilter !== 'Todos' ? signFilter : 'Todos los signos'}).
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBroadcast(false)}
+                      className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSending}
+                      className="flex-1 py-2 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 text-white font-semibold text-xs flex items-center justify-center gap-2"
+                    >
+                      <Send className="w-3.5 h-3.5" /> Confirmar y Enviar Ahora
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={isSending || !broadcastMsg.trim()}
+                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-medium text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25 transition-all disabled:opacity-50"
+                >
+                  {isSending ? (
+                    <>
+                      <Sparkles className="w-4 h-4 animate-spin" />
+                      <span>Transmitiendo a la Red...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Emitir Comunicado Global</span>
+                    </>
+                  )}
+                </button>
+              )}
             </form>
           </div>
 

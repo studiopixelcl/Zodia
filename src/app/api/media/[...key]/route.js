@@ -1,13 +1,6 @@
-export const runtime = 'edge';
+import { getR2Bucket } from '../../../../lib/cloudflare';
 
-async function getR2Bucket() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext()?.env?.BUCKET ?? null;
-  } catch {
-    return null;
-  }
-}
+export const runtime = 'edge';
 
 /**
  * GET /api/media/[...key]
@@ -37,6 +30,7 @@ export async function GET(request, { params }) {
     headers.set('etag', object.httpEtag);
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     headers.set('Accept-Ranges', 'bytes');
+    headers.set('X-Content-Type-Options', 'nosniff');
 
     if (!headers.get('Content-Type')) {
       if (fullKey.endsWith('.webp')) headers.set('Content-Type', 'image/webp');

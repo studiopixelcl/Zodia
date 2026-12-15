@@ -1,17 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
+import { getDB } from '../../../lib/cloudflare';
+import { resolveAstralImage, isPlaceholderImageUrl } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 
 export const runtime = 'edge';
-
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext().env?.DB ?? null;
-  } catch {
-    return null;
-  }
-}
 
 // Historias en memoria en desarrollo
 let devStories = [];
@@ -51,7 +44,7 @@ export async function GET(request) {
         userMap[s.user_id] = {
           userId: s.user_id,
           authorName: s.author_name,
-          authorImage: s.author_image,
+          authorImage: resolveAstralImage(s, 'avatar'),
           authorSign: s.author_sign,
           hasUnseen: true,
           stories: []
@@ -59,7 +52,7 @@ export async function GET(request) {
       }
       userMap[s.user_id].stories.push({
         id: s.id,
-        mediaUrl: s.media_url,
+        mediaUrl: (s.media_url && !s.media_url.includes('unsplash.com')) ? s.media_url : '',
         caption: s.caption,
         vibeTag: s.vibe_tag,
         createdAt: s.created_at
@@ -95,8 +88,8 @@ export async function POST(request) {
 
   const { mediaUrl, caption, vibeTag, authorName, authorImage, authorSign } = body;
   
-  // Fondo místico por defecto si solo se envió texto
-  const finalMediaUrl = mediaUrl || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=900&auto=format&fit=crop&q=80';
+  // Si solo se envió texto sin foto del dispositivo, guardar cadena vacía para renderizar tarjeta astral nativa
+  const finalMediaUrl = (mediaUrl && !mediaUrl.includes('unsplash.com')) ? mediaUrl : '';
 
   const db = await getDB();
   const rawId = resolveUserId(token);
@@ -112,11 +105,16 @@ export async function POST(request) {
     createdAt: now.toISOString()
   };
 
+  const resolvedAuthorName = authorName || token.name || 'Sintonizador';
+  const resolvedAuthorSign = authorSign || 'Cosmos';
+  const rawAuthorImg = authorImage || token.image || null;
   const author = {
     userId: rawId,
-    authorName: authorName || token.name || 'Sintonizador',
-    authorImage: authorImage || token.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(authorName || 'Z')}&background=06b6d4&color=fff`,
-    authorSign: authorSign || 'Cosmos'
+    authorName: resolvedAuthorName,
+    authorImage: !isPlaceholderImageUrl(rawAuthorImg)
+      ? rawAuthorImg
+      : resolveAstralImage({ name: resolvedAuthorName, sign: resolvedAuthorSign }, 'avatar'),
+    authorSign: resolvedAuthorSign
   };
 
   if (db) {

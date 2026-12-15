@@ -7,6 +7,7 @@ import {
   Play, Video, CheckCircle2, Sun, Quote
 } from 'lucide-react';
 import { getZodiacSymbol, ZODIAC_DETAILS } from '../../lib/astrology';
+import { getAstralAvatarDataUri, resolveAstralImage, extractRealPhotos } from '../../lib/astral-avatar';
 import { generateAstrologicalIcebreakers, DATING_INTERESTS } from '../../lib/dating';
 import { apiFetch } from '../../lib/api';
 import { ZodiacBadge } from './ZodiacBadge';
@@ -19,11 +20,14 @@ import { AstralSynastryModal } from './AstralSynastryModal';
 import { playSwipeLikeSound, playSwipePassSound, playSuperlikeSound } from '../../lib/sound-effects';
 
 export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
-  // Modo de visualización: 'swipe' (Tarjetas deslizables) | 'radar' (Cuadrícula con filtros)
+  // Modo de visualización: 'swipe' (Tarjetas) | 'likes' (Bandeja Te dieron Like) | 'radar' (Cuadrícula)
   const [viewMode, setViewMode] = useState('swipe');
 
-  // Listados de perfiles
+  // Listados de perfiles y contador de Likes recibidos
   const [candidates, setCandidates] = useState([]);
+  const [incomingLikesCount, setIncomingLikesCount] = useState(0);
+  const [isRewinding, setIsRewinding] = useState(false);
+  const [isResettingPasses, setIsResettingPasses] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -58,29 +62,37 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   const [isBlindDateOpen, setIsBlindDateOpen] = useState(false); // Modal de Cita a Ciegas Cósmica
   const [synastryCandidate, setSynastryCandidate] = useState(null); // Modal de Sinastría Cósmica Profunda
 
-  // Fotos de respaldo cósmico de alta fidelidad según elemento astral (1200px Retina)
-  const DEFAULT_COSMIC_PHOTOS = {
-    Fuego: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1200&auto=format&fit=crop&q=85",
-    Tierra: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=1200&auto=format&fit=crop&q=85",
-    Aire: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=1200&auto=format&fit=crop&q=85",
-    Agua: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=1200&auto=format&fit=crop&q=85",
-    Éter: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=1200&auto=format&fit=crop&q=85",
-    Cosmos: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=1200&auto=format&fit=crop&q=85",
-    Default: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=1200&auto=format&fit=crop&q=85"
+  // Generador nativo de respaldo astral según signo/elemento (sin placeholders externos)
+  const getCandidateFallbackPhoto = (candidate, variant = 'card') => {
+    return getAstralAvatarDataUri({
+      name: candidate?.name || 'Sintonizador',
+      sign: candidate?.sign || 'Cosmos',
+      element: candidate?.element || 'Éter',
+      variant
+    });
   };
 
-  const getCandidateFallbackPhoto = (candidate) => {
-    if (!candidate) return DEFAULT_COSMIC_PHOTOS.Default;
-    const key = candidate.element || candidate.sign;
-    return DEFAULT_COSMIC_PHOTOS[key] || DEFAULT_COSMIC_PHOTOS.Default;
+  // Consultar contador de Likes / Superlikes recibidos pendientes de Match
+  const fetchIncomingLikesCount = async () => {
+    try {
+      const res = await apiFetch('/api/interactions');
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.incomingLikesCount === 'number') {
+          setIncomingLikesCount(data.incomingLikesCount);
+        }
+      }
+    } catch {}
   };
 
-  // Cargar candidatos desde la API
+  // Cargar candidatos desde la API según el modo activo ('deck' | 'likes' | 'radar')
   const fetchCandidates = async () => {
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams();
+      const apiMode = viewMode === 'likes' ? 'likes' : (viewMode === 'radar' ? 'radar' : 'deck');
+      params.append('mode', apiMode);
       if (selectedElement !== 'Todos') params.append('element', selectedElement);
       if (selectedSign !== 'Todos') params.append('sign', selectedSign);
       if (selectedIntent !== 'Todos') params.append('intent', selectedIntent);
@@ -99,7 +111,12 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
         throw new Error('Error al conectar con la red de citas.');
       }
       const data = await res.json();
-      setCandidates(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setCandidates(list);
+      if (apiMode === 'likes') {
+        setIncomingLikesCount(list.length);
+      }
+      setSwipedHistory([]);
       setCurrentIndex(0);
       setMediaIndex(0);
       setMediaProgress(0);
@@ -112,7 +129,8 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
 
   useEffect(() => {
     fetchCandidates();
-  }, [selectedElement, selectedSign, selectedIntent, minAffinity, selectedDistance, selectedAgeRange]);
+    fetchIncomingLikesCount();
+  }, [viewMode, selectedElement, selectedSign, selectedIntent, minAffinity, selectedDistance, selectedAgeRange]);
 
   // Manejar Like / Pass / Superlike
   const handleInteraction = async (type, candidateOverride = null) => {
@@ -131,8 +149,10 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
     // Animación de salida en Swipe
     if (!candidateOverride) {
       setSwipeDirection(type === 'like' ? 'right' : type === 'superlike' ? 'up' : 'left');
-      setSwipedHistory(prev => [...prev, { candidate: targetCandidate, index: currentIndex }]);
+      setSwipedHistory(prev => [...prev, { candidate: targetCandidate, index: currentIndex, type }]);
     }
+
+    let didMatch = false;
 
     try {
       const res = await apiFetch('/api/interactions', {
@@ -145,40 +165,80 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
       });
       const data = await res.json();
 
+      if (targetCandidate.likedMe && (data.isMatch || type === 'pass')) {
+        setIncomingLikesCount(prev => Math.max(0, prev - 1));
+      }
+
       // Si es un match mutuo, abrir celebración y excluir de citas futuras
       if (data.isMatch) {
+        didMatch = true;
         setMatchData({
           candidate: targetCandidate,
           userProfile: profile,
           userAvatar: userAvatar || profile?.user_image
         });
-        // Remover al candidato de la baraja activa para que no vuelva a aparecer en las citas
+        // Un Match confirmado no debe poder deshacerse con Rewind
+        setSwipedHistory(prev => prev.filter(item => item.candidate.id !== targetCandidate.id));
         setCandidates(prev => prev.filter(c => c.id !== targetCandidate.id));
+      } else if (candidateOverride) {
+        if (viewMode === 'likes') {
+          setCandidates(prev => prev.filter(c => c.id !== targetCandidate.id));
+        } else {
+          setCandidates(prev => prev.map(c => c.id === targetCandidate.id ? { ...c, myInteraction: type } : c));
+        }
       }
     } catch (err) {
       console.error("Error al registrar interacción:", err);
     }
 
-    // Avanzar a la siguiente tarjeta tras la animación
+    // Avanzar a la siguiente tarjeta tras la animación (si no se removió ya por Match)
     setTimeout(() => {
       setSwipeDirection(null);
       setDragOffset({ x: 0, y: 0 });
       setMediaIndex(0);
       setMediaProgress(0);
-      if (!candidateOverride) {
+      if (!candidateOverride && !didMatch) {
         setCurrentIndex(prev => prev + 1);
       }
     }, 280);
   };
 
-  // Deshacer última tarjeta
-  const handleRewind = () => {
-    if (swipedHistory.length === 0 || currentIndex === 0) return;
+  // Deshacer última tarjeta (persistiendo en D1)
+  const handleRewind = async () => {
+    if (swipedHistory.length === 0 || currentIndex === 0 || isRewinding) return;
     const lastSwiped = swipedHistory[swipedHistory.length - 1];
-    setSwipedHistory(prev => prev.slice(0, -1));
-    setCurrentIndex(lastSwiped.index);
-    setMediaIndex(0);
-    setMediaProgress(0);
+    setIsRewinding(true);
+    try {
+      const res = await apiFetch(`/api/interactions?targetUserId=${encodeURIComponent(lastSwiped.candidate.id)}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        setSwipedHistory(prev => prev.slice(0, -1));
+        setCurrentIndex(lastSwiped.index);
+        setMediaIndex(0);
+        setMediaProgress(0);
+        fetchIncomingLikesCount();
+      }
+    } catch (err) {
+      console.error("Error al deshacer interacción:", err);
+    } finally {
+      setIsRewinding(false);
+    }
+  };
+
+  // Reiniciar descartes ('pass') en D1 para volver a ver perfiles descartados
+  const handleResetPasses = async () => {
+    if (isResettingPasses) return;
+    setIsResettingPasses(true);
+    try {
+      await apiFetch('/api/interactions?action=reset_passes', { method: 'DELETE' });
+      await fetchCandidates();
+      await fetchIncomingLikesCount();
+    } catch (err) {
+      console.error("Error al reiniciar descartes:", err);
+    } finally {
+      setIsResettingPasses(false);
+    }
   };
 
   // Navegación de multimedia (video / fotos) dentro de la tarjeta
@@ -268,24 +328,9 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
       items.push({ type: 'video', url: currentCandidate.video_url });
     }
 
-    // 2. PRIORIDAD DE FOTOS: Las imágenes que suba el usuario a su galería de citas son las primeras en verse
-    const uploadedPhotos = (Array.isArray(currentCandidate.photos) && currentCandidate.photos.length > 0)
-      ? currentCandidate.photos
-      : (currentCandidate.image ? [currentCandidate.image] : []);
-
-    const cleanPhotos = uploadedPhotos
-      .filter(Boolean)
-      .map(url => {
-        if (typeof url === 'string') {
-          if (url.includes('ui-avatars.com') || url.includes('photo-1518709268805') || url.trim() === '') {
-            return fallbackPhoto;
-          }
-          if (url.includes('images.unsplash.com') && url.includes('w=')) {
-            return url.replace(/w=\d+/, 'w=1200').replace(/q=\d+/, 'q=85');
-          }
-        }
-        return url;
-      });
+    // 2. PRIORIDAD DE FOTOS: Las imágenes reales subidas por el usuario, o su tarjeta astral nativa si aún no sube foto
+    const realPhotos = extractRealPhotos(currentCandidate.photos, currentCandidate.image);
+    const cleanPhotos = realPhotos.length > 0 ? realPhotos : [fallbackPhoto];
 
     cleanPhotos.forEach(photoUrl => {
       items.push({ type: 'image', url: photoUrl });
@@ -325,26 +370,49 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
     <div className="h-full flex flex-col justify-between animate-fadeIn px-1 sm:px-2">
       {/* ── BARRA SUPERIOR DE MODOS (SWIPE VS RADAR) Y ACCESOS RÁPIDOS ── */}
       <div className="flex items-center justify-between gap-1.5 p-1 rounded-2xl bg-black/60 border border-white/10 backdrop-blur-xl mb-2 shrink-0 max-w-sm sm:max-w-md mx-auto w-full">
-        <div className="flex items-center gap-1 flex-1">
+        <div className="flex items-center gap-1 flex-1 min-w-0">
           <button
             onClick={() => setViewMode('swipe')}
-            className={`flex-1 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-1.5 sm:py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 ${
               viewMode === 'swipe'
                 ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-[0_0_20px_rgba(6,182,212,0.4)]'
                 : 'text-gray-400 hover:text-white'
             }`}
           >
-            <Sparkles size={14} className="sm:w-4 sm:h-4" /> Sintonía
+            <Sparkles size={13} className="shrink-0" />
+            <span className="truncate">Sintonía</span>
+          </button>
+          <button
+            onClick={() => setViewMode('likes')}
+            className={`flex-1 py-1.5 sm:py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 relative ${
+              viewMode === 'likes'
+                ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-[0_0_20px_rgba(236,72,153,0.45)]'
+                : 'text-gray-400 hover:text-white'
+            }`}
+            title="Ver quién te dio Like o Superlike"
+          >
+            <Heart size={13} className={`shrink-0 ${incomingLikesCount > 0 ? 'fill-pink-400 text-pink-300' : ''}`} />
+            <span className="truncate">Likes</span>
+            {incomingLikesCount > 0 && (
+              <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-extrabold leading-tight ${
+                viewMode === 'likes'
+                  ? 'bg-black/40 text-white'
+                  : 'bg-pink-500 text-white shadow-[0_0_10px_rgba(236,72,153,0.8)] animate-pulse'
+              }`}>
+                {incomingLikesCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setViewMode('radar')}
-            className={`flex-1 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-1.5 sm:py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 ${
               viewMode === 'radar'
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-[0_0_20px_rgba(168,85,247,0.4)]'
+                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-[0_0_20px_rgba(168,85,247,0.4)]'
                 : 'text-gray-400 hover:text-white'
             }`}
           >
-            <Compass size={14} className="sm:w-4 sm:h-4" /> Radar
+            <Compass size={13} className="shrink-0" />
+            <span className="truncate">Radar</span>
           </button>
         </div>
 
@@ -518,20 +586,36 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
               <div className="w-14 h-14 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mx-auto text-cyan-400">
                 <Sparkles size={26} className="animate-spin" />
               </div>
-              <h3 className="mystic-font text-lg sm:text-xl text-white">Has explorado las sintonías cercanas</h3>
+              <h3 className="mystic-font text-lg sm:text-xl text-white">Has explorado las sintonías disponibles</h3>
               <p className="text-xs text-gray-300 max-w-sm mx-auto font-light leading-relaxed">
-                No hay más perfiles pendientes en este momento. Puedes reiniciar la baraja o explorar el Radar Cósmico con otros filtros.
+                Los perfiles que ya evaluaste quedan guardados para no repetirse. Puedes volver a revisar tus descartes o explorar el Radar Cósmico.
               </p>
-              <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2 justify-center pt-2">
+                {swipedHistory.length > 0 && (
+                  <button
+                    onClick={handleRewind}
+                    disabled={isRewinding}
+                    className="px-5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50"
+                  >
+                    <RotateCcw size={14} className={isRewinding ? 'animate-spin' : ''} />
+                    Deshacer último
+                  </button>
+                )}
+                {incomingLikesCount > 0 && (
+                  <button
+                    onClick={() => setViewMode('likes')}
+                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-rose-600 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(236,72,153,0.4)]"
+                  >
+                    <Heart size={14} className="fill-current" /> Ver {incomingLikesCount} Like{incomingLikesCount > 1 ? 's' : ''} recibido{incomingLikesCount > 1 ? 's' : ''}
+                  </button>
+                )}
                 <button
-                  onClick={() => {
-                    setCurrentIndex(0);
-                    setMediaIndex(0);
-                    setMediaProgress(0);
-                  }}
-                  className="btn-mystic px-5 py-2 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
+                  onClick={handleResetPasses}
+                  disabled={isResettingPasses}
+                  className="btn-mystic px-5 py-2 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
                 >
-                  <RotateCcw size={14} /> Reiniciar Baraja
+                  <RotateCcw size={14} className={isResettingPasses ? 'animate-spin' : ''} />
+                  {isResettingPasses ? 'Restaurando...' : 'Volver a ver descartados'}
                 </button>
                 <button
                   onClick={() => setViewMode('radar')}
@@ -556,15 +640,9 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                     }}
                   >
                     <img
-                      src={
-                        (candidates[currentIndex + 1].photos?.[0] && !candidates[currentIndex + 1].photos[0].includes('ui-avatars.com') && !candidates[currentIndex + 1].photos[0].includes('photo-1518709268805'))
-                          ? candidates[currentIndex + 1].photos[0].replace(/w=\d+/, 'w=1200')
-                          : (candidates[currentIndex + 1].image && !candidates[currentIndex + 1].image.includes('ui-avatars.com') && !candidates[currentIndex + 1].image.includes('photo-1518709268805'))
-                            ? candidates[currentIndex + 1].image.replace(/w=\d+/, 'w=1200')
-                            : getCandidateFallbackPhoto(candidates[currentIndex + 1])
-                      }
+                      src={resolveAstralImage(candidates[currentIndex + 1], 'card')}
                       alt={candidates[currentIndex + 1].name}
-                      onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(candidates[currentIndex + 1]); }}
+                      onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(candidates[currentIndex + 1], 'card'); }}
                       className="w-full h-full object-cover object-[center_18%] filter brightness-75 select-none"
                       loading="lazy"
                     />
@@ -692,13 +770,19 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                     </div>
                   )}
 
-                  {/* Insignia Flotante Superior Izquierda: Distancia en Km */}
-                  <div className="absolute top-5 left-3 sm:left-4 z-20">
-                    <div className="px-2.5 py-1 rounded-full bg-black/70 border border-cyan-400/40 backdrop-blur-md text-cyan-200 text-[10px] sm:text-xs font-semibold flex items-center gap-1 shadow-md">
-                      <MapPin size={11} className="text-cyan-400" />
-                      <span>a {currentCandidate.distanceKm || 3} km</span>
+                  {/* Insignia Flotante Superior Izquierda: Ubicación / Distancia real */}
+                  {(currentCandidate.distanceKm != null || currentCandidate.location) && (
+                    <div className="absolute top-5 left-3 sm:left-4 z-20">
+                      <div className="px-2.5 py-1 rounded-full bg-black/70 border border-cyan-400/40 backdrop-blur-md text-cyan-200 text-[10px] sm:text-xs font-semibold flex items-center gap-1 shadow-md">
+                        <MapPin size={11} className="text-cyan-400" />
+                        <span>
+                          {currentCandidate.distanceKm != null
+                            ? `a ${currentCandidate.distanceKm} km`
+                            : currentCandidate.location.split('(')[0].trim()}
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Insignia Flotante Superior Derecha: % de Afinidad Cósmica + Disparador de Sinastría */}
                   <div className="absolute top-5 right-3 sm:right-4 z-20 pointer-events-auto">
@@ -719,6 +803,23 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
 
                   {/* Información del Candidato (Inferior) */}
                   <div className="absolute bottom-0 inset-x-0 p-3.5 sm:p-5 z-20 space-y-2 pointer-events-none bg-gradient-to-t from-black/95 via-black/80 to-transparent pt-12">
+                    {/* Indicador si esta persona ya te dio Like o Superlike */}
+                    {currentCandidate.likedMe && (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-pink-500/90 via-purple-600/90 to-amber-500/90 border border-white/30 text-white text-[10px] sm:text-[11px] font-extrabold shadow-[0_0_20px_rgba(236,72,153,0.6)]">
+                        {currentCandidate.likedMeType === 'superlike' ? (
+                          <>
+                            <Star size={12} className="fill-amber-300 text-amber-200" />
+                            <span>¡Te envió un Superlike Cósmico!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Heart size={12} className="fill-white text-white" />
+                            <span>Le gustó tu energía • ¡Sintoniza para hacer Match!</span>
+                          </>
+                        )}
+                      </div>
+                    )}
+
                     {/* Fila principal: Avatar circular al principio del nombre + Datos + Botonera */}
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
@@ -734,15 +835,9 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                           <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full p-[2px] bg-gradient-to-tr from-cyan-400 via-sky-300 to-purple-500 shadow-[0_0_20px_rgba(6,182,212,0.6)] group-hover/avatar:shadow-[0_0_30px_rgba(6,182,212,0.9)] group-hover/avatar:scale-105 transition-all">
                             <div className="w-full h-full rounded-full overflow-hidden bg-black border border-black/80">
                               <img
-                                src={
-                                  (currentCandidate.image && !currentCandidate.image.includes('ui-avatars.com') && !currentCandidate.image.includes('photo-1518709268805'))
-                                    ? currentCandidate.image.replace(/w=\d+/, 'w=1200')
-                                    : (currentCandidate.photos?.[0] && !currentCandidate.photos[0].includes('ui-avatars.com') && !currentCandidate.photos[0].includes('photo-1518709268805'))
-                                      ? currentCandidate.photos[0].replace(/w=\d+/, 'w=1200')
-                                      : getCandidateFallbackPhoto(currentCandidate)
-                                }
+                                src={resolveAstralImage(currentCandidate, 'avatar')}
                                 alt={currentCandidate.name}
-                                onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(currentCandidate); }}
+                                onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(currentCandidate, 'avatar'); }}
                                 className="w-full h-full object-cover object-[center_18%]"
                               />
                             </div>
@@ -808,7 +903,9 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                                 <span className="inline-flex items-center gap-0.5 text-gray-300 truncate">
                                   <MapPin size={10} className="text-cyan-400 shrink-0" />
                                   <span>{currentCandidate.location.split('(')[0].trim()}</span>
-                                  <span className="text-cyan-300 font-semibold ml-0.5">({currentCandidate.distanceKm || 3} km)</span>
+                                  {currentCandidate.distanceKm != null && (
+                                    <span className="text-cyan-300 font-semibold ml-0.5">({currentCandidate.distanceKm} km)</span>
+                                  )}
                                 </span>
                               </>
                             )}
@@ -885,14 +982,14 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
 
             {/* ── BOTONERA FLOTANTE DE INTERACCIONES DE CITAS ── */}
               <div className="flex items-center justify-center gap-2.5 sm:gap-3.5 pt-1.5 pb-0.5 w-full max-w-sm sm:max-w-md px-1 shrink-0 z-20">
-                {/* 1. Deshacer */}
+                {/* 1. Deshacer (persistido en D1) */}
                 <button
                   onClick={handleRewind}
-                  disabled={swipedHistory.length === 0}
+                  disabled={swipedHistory.length === 0 || currentIndex === 0 || isRewinding}
                   className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/70 border border-amber-500/40 text-amber-400 flex items-center justify-center hover:scale-110 active:scale-95 disabled:opacity-30 transition shadow-md"
                   title="Deshacer última acción"
                 >
-                  <RotateCcw size={16} />
+                  <RotateCcw size={16} className={isRewinding ? 'animate-spin' : ''} />
                 </button>
 
                 {/* 2. Pasar (Dislike) */}
@@ -931,6 +1028,154 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                   <Zap size={16} />
                 </button>
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ────────────────────────────────────────────────────────────────────── */}
+      {/* MODO LIKES: BANDEJA DE QUIÉNES TE DIERON LIKE O SUPERLIKE             */}
+      {/* ────────────────────────────────────────────────────────────────────── */}
+      {viewMode === 'likes' && (
+        <div className="space-y-4 max-w-2xl mx-auto w-full pb-6">
+          <div className="glass-panel p-4 rounded-2xl border border-pink-500/30 bg-gradient-to-r from-pink-950/40 via-[#100b24] to-purple-950/40 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-pink-500 to-amber-500 flex items-center justify-center text-white shadow-[0_0_20px_rgba(236,72,153,0.4)] shrink-0">
+                <Heart size={20} className="fill-current" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white mystic-font tracking-wide">
+                  Sintonías Recibidas
+                </h3>
+                <p className="text-[11px] text-gray-300 font-light">
+                  Personas reales que ya vibraron con tu perfil. Corresponde para crear un Match instantáneo.
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-pink-500/20 border border-pink-400/40 text-pink-200 text-xs font-extrabold shrink-0">
+              {candidates.length}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="glass-panel p-12 text-center">
+              <div className="w-10 h-10 border-2 border-pink-500/20 border-t-pink-500 rounded-full animate-spin mx-auto mb-3" />
+              <p className="text-pink-300 text-xs tracking-widest uppercase font-semibold animate-pulse">
+                Consultando tus admiradores astrales...
+              </p>
+            </div>
+          ) : candidates.length === 0 ? (
+            <div className="glass-panel p-8 text-center space-y-3 border border-white/10">
+              <div className="w-12 h-12 rounded-full bg-pink-500/10 border border-pink-500/30 flex items-center justify-center mx-auto text-pink-400">
+                <Sparkles size={22} />
+              </div>
+              <h4 className="mystic-font text-base text-white">Aún no tienes Likes pendientes</h4>
+              <p className="text-xs text-gray-400 max-w-xs mx-auto font-light leading-relaxed">
+                Completa tu perfil con fotos reales desde tu dispositivo y sigue explorando el Éter para atraer nuevas resonancias.
+              </p>
+              <button
+                type="button"
+                onClick={() => setViewMode('swipe')}
+                className="btn-mystic px-5 py-2 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Sparkles size={14} /> Volver a Sintonía
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {candidates.map((c) => (
+                <div
+                  key={c.id}
+                  onClick={() => setSelectedCandidate(c)}
+                  className="glass-panel overflow-hidden border border-pink-500/30 hover:border-pink-400/70 transition-all cursor-pointer group flex flex-col justify-between rounded-2xl shadow-[0_0_25px_rgba(236,72,153,0.15)]"
+                >
+                  <div className="relative aspect-[3/4] sm:aspect-[4/5] w-full overflow-hidden bg-black">
+                    <img
+                      src={resolveAstralImage(c, 'card')}
+                      alt={c.name}
+                      onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(c, 'card'); }}
+                      className="w-full h-full object-cover object-[center_18%] group-hover:scale-105 transition-transform duration-500"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0c0e19] via-transparent to-transparent" />
+
+                    {/* Etiqueta Superlike o Like */}
+                    <div className={`absolute top-3 left-3 px-2.5 py-1 rounded-full backdrop-blur-md text-[10px] font-extrabold flex items-center gap-1 shadow-md border ${
+                      c.likedMeType === 'superlike'
+                        ? 'bg-gradient-to-r from-amber-500/90 to-purple-600/90 border-amber-300/60 text-white'
+                        : 'bg-pink-600/85 border-pink-300/50 text-white'
+                    }`}>
+                      {c.likedMeType === 'superlike' ? (
+                        <><Star size={11} className="fill-amber-200 text-amber-200" /> Superlike Cósmico</>
+                      ) : (
+                        <><Heart size={11} className="fill-white" /> Le gustas</>
+                      )}
+                    </div>
+
+                    {/* Afinidad + Sinastría */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSynastryCandidate(c);
+                      }}
+                      className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/75 hover:bg-cyan-950/80 border border-cyan-400/50 text-cyan-300 font-extrabold text-[11px] flex items-center gap-1 shadow-md transition"
+                    >
+                      <Sparkles size={11} className="text-amber-300" />
+                      <span>{c.affinity}</span>
+                    </button>
+
+                    <div className="absolute bottom-3 left-3 right-3 flex items-center gap-2.5">
+                      <img
+                        src={resolveAstralImage(c, 'avatar')}
+                        alt={c.name}
+                        onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(c, 'avatar'); }}
+                        className="w-10 h-10 rounded-full object-cover border-2 border-pink-400 shrink-0 bg-black"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs sm:text-sm font-extrabold text-white drop-shadow truncate">
+                            {c.name}{c.age ? `, ${c.age}` : ''}
+                          </span>
+                          <ZodiacBadge sign={c.sign} size="xs" />
+                        </div>
+                        <p className="text-[10px] text-pink-200 font-medium drop-shadow truncate">
+                          {c.sign} • Elemento {c.element}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                    <p className="text-xs text-gray-300 line-clamp-2 italic font-light">
+                      "{c.bio || 'Sintonizando el cosmos en busca de conexiones reales.'}"
+                    </p>
+                    <div className="flex items-center gap-2 pt-2 border-t border-white/5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleInteraction('pass', c);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-white/5 hover:bg-rose-950/60 text-gray-300 hover:text-rose-300 border border-white/10 hover:border-rose-500/40 text-xs font-semibold transition flex items-center justify-center gap-1"
+                        title="Descartar"
+                      >
+                        <X size={14} /> Pasar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleInteraction('like', c);
+                        }}
+                        className="flex-1 py-2 rounded-xl bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500 hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(236,72,153,0.4)] transition"
+                      >
+                        <Heart size={14} className="fill-current" /> ¡Hacer Match!
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -1104,14 +1349,7 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {candidates.map((c) => {
-                const rawCandidateImg = (c.photos?.[0] && !c.photos[0].includes('ui-avatars.com') && !c.photos[0].includes('photo-1518709268805'))
-                  ? c.photos[0]
-                  : (c.image && !c.image.includes('ui-avatars.com') && !c.image.includes('photo-1518709268805'))
-                    ? c.image
-                    : getCandidateFallbackPhoto(c);
-                const candidateImage = (typeof rawCandidateImg === 'string' && rawCandidateImg.includes('unsplash.com'))
-                  ? rawCandidateImg.replace(/w=\d+/, 'w=1200')
-                  : rawCandidateImg;
+                const candidateImage = resolveAstralImage(c, 'card');
 
                 return (
                   <div
@@ -1130,11 +1368,13 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#0c0e19] via-transparent to-transparent" />
                       
-                      {/* Badge Distancia */}
-                      <div className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-black/70 border border-white/20 backdrop-blur-md text-cyan-200 text-[10px] font-semibold flex items-center gap-1">
-                        <MapPin size={10} className="text-cyan-400" />
-                        {c.distanceKm ? `a ${c.distanceKm} km` : 'Cerca'}
-                      </div>
+                      {/* Badge Distancia / Ubicación */}
+                      {(c.distanceKm != null || c.location) && (
+                        <div className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-black/70 border border-white/20 backdrop-blur-md text-cyan-200 text-[10px] font-semibold flex items-center gap-1">
+                          <MapPin size={10} className="text-cyan-400" />
+                          {c.distanceKm != null ? `a ${c.distanceKm} km` : c.location.split('(')[0].trim()}
+                        </div>
+                      )}
 
                       {/* Badge Mini Video si tiene video subido */}
                       {c.video_url && (
@@ -1162,15 +1402,9 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                         <div className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-cyan-400 via-sky-300 to-purple-500 shadow-lg shrink-0">
                           <div className="w-full h-full rounded-full overflow-hidden bg-black">
                             <img
-                              src={
-                                (c.image && !c.image.includes('ui-avatars.com') && !c.image.includes('photo-1518709268805'))
-                                  ? c.image.replace(/w=\d+/, 'w=1200')
-                                  : (c.photos?.[0] && !c.photos[0].includes('ui-avatars.com') && !c.photos[0].includes('photo-1518709268805'))
-                                    ? c.photos[0].replace(/w=\d+/, 'w=1200')
-                                    : getCandidateFallbackPhoto(c)
-                              }
+                              src={resolveAstralImage(c, 'avatar')}
                               alt={c.name}
-                              onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(c); }}
+                              onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(c, 'avatar'); }}
                               className="w-full h-full object-cover object-[center_18%]"
                             />
                           </div>
@@ -1217,11 +1451,26 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleInteraction('like', c);
+                            if (c.myInteraction !== 'like' && c.myInteraction !== 'superlike') {
+                              handleInteraction('like', c);
+                            }
                           }}
-                          className="btn-mystic flex-1 py-2 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1 shadow-md"
+                          disabled={c.myInteraction === 'like' || c.myInteraction === 'superlike'}
+                          className={`flex-1 py-2 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1 shadow-md transition ${
+                            c.myInteraction === 'like' || c.myInteraction === 'superlike'
+                              ? 'bg-emerald-900/50 border border-emerald-500/40 text-emerald-300 cursor-default'
+                              : c.likedMe
+                                ? 'bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500'
+                                : 'btn-mystic'
+                          }`}
                         >
-                          <Heart size={14} className="fill-current" /> Sintonizar
+                          {c.myInteraction === 'like' || c.myInteraction === 'superlike' ? (
+                            <><Check size={14} /> Sintonizado</>
+                          ) : c.likedMe ? (
+                            <><Heart size={14} className="fill-current" /> ¡Hacer Match!</>
+                          ) : (
+                            <><Heart size={14} className="fill-current" /> Sintonizar</>
+                          )}
                         </button>
                         <button
                           onClick={(e) => {
@@ -1280,15 +1529,9 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
             <div className="text-center space-y-2">
               <div className="relative inline-block">
                 <img
-                  src={
-                    (selectedCandidate.photos?.[0] && !selectedCandidate.photos[0].includes('ui-avatars.com') && !selectedCandidate.photos[0].includes('photo-1518709268805'))
-                      ? selectedCandidate.photos[0].replace(/w=\d+/, 'w=1200')
-                      : (selectedCandidate.image && !selectedCandidate.image.includes('ui-avatars.com') && !selectedCandidate.image.includes('photo-1518709268805'))
-                        ? selectedCandidate.image.replace(/w=\d+/, 'w=1200')
-                        : getCandidateFallbackPhoto(selectedCandidate)
-                  }
+                  src={resolveAstralImage(selectedCandidate, 'avatar')}
                   alt={selectedCandidate.name}
-                  onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(selectedCandidate); }}
+                  onError={(e) => { e.currentTarget.src = getCandidateFallbackPhoto(selectedCandidate, 'avatar'); }}
                   className="w-24 h-24 rounded-full border-2 border-cyan-400 shadow-[0_0_25px_rgba(6,182,212,0.4)] object-cover object-[center_18%] bg-black mx-auto"
                 />
                 <ZodiacBadge sign={selectedCandidate.sign} size="md" className="absolute -bottom-1 -right-1 border-2 border-black" />

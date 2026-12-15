@@ -14,7 +14,10 @@ import {
   Heart,
   Calendar,
   Compass,
-  AlertCircle
+  AlertCircle,
+  CheckCircle2,
+  BadgeCheck,
+  Download
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
 
@@ -24,10 +27,12 @@ export default function AdminUsersPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   
-  // Modals state
+  // Modals & feedback state
   const [selectedUser, setSelectedUser] = useState(null);
   const [banModalUser, setBanModalUser] = useState(null);
   const [banReason, setBanReason] = useState('Infracción de las directrices comunitarias de Zodia.');
+  const [confirmAction, setConfirmAction] = useState(null); // { type: 'delete'|'cleanup', userId?, userName? }
+  const [feedback, setFeedback] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
 
   const fetchUsers = async () => {
@@ -39,7 +44,16 @@ export default function AdminUsersPage() {
 
       const res = await apiFetch(url);
       const data = await res.json();
-      setUsers(data.users || []);
+      const loaded = data.users || [];
+      setUsers(loaded);
+
+      if (typeof window !== 'undefined') {
+        const targetId = new URLSearchParams(window.location.search).get('userId');
+        if (targetId) {
+          const match = loaded.find(u => u.id === targetId);
+          if (match) setSelectedUser(match);
+        }
+      }
     } catch (e) {
       console.error('Error fetching users:', e);
     } finally {
@@ -101,47 +115,74 @@ export default function AdminUsersPage() {
     }
   };
 
-  const handleDeleteUser = async (userId, userName) => {
-    if (!confirm(`¿Estás completamente seguro de eliminar la cuenta de ${userName}? Esta acción borrará permanentemente sus chats y perfil astral.`)) {
-      return;
-    }
-
+  const handleToggleVerify = async (user) => {
     setActionLoading(true);
     try {
-      const res = await apiFetch(`/api/admin/users?userId=${encodeURIComponent(userId)}`, {
-        method: 'DELETE'
+      const action = user.is_verified ? 'unverify' : 'verify';
+      const res = await apiFetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, action })
       });
       if (res.ok) {
-        if (selectedUser?.id === userId) setSelectedUser(null);
-        fetchUsers();
+        const nextVal = !user.is_verified;
+        setUsers(prev => prev.map(u => u.id === user.id ? { ...u, is_verified: nextVal } : u));
+        if (selectedUser?.id === user.id) {
+          setSelectedUser(prev => ({ ...prev, is_verified: nextVal }));
+        }
+        setFeedback({ type: 'success', text: nextVal ? `${user.name} verificado.` : `Verificación retirada a ${user.name}.` });
       }
-    } catch (e) {
-      console.error('Error deleting user:', e);
+    } catch {
+      setFeedback({ type: 'error', text: 'Error al actualizar verificación.' });
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleCleanupDemos = async () => {
-    if (!confirm('¿Deseas purgar permanentemente todas las cuentas de prueba, bots simulados y registros de ejemplo? Esta acción dejará únicamente cuentas reales.')) {
-      return;
-    }
+  const handleConfirmAction = async () => {
+    if (!confirmAction) return;
     setActionLoading(true);
     try {
-      const res = await apiFetch('/api/admin/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'cleanup_demos' })
-      });
-      if (res.ok) {
-        alert('Cuentas de prueba eliminadas correctamente.');
-        fetchUsers();
+      if (confirmAction.type === 'delete') {
+        const res = await apiFetch(`/api/admin/users?userId=${encodeURIComponent(confirmAction.userId)}`, {
+          method: 'DELETE'
+        });
+        if (res.ok) {
+          if (selectedUser?.id === confirmAction.userId) setSelectedUser(null);
+          setFeedback({ type: 'success', text: `Cuenta de ${confirmAction.userName} eliminada.` });
+          fetchUsers();
+        }
+      } else if (confirmAction.type === 'cleanup') {
+        const res = await apiFetch('/api/admin/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'cleanup_demos' })
+        });
+        if (res.ok) {
+          setFeedback({ type: 'success', text: 'Cuentas de prueba y bots eliminados correctamente.' });
+          fetchUsers();
+        }
       }
-    } catch (e) {
-      console.error('Error limpiando cuentas demo:', e);
+    } catch {
+      setFeedback({ type: 'error', text: 'Error al ejecutar la acción.' });
     } finally {
       setActionLoading(false);
+      setConfirmAction(null);
     }
+  };
+
+  const handleExportCsv = () => {
+    const headers = ['id', 'name', 'email', 'sign', 'element', 'birth_date', 'status', 'is_verified', 'location', 'created_at'];
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = users.map(u => headers.map(h => escapeCsv(u[h])).join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zodia_sintonizadores_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -159,9 +200,17 @@ export default function AdminUsersPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
           <button
-            onClick={handleCleanupDemos}
+            onClick={handleExportCsv}
+            disabled={loading || users.length === 0}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-300 border border-slate-700 transition-colors disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exportar CSV
+          </button>
+          <button
+            onClick={() => setConfirmAction({ type: 'cleanup' })}
             disabled={actionLoading || loading}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 text-xs font-medium text-rose-300 border border-rose-500/30 transition-colors shadow-sm"
             title="Elimina cuentas demo o bots simulados de la base de datos"
@@ -179,6 +228,22 @@ export default function AdminUsersPage() {
           </button>
         </div>
       </div>
+
+      {feedback && (
+        <div className={`p-3.5 rounded-xl text-xs flex items-center justify-between gap-2 border ${
+          feedback.type === 'success'
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+            : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+        }`}>
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+            <span>{feedback.text}</span>
+          </div>
+          <button onClick={() => setFeedback(null)} className="text-slate-400 hover:text-white">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Filters and Search Bar */}
       <div className="p-4 rounded-2xl bg-[#0a0e22] border border-cyan-500/15 flex flex-col md:flex-row gap-4 justify-between items-center">
@@ -259,6 +324,7 @@ export default function AdminUsersPage() {
                         <div className="min-w-0">
                           <div className="font-semibold text-white truncate flex items-center gap-1.5">
                             <span>{user.name}</span>
+                            {user.is_verified && <BadgeCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" title="Verificado" />}
                             {(user.id?.includes('google') || (!user.id?.startsWith('tuner_') && user.id?.length > 15)) ? (
                               <span className="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-semibold">Google</span>
                             ) : (
@@ -309,6 +375,19 @@ export default function AdminUsersPage() {
                           <Eye className="w-3.5 h-3.5" />
                         </button>
 
+                        <button
+                          onClick={() => handleToggleVerify(user)}
+                          disabled={actionLoading}
+                          title={user.is_verified ? 'Quitar verificación' : 'Verificar cuenta'}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            user.is_verified
+                              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/30'
+                              : 'bg-slate-800 hover:bg-cyan-500/20 text-slate-400 hover:text-cyan-300'
+                          }`}
+                        >
+                          <BadgeCheck className="w-3.5 h-3.5" />
+                        </button>
+
                         {user.status === 'banned' ? (
                           <button
                             onClick={() => handleUnbanUser(user.id)}
@@ -328,7 +407,7 @@ export default function AdminUsersPage() {
                         )}
 
                         <button
-                          onClick={() => handleDeleteUser(user.id, user.name)}
+                          onClick={() => setConfirmAction({ type: 'delete', userId: user.id, userName: user.name })}
                           title="Eliminar Cuenta"
                           className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 transition-colors"
                         >
@@ -406,7 +485,7 @@ export default function AdminUsersPage() {
                 </div>
                 <div>
                   <span className="text-slate-500 uppercase text-[10px] font-mono">Ubicación</span>
-                  <div className="text-white font-medium mt-0.5">{selectedUser.location || 'Santiago, Chile'}</div>
+                  <div className="text-white font-medium mt-0.5">{selectedUser.location || 'No especificada'}</div>
                 </div>
               </div>
 
@@ -481,7 +560,19 @@ export default function AdminUsersPage() {
               )}
             </div>
 
-            <div className="mt-6 pt-4 border-t border-slate-800 flex justify-end gap-2">
+            <div className="mt-6 pt-4 border-t border-slate-800 flex justify-between items-center gap-2">
+              <button
+                onClick={() => handleToggleVerify(selectedUser)}
+                disabled={actionLoading}
+                className={`px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 border transition ${
+                  selectedUser.is_verified
+                    ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+              >
+                <BadgeCheck className="w-3.5 h-3.5" />
+                {selectedUser.is_verified ? 'Cuenta Verificada' : 'Verificar Cuenta'}
+              </button>
               <button
                 onClick={() => setSelectedUser(null)}
                 className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-medium"
@@ -533,6 +624,38 @@ export default function AdminUsersPage() {
                 className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium flex items-center gap-1.5 shadow-lg shadow-amber-600/20"
               >
                 {actionLoading ? 'Aplicando...' : 'Confirmar Baneo'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirmación de Eliminación / Purga */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#0c1228] border border-rose-500/30 rounded-2xl p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-white">
+              {confirmAction.type === 'cleanup' ? 'Purgar Cuentas Demo y Bots' : 'Eliminar Cuenta Permanentemente'}
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {confirmAction.type === 'cleanup'
+                ? 'Se eliminarán permanentemente todas las cuentas de prueba, bots simulados y su actividad asociada.'
+                : <>¿Seguro que deseas eliminar la cuenta de <strong className="text-white">{confirmAction.userName}</strong>? Se borrarán sus mensajes, matches, publicaciones e historias.</>}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmAction(null)}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-medium"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleConfirmAction}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+              >
+                {actionLoading ? 'Procesando...' : 'Confirmar'}
               </button>
             </div>
           </div>

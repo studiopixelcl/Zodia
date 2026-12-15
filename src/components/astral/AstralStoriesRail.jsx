@@ -2,9 +2,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Sparkles, Plus, Camera, Image as ImageIcon, X, Loader2, 
-  RefreshCw, Trash2, ArrowLeft, Link as LinkIcon, Check 
+  RefreshCw, Trash2, ArrowLeft, Check, AlertCircle 
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { resolveAstralImage, getAstralAvatarDataUri } from '../../lib/astral-avatar';
 import { playSwipeLikeSound } from '../../lib/sound-effects';
 import { AstralStoriesViewerModal } from './AstralStoriesViewerModal';
 import { AstralPortalModal } from './AstralPortalModal';
@@ -15,9 +16,8 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [activeStoryGroupIdx, setActiveStoryGroupIdx] = useState(0);
 
-  // Estados de creación de historia
+  // Estados de creación de historia (solo desde dispositivo o texto)
   const [isCreateStoryOpen, setIsCreateStoryOpen] = useState(false);
-  const [newStoryMediaUrl, setNewStoryMediaUrl] = useState('');
   const [newStoryCaption, setNewStoryCaption] = useState('');
   const [newStoryVibe, setNewStoryVibe] = useState('✨ Reflexión');
   const [isPublishingStory, setIsPublishingStory] = useState(false);
@@ -25,7 +25,7 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
   const [isOptimizingImage, setIsOptimizingImage] = useState(false);
   const [storyFilePreview, setStoryFilePreview] = useState(null);
   const [storyFile, setStoryFile] = useState(null);
-  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [storyError, setStoryError] = useState('');
 
   // Estados de Cámara en vivo
   const [isCameraActive, setIsCameraActive] = useState(false);
@@ -188,50 +188,40 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
     setIsCreateStoryOpen(false);
     setStoryFilePreview(null);
     setStoryFile(null);
-    setNewStoryMediaUrl('');
     setNewStoryCaption('');
-    setShowUrlInput(false);
+    setStoryError('');
   };
 
-  // --- PUBLICACIÓN DE LA HISTORIA ---
+  // --- PUBLICACIÓN DE LA HISTORIA (SOLO DESDE DISPOSITIVO O TEXTO) ---
   const handleCreateStorySubmit = async (e) => {
     e.preventDefault();
-    const mediaToUpload = storyFilePreview || newStoryMediaUrl;
-    if (!mediaToUpload && !newStoryCaption) return;
+    if (!storyFile && !newStoryCaption.trim()) return;
 
     try {
       setIsPublishingStory(true);
+      setStoryError('');
       setPublishStatusText('Optimizando historia...');
 
-      let finalMediaUrl = newStoryMediaUrl;
+      let finalMediaUrl = '';
 
-      // Si tenemos un archivo local seleccionado o capturado con la cámara
+      // Subir archivo capturado o seleccionado desde el dispositivo
       if (storyFile) {
         setPublishStatusText('Guardando imagen en la nube cósmica...');
-        try {
-          const formData = new FormData();
-          formData.append('file', storyFile);
-          formData.append('type', 'photo');
+        const formData = new FormData();
+        formData.append('file', storyFile);
+        formData.append('type', 'photo');
 
-          const uploadRes = await apiFetch('/api/upload', {
-            method: 'POST',
-            body: formData
-          });
+        const uploadRes = await apiFetch('/api/upload', {
+          method: 'POST',
+          body: formData
+        });
 
-          if (uploadRes.ok) {
-            const uploadData = await uploadRes.json();
-            if (uploadData?.url) {
-              finalMediaUrl = uploadData.url;
-            }
-          }
-        } catch (uploadErr) {
-          console.warn('Fallback a imagen local base64:', uploadErr);
-          finalMediaUrl = storyFilePreview;
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok || !uploadData?.url) {
+          setStoryError(uploadData?.error || 'No se pudo subir la imagen desde tu dispositivo.');
+          return;
         }
-      }
-
-      if (!finalMediaUrl && storyFilePreview) {
-        finalMediaUrl = storyFilePreview;
+        finalMediaUrl = uploadData.url;
       }
 
       setPublishStatusText('Publicando en el éter...');
@@ -240,10 +230,10 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mediaUrl: finalMediaUrl,
-          caption: newStoryCaption,
+          caption: newStoryCaption.trim(),
           vibeTag: newStoryVibe,
           authorName: profile?.nombre_actual || currentUser?.name || 'Sintonizador',
-          authorImage: profile?.user_image || currentUser?.image,
+          authorImage: resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar'),
           authorSign: profile?.sign || 'Cosmos'
         })
       });
@@ -252,9 +242,13 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
         playSwipeLikeSound();
         handleCloseCreateStory();
         fetchStories();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setStoryError(errData?.error || 'No se pudo publicar tu historia.');
       }
     } catch (err) {
       console.error('Error publicando historia:', err);
+      setStoryError('Error de conexión al publicar tu historia.');
     } finally {
       setIsPublishingStory(false);
       setPublishStatusText('');
@@ -304,16 +298,12 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
             }`}
           >
             <img
-              src={
-                profile?.user_image ||
-                currentUser?.image ||
-                `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'Z')}&background=06b6d4&color=fff`
-              }
+              src={resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar')}
               alt="Tu historia"
               className="w-14 h-14 rounded-full object-cover border-2 border-black"
               onError={(e) => {
                 e.target.onerror = null;
-                e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'Z')}&background=06b6d4&color=fff`;
+                e.target.src = getAstralAvatarDataUri({ name: currentUser?.name, sign: profile?.sign, element: profile?.element, variant: 'avatar' });
               }}
             />
             <button
@@ -354,15 +344,12 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
                 }`}
               >
                 <img
-                  src={
-                    group.authorImage ||
-                    `https://ui-avatars.com/api/?name=${encodeURIComponent(group.authorName)}&background=06b6d4&color=fff`
-                  }
+                  src={resolveAstralImage(group, 'avatar')}
                   alt={group.authorName}
                   className="w-14 h-14 rounded-full object-cover border-2 border-black"
                   onError={(e) => {
                     e.target.onerror = null;
-                    e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(group.authorName)}&background=06b6d4&color=fff`;
+                    e.target.src = getAstralAvatarDataUri({ name: group.authorName, sign: group.authorSign, variant: 'avatar' });
                   }}
                 />
               </div>
@@ -504,11 +491,11 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
         ) : (
           <form onSubmit={handleCreateStorySubmit} className="space-y-4">
             {/* CONTENIDO 2: PREVISUALIZACIÓN DE LA FOTO SELECCIONADA */}
-            {storyFilePreview || newStoryMediaUrl ? (
+            {storyFilePreview ? (
               <div className="space-y-2.5">
                 <div className="relative aspect-[3/4] max-h-[300px] mx-auto w-full max-w-[260px] rounded-2xl overflow-hidden border-2 border-cyan-500/50 bg-black/80 shadow-[0_0_25px_rgba(6,182,212,0.2)]">
                   <img
-                    src={storyFilePreview || newStoryMediaUrl}
+                    src={storyFilePreview}
                     alt="Previsualización historia"
                     className="w-full h-full object-cover"
                   />
@@ -517,7 +504,7 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
                   <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between pointer-events-none">
                     <div className="flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2 py-1 rounded-full border border-white/10">
                       <img
-                        src={profile?.user_image || currentUser?.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'Z')}&background=06b6d4&color=fff`}
+                        src={resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar')}
                         alt="Avatar"
                         className="w-5 h-5 rounded-full object-cover border border-cyan-400"
                       />
@@ -545,7 +532,6 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
                     onClick={() => {
                       setStoryFilePreview(null);
                       setStoryFile(null);
-                      setNewStoryMediaUrl('');
                     }}
                     className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/75 hover:bg-rose-600 text-white transition shadow-md cursor-pointer pointer-events-auto"
                     title="Quitar foto"
@@ -617,37 +603,23 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
                   </button>
                 </div>
 
-                {/* Accesos secundarios: Cámara nativa directa y Enlace Web */}
-                <div className="flex items-center justify-center gap-3 pt-1 text-center">
+                {/* Acceso secundario: Cámara nativa directa del dispositivo */}
+                <div className="flex items-center justify-center pt-1 text-center">
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
                     className="text-[11px] text-cyan-400/80 hover:text-cyan-300 flex items-center gap-1 cursor-pointer transition"
                   >
-                    <Camera size={12} /> Abrir app de cámara nativa
-                  </button>
-                  <span className="text-gray-600">•</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowUrlInput(!showUrlInput)}
-                    className="text-[11px] text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer transition"
-                  >
-                    <LinkIcon size={12} /> Pegar URL web
+                    <Camera size={12} /> Abrir app de cámara nativa del dispositivo
                   </button>
                 </div>
+              </div>
+            )}
 
-                {/* Input opcional de URL */}
-                {showUrlInput && (
-                  <div className="pt-2 animate-fadeIn">
-                    <input
-                      type="url"
-                      value={newStoryMediaUrl}
-                      onChange={(e) => setNewStoryMediaUrl(e.target.value)}
-                      placeholder="Pega un enlace directo de imagen (https://...)"
-                      className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder:text-gray-500 outline-none focus:border-cyan-400"
-                    />
-                  </div>
-                )}
+            {storyError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-xs flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0 text-rose-400" />
+                <span>{storyError}</span>
               </div>
             )}
 
@@ -706,9 +678,9 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
             {/* Botón de Publicación con Gradiente Cósmico */}
             <button
               type="submit"
-              disabled={(!storyFilePreview && !newStoryMediaUrl && !newStoryCaption) || isPublishingStory || isOptimizingImage}
+              disabled={(!storyFile && !newStoryCaption.trim()) || isPublishingStory || isOptimizingImage}
               className={`w-full py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition cursor-pointer ${
-                (!storyFilePreview && !newStoryMediaUrl && !newStoryCaption) || isPublishingStory || isOptimizingImage
+                (!storyFile && !newStoryCaption.trim()) || isPublishingStory || isOptimizingImage
                   ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
                   : 'bg-gradient-to-r from-cyan-500 via-purple-500 to-pink-500 hover:opacity-95 text-white shadow-[0_0_25px_rgba(6,182,212,0.4)] active:scale-98'
               }`}

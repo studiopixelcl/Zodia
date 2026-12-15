@@ -230,7 +230,6 @@ export default function LandingPage() {
         try {
           localStorage.setItem('zodia_session', JSON.stringify(data.user));
           localStorage.removeItem('zodia_onboarding');
-          document.cookie = `next-auth.session-token=${encodeURIComponent(JSON.stringify(data.user))}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
         } catch {}
       }
 
@@ -296,7 +295,6 @@ export default function LandingPage() {
         try {
           localStorage.setItem('zodia_session', JSON.stringify(data.user));
           localStorage.setItem('zodia_onboarding', 'pending');
-          document.cookie = `next-auth.session-token=${encodeURIComponent(JSON.stringify(data.user))}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
         } catch {}
       }
 
@@ -404,16 +402,16 @@ export default function LandingPage() {
    */
   const handleGuestAccess = async () => {
     setIsSaving(true);
-    const guestUser = {
-      id: 'tuner_invitado',
-      name: 'Usuario Demo',
-      email: 'demo@zodia.cl',
-      image: 'https://ui-avatars.com/api/?name=Demo&background=0284c7&color=fff&bold=true',
-      dob: '1998-07-15'
-    };
     try {
-      localStorage.setItem('zodia_session', JSON.stringify(guestUser));
-      document.cookie = `next-auth.session-token=${encodeURIComponent(JSON.stringify(guestUser))}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
+      const res = await apiFetch('/api/auth/callback/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Invitado', dob: '1998-07-15' })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.user) {
+        localStorage.setItem('zodia_session', JSON.stringify(data.user));
+      }
     } catch {}
     window.location.href = '/zodia/dashboard';
   };

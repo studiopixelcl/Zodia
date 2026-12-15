@@ -23,8 +23,12 @@ export const PWAInstallPrompt = () => {
       (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
     setIsIOS(isIosDevice);
 
-    // Si ya lo descartó recientemente
-    const dismissed = sessionStorage.getItem('zodia_pwa_dismissed');
+    // Si ya lo descartó recientemente (7 días)
+    let dismissed = false;
+    try {
+      const until = Number(localStorage.getItem('zodia_pwa_dismissed_until') || 0);
+      dismissed = Date.now() < until;
+    } catch {}
 
     // Manejar evento de instalación en Android / Chromium
     const handleBeforeInstall = (e) => {
@@ -48,6 +52,7 @@ export const PWAInstallPrompt = () => {
   }, []);
 
   const [copiedLink, setCopiedLink] = useState(false);
+  const [installHint, setInstallHint] = useState('');
 
   const handleInstallClick = async () => {
     if (isIOS) {
@@ -56,7 +61,7 @@ export const PWAInstallPrompt = () => {
     }
 
     if (!deferredPrompt) {
-      alert("Para instalar en tu navegador, usa el menú del navegador 'Instalar aplicación' o 'Añadir a pantalla de inicio'.");
+      setInstallHint("Usa el menú de tu navegador: 'Instalar aplicación' o 'Añadir a pantalla de inicio'.");
       return;
     }
 
@@ -71,7 +76,9 @@ export const PWAInstallPrompt = () => {
 
   const handleDismiss = () => {
     setShowBanner(false);
-    sessionStorage.setItem('zodia_pwa_dismissed', 'true');
+    try {
+      localStorage.setItem('zodia_pwa_dismissed_until', String(Date.now() + 7 * 24 * 60 * 60 * 1000));
+    } catch {}
   };
 
   if (isInstalled || !showBanner) return null;
@@ -92,9 +99,11 @@ export const PWAInstallPrompt = () => {
               </span>
             </h4>
             <p className="text-[11px] text-gray-300 font-light">
-              {isIOS 
-                ? 'Agrega Zodia a tu pantalla de inicio en 2 toques desde Safari.' 
-                : 'Accede a tus citas y mensajes con pantalla completa y sin navegador.'}
+              {installHint
+                ? installHint
+                : (isIOS
+                  ? 'Agrega Zodia a tu pantalla de inicio en 2 toques desde Safari.'
+                  : 'Accede a tus citas y mensajes con pantalla completa y sin navegador.')}
             </p>
           </div>
         </div>

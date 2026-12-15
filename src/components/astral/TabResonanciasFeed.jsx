@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { ZodiacBadge } from './ZodiacBadge';
 import { apiFetch } from '../../lib/api';
+import { resolveAstralImage } from '../../lib/astral-avatar';
 import { playSwipeLikeSound, playMessageSentSound, triggerHaptic } from '../../lib/sound-effects';
 import { AstralStoriesRail } from './AstralStoriesRail';
 import { compressImage } from '../../lib/media-processor';
@@ -295,27 +296,23 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
     try {
       if (selectedPhotoFile) {
         setPublishStatusText('Guardando imagen cósmica...');
-        try {
-          const formData = new FormData();
-          formData.append('file', selectedPhotoFile);
-          formData.append('type', 'photo');
+        const formData = new FormData();
+        formData.append('file', selectedPhotoFile);
+        formData.append('type', 'photo');
 
-          const uploadRes = await apiFetch('/api/upload', {
-            method: 'POST',
-            body: formData
-          });
+        const uploadRes = await apiFetch('/api/upload', {
+          method: 'POST',
+          body: formData
+        });
 
-          if (uploadRes.ok) {
-            const uploadData = await uploadRes.json();
-            if (uploadData?.url) finalMediaUrl = uploadData.url;
-          }
-        } catch (uploadErr) {
-          finalMediaUrl = selectedPhotoPreview;
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok || !uploadData?.url) {
+          showToast(uploadData?.error || 'No se pudo subir la foto desde tu dispositivo.', 'error');
+          setPublishing(false);
+          setPublishStatusText('');
+          return;
         }
-
-        if (!finalMediaUrl && selectedPhotoPreview) {
-          finalMediaUrl = selectedPhotoPreview;
-        }
+        finalMediaUrl = uploadData.url;
       }
 
       setPublishStatusText('Transmitiendo resonancia...');
@@ -662,7 +659,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
       <form onSubmit={handlePublishPost} className="glass-panel p-4 rounded-3xl border border-white/10 space-y-3.5 shadow-2xl bg-[#090d1f]/95">
         <div className="flex items-start gap-3">
           <img
-            src={profile?.user_image || currentUser?.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'Z')}&background=06b6d4&color=fff`}
+            src={resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar')}
             alt="Tu avatar"
             className="w-10 h-10 rounded-full object-cover border-2 border-cyan-400/50 shrink-0 mt-0.5 shadow-md"
           />
@@ -1000,7 +997,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
                     className="flex items-center gap-3 cursor-pointer group"
                   >
                     <img
-                      src={post.author_image || `https://ui-avatars.com/api/?name=${encodeURIComponent(post.author_name || 'Z')}&background=06b6d4&color=fff`}
+                      src={resolveAstralImage(post, 'avatar')}
                       alt={post.author_name}
                       className="w-10 h-10 rounded-full object-cover border border-cyan-400/50 group-hover:scale-105 transition shadow"
                     />
@@ -1246,7 +1243,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
                         commentsList.map(comment => (
                           <div key={comment.id} className="p-3 rounded-2xl bg-black/40 border border-white/5 flex items-start gap-2.5">
                             <img
-                              src={comment.author_image || `https://ui-avatars.com/api/?name=${encodeURIComponent(comment.author_name || 'Z')}&background=06b6d4&color=fff`}
+                              src={resolveAstralImage(comment, 'avatar')}
                               alt={comment.author_name}
                               className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5 border border-white/10"
                             />
@@ -1273,7 +1270,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
 
                     <form onSubmit={(e) => handleSendComment(post.id, e)} className="flex items-center gap-2 pt-1">
                       <img
-                        src={profile?.user_image || currentUser?.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'Z')}&background=06b6d4&color=fff`}
+                        src={resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar')}
                         alt="Tú"
                         className="w-7 h-7 rounded-full object-cover border border-cyan-400/40 shrink-0"
                       />
@@ -1310,7 +1307,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
           <div className="flex items-center justify-between z-10" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3">
               <img
-                src={activeLightboxPost.author_image || `https://ui-avatars.com/api/?name=${encodeURIComponent(activeLightboxPost.author_name || 'Z')}&background=06b6d4&color=fff`}
+                src={resolveAstralImage(activeLightboxPost, 'avatar')}
                 alt={activeLightboxPost.author_name}
                 className="w-9 h-9 rounded-full object-cover border border-cyan-400/50"
               />

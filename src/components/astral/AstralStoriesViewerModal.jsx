@@ -6,6 +6,7 @@ import {
   Clock, Flame, MessageCircle, Check, Loader2 
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { getAstralAvatarDataUri, resolveAstralImage } from '../../lib/astral-avatar';
 import { playMessageSentSound, playSwipeLikeSound } from '../../lib/sound-effects';
 
 function formatTimeAgo(dateStr) {
@@ -216,7 +217,11 @@ export function AstralStoriesViewerModal({
               className="w-full h-full object-cover"
               onError={(e) => {
                 e.target.onerror = null;
-                e.target.src = 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=900&auto=format&fit=crop&q=80';
+                e.target.src = getAstralAvatarDataUri({
+                  name: currentGroup.authorName,
+                  sign: currentGroup.authorSign,
+                  variant: 'card'
+                });
               }}
             />
           ) : (
@@ -277,7 +282,7 @@ export function AstralStoriesViewerModal({
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-cyan-400 to-fuchsia-500 shadow-md shrink-0">
                 <img
-                  src={currentGroup.authorImage || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentGroup.authorName)}&background=06b6d4&color=fff`}
+                  src={resolveAstralImage(currentGroup, 'avatar')}
                   alt={currentGroup.authorName}
                   className="w-10 h-10 rounded-full object-cover border-2 border-black"
                 />

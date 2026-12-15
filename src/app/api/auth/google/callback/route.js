@@ -1,18 +1,11 @@
 import { ensureDatabaseSchema } from '../../../../../lib/db-init';
 import { calculateAstralProfile } from '../../../../../lib/astrology';
+import { signSessionToken, buildSessionCookieHeader } from '../../../../../lib/auth-edge';
+import { getDB } from '../../../../../lib/cloudflare';
 
 export const runtime = 'edge';
 
 const COOKIE_NAME = 'next-auth.session-token';
-
-async function getDB() {
-  try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext()?.env?.DB ?? null;
-  } catch {
-    return null;
-  }
-}
 
 async function getGoogleConfig() {
   let clientId = process.env.GOOGLE_CLIENT_ID || '';
@@ -29,12 +22,11 @@ async function getGoogleConfig() {
 }
 
 /**
- * Genera una página HTML de transición para establecer sesión en Cookie y LocalStorage
+ * Genera una página HTML de transición para establecer sesión firmada en Cookie HttpOnly y caché en LocalStorage
  */
-function createAuthSuccessResponse(userSession, targetUrl) {
-  const cookieVal = encodeURIComponent(JSON.stringify(userSession));
-  const maxAge = 30 * 24 * 60 * 60;
-  const cookieHeader = `${COOKIE_NAME}=${cookieVal}; Path=/; Max-Age=${maxAge}; SameSite=Lax`;
+async function createAuthSuccessResponse(userSession, targetUrl) {
+  const signedToken = await signSessionToken(userSession);
+  const cookieHeader = buildSessionCookieHeader(COOKIE_NAME, signedToken);
 
   const html = `<!DOCTYPE html>
 <html lang="es">
@@ -72,7 +64,6 @@ function createAuthSuccessResponse(userSession, targetUrl) {
   <script>
     try {
       localStorage.setItem('zodia_session', JSON.stringify(${JSON.stringify(userSession)}));
-      document.cookie = ${JSON.stringify(cookieHeader)};
     } catch(e) {}
     window.location.replace(${JSON.stringify(targetUrl)});
   </script>
@@ -338,7 +329,7 @@ export async function GET(request) {
       ? `${baseUrl}/zodia/dashboard` 
       : `${baseUrl}/zodia/welcome`;
 
-    return createAuthSuccessResponse(userSession, targetUrl);
+    return await createAuthSuccessResponse(userSession, targetUrl);
 
   } catch (err) {
     return createErrorResponse('Ocurrió un imprevisto al procesar el inicio de sesión.', `Detalle técnico: ${err.message}`);

@@ -1,18 +1,39 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { 
-  MessageSquare, 
-  Trash2, 
-  RefreshCw, 
-  ShieldCheck, 
-  Search, 
-  User, 
-  Clock, 
-  AlertTriangle,
-  Send
+import {
+  MessageSquare,
+  Trash2,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  X
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
+
+function parseMediaMessage(content) {
+  if (!content || typeof content !== 'string') return { kind: 'text', text: content || '' };
+  if (content.startsWith('{"type":"audio"') || content.includes('"audioUrl"')) {
+    try {
+      const p = JSON.parse(content);
+      if (p?.type === 'audio' && p.audioUrl) return { kind: 'audio', url: p.audioUrl, duration: p.duration };
+    } catch {}
+  }
+  if (content.startsWith('{"type":"image"') || content.includes('"imageUrl"')) {
+    try {
+      const p = JSON.parse(content);
+      if (p?.type === 'image' && p.imageUrl) return { kind: 'image', url: p.imageUrl, caption: p.caption || '' };
+    } catch {}
+  }
+  return { kind: 'text', text: content };
+}
+
+function formatConvPreview(content) {
+  const parsed = parseMediaMessage(content);
+  if (parsed.kind === 'audio') return '🎤 Nota de voz';
+  if (parsed.kind === 'image') return parsed.caption ? `📷 ${parsed.caption}` : '📷 Foto';
+  return parsed.text || 'Conversación iniciada';
+}
 
 export default function AdminConversationsPage() {
   const [conversations, setConversations] = useState([]);
@@ -22,14 +43,20 @@ export default function AdminConversationsPage() {
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
+  // Modales integrados
+  const [confirmModal, setConfirmModal] = useState(null); // { type: 'message'|'chat'|'ban', ... }
+  const [banReason, setBanReason] = useState('Infracción detectada en moderación de chat.');
+  const [lightboxUrl, setLightboxUrl] = useState(null);
+
   const fetchConversations = async () => {
     setLoading(true);
     try {
       const res = await apiFetch('/api/admin/conversations');
       const data = await res.json();
-      setConversations(data.conversations || []);
-      if (!selectedChat && data.conversations && data.conversations.length > 0) {
-        loadMessages(data.conversations[0]);
+      const list = data.conversations || [];
+      setConversations(list);
+      if (!selectedChat && list.length > 0) {
+        loadMessages(list[0]);
       }
     } catch (e) {
       console.error('Error loading conversations:', e);
@@ -56,29 +83,47 @@ export default function AdminConversationsPage() {
     }
   };
 
-  const handleDeleteMessage = async (messageId) => {
-    if (!confirm('¿Deseas eliminar este mensaje por motivos de moderación?')) return;
+  const handleConfirmAction = async () => {
+    if (!confirmModal) return;
     try {
-      const res = await apiFetch(`/api/admin/conversations?messageId=${messageId}`, {
-        method: 'DELETE'
-      });
-      if (res.ok) {
-        setMessages(prev => prev.filter(m => m.id !== messageId));
+      if (confirmModal.type === 'message') {
+        const res = await apiFetch(`/api/admin/conversations?messageId=${confirmModal.messageId}`, {
+          method: 'DELETE'
+        });
+        if (res.ok) {
+          setMessages(prev => prev.filter(m => m.id !== confirmModal.messageId));
+        }
+      } else if (confirmModal.type === 'chat') {
+        const res = await apiFetch(
+          `/api/admin/conversations?userA=${encodeURIComponent(confirmModal.userA)}&userB=${encodeURIComponent(confirmModal.userB)}`,
+          { method: 'DELETE' }
+        );
+        if (res.ok) {
+          setMessages([]);
+          setSelectedChat(null);
+          fetchConversations();
+        }
+      } else if (confirmModal.type === 'ban') {
+        await apiFetch('/api/admin/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: confirmModal.userId, action: 'ban', reason: banReason })
+        });
       }
     } catch (e) {
-      console.error('Error deleting message:', e);
+      console.error('Error in moderation action:', e);
+    } finally {
+      setConfirmModal(null);
     }
   };
 
-  const filteredConvs = conversations.filter(c => 
+  const filteredConvs = conversations.filter(c =>
     c.user_a_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     c.user_b_name?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-wide flex items-center gap-2.5">
@@ -86,7 +131,7 @@ export default function AdminConversationsPage() {
             <span>Moderación de Conversaciones</span>
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Supervisión preventiva para garantizar un entorno cósmico seguro, respetuoso y libre de spam.
+            Supervisión preventiva de texto, fotos y notas de voz para mantener una comunidad segura.
           </p>
         </div>
 
@@ -100,10 +145,8 @@ export default function AdminConversationsPage() {
         </button>
       </div>
 
-      {/* Split Chat Moderation Layout */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 h-[650px]">
-        
-        {/* Left: Conversations List (5 cols) */}
+        {/* Left: Conversations List */}
         <div className="md:col-span-5 bg-[#0a0e22] border border-slate-800/80 rounded-2xl flex flex-col overflow-hidden">
           <div className="p-3.5 border-b border-slate-800/80">
             <div className="relative">
@@ -130,18 +173,21 @@ export default function AdminConversationsPage() {
                   <div
                     key={idx}
                     onClick={() => loadMessages(conv)}
-                    className={`
-                      p-3.5 cursor-pointer transition-colors flex items-start gap-3
-                      ${isSelected ? 'bg-indigo-950/40 border-l-2 border-indigo-400' : 'hover:bg-slate-800/40'}
-                    `}
+                    className={`p-3.5 cursor-pointer transition-colors flex items-start gap-3 ${
+                      isSelected ? 'bg-indigo-950/40 border-l-2 border-indigo-400' : 'hover:bg-slate-800/40'
+                    }`}
                   >
                     <div className="flex -space-x-2 shrink-0 pt-0.5">
-                      <div className="w-7 h-7 rounded-full bg-cyan-600/30 border border-cyan-400/40 flex items-center justify-center text-[10px] font-bold text-cyan-300">
-                        {conv.user_a_name ? conv.user_a_name[0].toUpperCase() : 'A'}
-                      </div>
-                      <div className="w-7 h-7 rounded-full bg-indigo-600/30 border border-indigo-400/40 flex items-center justify-center text-[10px] font-bold text-indigo-300">
-                        {conv.user_b_name ? conv.user_b_name[0].toUpperCase() : 'B'}
-                      </div>
+                      <img
+                        src={conv.user_a_image}
+                        alt={conv.user_a_name}
+                        className="w-7 h-7 rounded-full object-cover border border-cyan-400/50 bg-slate-900"
+                      />
+                      <img
+                        src={conv.user_b_image}
+                        alt={conv.user_b_name}
+                        className="w-7 h-7 rounded-full object-cover border border-indigo-400/50 bg-slate-900"
+                      />
                     </div>
 
                     <div className="flex-1 min-w-0">
@@ -149,12 +195,12 @@ export default function AdminConversationsPage() {
                         <span className="text-xs font-semibold text-white truncate">
                           {conv.user_a_name} & {conv.user_b_name}
                         </span>
-                        <span className="text-[10px] text-slate-500 font-mono">
+                        <span className="text-[10px] text-slate-500 font-mono shrink-0">
                           {conv.message_count} msgs
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                        {conv.last_message || 'Conversación iniciada'}
+                        {formatConvPreview(conv.last_message)}
                       </p>
                     </div>
                   </div>
@@ -164,12 +210,11 @@ export default function AdminConversationsPage() {
           </div>
         </div>
 
-        {/* Right: Message Transcript Viewer (7 cols) */}
+        {/* Right: Message Transcript Viewer */}
         <div className="md:col-span-7 bg-[#0a0e22] border border-slate-800/80 rounded-2xl flex flex-col overflow-hidden">
           {selectedChat ? (
             <>
-              {/* Chat Header */}
-              <div className="p-4 border-b border-slate-800/80 bg-slate-900/50 flex items-center justify-between">
+              <div className="p-4 border-b border-slate-800/80 bg-slate-900/50 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-white flex items-center gap-2">
                     <span>{selectedChat.user_a_name}</span>
@@ -181,14 +226,31 @@ export default function AdminConversationsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 font-mono">
-                    Modo Moderador
-                  </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setConfirmModal({ type: 'ban', userId: selectedChat.user_a_id, userName: selectedChat.user_a_name })}
+                    className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-medium flex items-center gap-1"
+                    title={`Banear a ${selectedChat.user_a_name}`}
+                  >
+                    <ShieldAlert className="w-3 h-3" /> Banear A
+                  </button>
+                  <button
+                    onClick={() => setConfirmModal({ type: 'ban', userId: selectedChat.user_b_id, userName: selectedChat.user_b_name })}
+                    className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-medium flex items-center gap-1"
+                    title={`Banear a ${selectedChat.user_b_name}`}
+                  >
+                    <ShieldAlert className="w-3 h-3" /> Banear B
+                  </button>
+                  <button
+                    onClick={() => setConfirmModal({ type: 'chat', userA: selectedChat.user_a_id, userB: selectedChat.user_b_id })}
+                    className="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-medium flex items-center gap-1"
+                    title="Eliminar conversación completa"
+                  >
+                    <Trash2 className="w-3 h-3" /> Vaciar Chat
+                  </button>
                 </div>
               </div>
 
-              {/* Messages Flow */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {messagesLoading ? (
                   <div className="p-8 text-center text-xs text-slate-500">Cargando mensajes del vínculo...</div>
@@ -197,15 +259,15 @@ export default function AdminConversationsPage() {
                 ) : (
                   messages.map((msg) => {
                     const isUserA = msg.sender_id === selectedChat.user_a_id;
+                    const media = parseMediaMessage(msg.content);
                     return (
                       <div
                         key={msg.id}
-                        className={`
-                          p-3 rounded-xl border max-w-[85%] relative group text-xs
-                          ${isUserA 
-                            ? 'bg-cyan-950/30 border-cyan-500/20 text-slate-200 mr-auto' 
-                            : 'bg-indigo-950/30 border-indigo-500/20 text-slate-200 ml-auto'}
-                        `}
+                        className={`p-3 rounded-xl border max-w-[85%] relative group text-xs ${
+                          isUserA
+                            ? 'bg-cyan-950/30 border-cyan-500/20 text-slate-200 mr-auto'
+                            : 'bg-indigo-950/30 border-indigo-500/20 text-slate-200 ml-auto'
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-4 mb-1">
                           <span className={`font-semibold text-[11px] ${isUserA ? 'text-cyan-300' : 'text-indigo-300'}`}>
@@ -216,7 +278,7 @@ export default function AdminConversationsPage() {
                               {msg.created_at ? new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                             </span>
                             <button
-                              onClick={() => handleDeleteMessage(msg.id)}
+                              onClick={() => setConfirmModal({ type: 'message', messageId: msg.id })}
                               title="Borrar mensaje"
                               className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/20 text-slate-500 hover:text-rose-300 transition-all"
                             >
@@ -224,14 +286,28 @@ export default function AdminConversationsPage() {
                             </button>
                           </div>
                         </div>
-                        <p className="leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+
+                        {media.kind === 'image' ? (
+                          <div className="space-y-1.5">
+                            <img
+                              src={media.url}
+                              alt="Adjunto de chat"
+                              onClick={() => setLightboxUrl(media.url)}
+                              className="rounded-lg max-h-52 w-auto object-cover cursor-pointer border border-white/10"
+                            />
+                            {media.caption && <p className="leading-relaxed whitespace-pre-wrap">{media.caption}</p>}
+                          </div>
+                        ) : media.kind === 'audio' ? (
+                          <audio controls src={media.url} className="h-8 max-w-full" preload="metadata" />
+                        ) : (
+                          <p className="leading-relaxed whitespace-pre-wrap">{media.text}</p>
+                        )}
                       </div>
                     );
                   })
                 )}
               </div>
 
-              {/* Footer Notice */}
               <div className="p-3 border-t border-slate-800/80 bg-slate-900/30 text-[10px] text-slate-500 text-center font-mono">
                 Los mensajes eliminados desaparecen instantáneamente de las pantallas de ambos usuarios.
               </div>
@@ -243,9 +319,62 @@ export default function AdminConversationsPage() {
             </div>
           )}
         </div>
-
       </div>
 
+      {/* Modal de Confirmación / Baneo */}
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#0c1228] border border-cyan-500/30 rounded-2xl p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-white">
+              {confirmModal.type === 'message'
+                ? 'Eliminar Mensaje'
+                : confirmModal.type === 'chat'
+                  ? 'Vaciar Conversación'
+                  : `Banear a ${confirmModal.userName}`}
+            </h3>
+            {confirmModal.type === 'ban' ? (
+              <textarea
+                rows={3}
+                value={banReason}
+                onChange={(e) => setBanReason(e.target.value)}
+                className="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-amber-400"
+              />
+            ) : (
+              <p className="text-xs text-slate-300">
+                {confirmModal.type === 'chat'
+                  ? 'Se eliminarán todos los mensajes de esta conversación.'
+                  : '¿Deseas eliminar este mensaje por motivos de moderación?'}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleConfirmAction}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-semibold ${
+                  confirmModal.type === 'ban' ? 'bg-amber-600 hover:bg-amber-500' : 'bg-rose-600 hover:bg-rose-500'
+                }`}
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox para fotos */}
+      {lightboxUrl && (
+        <div onClick={() => setLightboxUrl(null)} className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+          <button onClick={() => setLightboxUrl(null)} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white">
+            <X className="w-5 h-5" />
+          </button>
+          <img src={lightboxUrl} alt="Vista previa" className="max-w-full max-h-[85vh] rounded-xl object-contain" />
+        </div>
+      )}
     </div>
   );
 }

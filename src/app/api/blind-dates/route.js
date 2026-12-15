@@ -71,6 +71,7 @@ async function findRealCandidate(db, activeId, rawId, myEmail) {
         AND u.id NOT LIKE 'candidate_%'
         AND u.id NOT LIKE 'guide_%'
         AND u.id != 'zodia_bot'
+        AND u.id != 'admin_zodia'
         AND (u.email IS NULL OR u.email NOT LIKE '%@zodia.eter')
         AND u.id != 'tuner_bot_spam'
         AND COALESCE(u.status, 'active') = 'active'
@@ -93,25 +94,14 @@ async function findRealCandidate(db, activeId, rawId, myEmail) {
       }
     }
 
-    let interestsList = ['Astrología', 'Música indie'];
+    let interestsList = [];
     try {
-      interestsList = typeof chosen.interests === 'string' ? JSON.parse(chosen.interests) : (chosen.interests || interestsList);
+      interestsList = typeof chosen.interests === 'string' ? JSON.parse(chosen.interests) : (chosen.interests || []);
     } catch {}
-    if (!Array.isArray(interestsList)) interestsList = ['Astrología', 'Música indie'];
+    if (!Array.isArray(interestsList)) interestsList = [];
 
-    const HIGHRES_ELEMENT_PORTRAITS = {
-      Fuego: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1200&auto=format&fit=crop&q=85",
-      Tierra: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=1200&auto=format&fit=crop&q=85",
-      Aire: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=1200&auto=format&fit=crop&q=85",
-      Agua: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=1200&auto=format&fit=crop&q=85",
-      Éter: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=1200&auto=format&fit=crop&q=85",
-      Default: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=1200&auto=format&fit=crop&q=85"
-    };
-    const fallbackImage = HIGHRES_ELEMENT_PORTRAITS[chosen.element] || HIGHRES_ELEMENT_PORTRAITS.Default;
-    let resolvedImage = chosen.image;
-    if (!resolvedImage || resolvedImage.includes('ui-avatars.com')) {
-      resolvedImage = fallbackImage;
-    }
+    const { resolveAstralImage } = await import('../../../lib/astral-avatar');
+    const resolvedImage = resolveAstralImage(chosen, 'avatar');
 
     const baseScore = calculateResonance(myProfile, {
       element: chosen.element,
