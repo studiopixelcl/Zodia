@@ -1090,7 +1090,13 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
         if (typeof savedMsg.id === 'number' && savedMsg.id > lastFetchedMsgIdRef.current) {
           lastFetchedMsgIdRef.current = savedMsg.id;
         }
-        setMessages(prev => prev.map(m => m.id === tempId ? savedMsg : m));
+        setMessages(prev => {
+          const alreadyExists = prev.some(m => m.id === savedMsg.id);
+          if (alreadyExists) {
+            return prev.filter(m => m.id !== tempId);
+          }
+          return prev.map(m => (m.id === tempId ? savedMsg : m));
+        });
 
         if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
           try {
