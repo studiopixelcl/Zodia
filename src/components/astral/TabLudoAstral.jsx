@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, Dices, RotateCcw, Award, ArrowLeft, Star, Zap, Volume2, VolumeX, Trophy, Swords, Share2, Users, Radio, Check, Copy, MessageCircle, Play, Settings, Bot, UserCheck, UserX } from 'lucide-react';
 import { ZodiacBadge } from './ZodiacBadge';
+import { ViewportPortal } from '../ui/ViewportPortal';
 import { apiFetch } from '../../lib/api';
 
 // Mapa Astrológico de Signos a Elementos
@@ -638,11 +639,12 @@ export const TabLudoAstral = ({ profile, onBack }) => {
   const targetPawnsCount = gameMode === 'duelo' ? 2 : 4;
 
   return (
-    <div className="fixed inset-0 top-0 left-0 w-screen h-screen z-[100] bg-[#02030a] flex flex-col justify-between animate-fadeIn p-2 sm:p-4 select-none overflow-hidden max-h-screen">
+    <ViewportPortal>
+    <div className="fixed inset-0 top-0 left-0 w-screen h-[100dvh] z-[99999] bg-[#02030a] flex flex-col justify-between animate-fadeIn p-2 sm:p-4 select-none overflow-hidden max-h-[100dvh]">
       
       {/* ── FASE 1: SALA PREVIA DE CONFIGURACIÓN Y DESACTIVACIÓN DE BOTS ── */}
       {gameState === 'setup' && (
-        <div className="fixed inset-0 top-0 left-0 w-screen h-screen z-[110] bg-[#02030a] flex flex-col justify-between animate-fadeIn p-4 sm:p-6 overflow-y-auto">
+        <div className="fixed inset-0 top-0 left-0 w-screen h-[100dvh] z-[100000] bg-[#02030a] flex flex-col justify-between animate-fadeIn p-4 sm:p-6 overflow-y-auto">
           
           {/* Cabecera */}
           <div className="flex items-center justify-between shrink-0">
@@ -1332,5 +1334,6 @@ export const TabLudoAstral = ({ profile, onBack }) => {
       )}
 
     </div>
+    </ViewportPortal>
   );
 };

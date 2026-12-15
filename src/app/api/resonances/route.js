@@ -165,30 +165,30 @@ export async function GET(request) {
             ? realPhotos
             : [getAstralAvatarDataUri({ name: o.name, sign: o.sign, element: o.element, variant: 'card' })];
 
-        return {
-          id: o.user_id,
-          name: o.name,
-          age,
-          image: resolvedAvatar,
-          hasRealPhoto,
-          sign: o.sign,
-          element: o.element,
-          path: o.life_path_number,
-          archetype: o.archetype,
-          bio: o.bio ?? '',
-          intent: o.intent ?? 'Citas y Pareja',
-          location: o.location ?? '',
-          distanceKm: null,
-          photos: cleanPhotos,
-          video_url: o.video_url || null,
-          interests: interestsList,
-          is_verified: o.is_verified === 1 || o.is_verified === true,
-          likedMe: incomingLikesMap.has(o.user_id),
-          likedMeType: incomingLikesMap.get(o.user_id) || null,
-          myInteraction: mySwipesMap.get(o.user_id) || null,
-          isRealUser: true
-        };
-      });
+          return {
+            id: o.user_id,
+            name: o.name,
+            age,
+            image: resolvedAvatar,
+            hasRealPhoto,
+            sign: o.sign,
+            element: o.element,
+            path: o.life_path_number,
+            archetype: o.archetype,
+            bio: o.bio ?? '',
+            intent: o.intent ?? 'Citas y Pareja',
+            location: o.location ?? '',
+            distanceKm: null,
+            photos: cleanPhotos,
+            video_url: o.video_url || null,
+            interests: interestsList,
+            is_verified: o.is_verified === 1 || o.is_verified === true,
+            likedMe: incomingLikesMap.has(o.user_id),
+            likedMeType: incomingLikesMap.get(o.user_id) || null,
+            myInteraction: mySwipesMap.get(o.user_id) || null,
+            isRealUser: true
+          };
+        });
     } catch (err) {
       console.error("Error consultando D1 en /api/resonances:", err);
     }

@@ -5,6 +5,7 @@ import {
   Calendar, Shield, Zap 
 } from 'lucide-react';
 import { COSMIC_BADGES, getGamificationStats } from '../../lib/gamification';
+import { ViewportPortal } from '../ui/ViewportPortal';
 
 export function CosmicStreakModal({ isOpen, onClose }) {
   if (!isOpen) return null;
@@ -14,9 +15,10 @@ export function CosmicStreakModal({ isOpen, onClose }) {
   const unlockedBadges = stats.unlockedBadges || [];
 
   return (
+    <ViewportPortal>
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
@@ -108,5 +110,6 @@ export function CosmicStreakModal({ isOpen, onClose }) {
         </button>
       </div>
     </div>
+    </ViewportPortal>
   );
 }

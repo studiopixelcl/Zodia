@@ -10,6 +10,7 @@ import {
   X
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
+import { ViewportPortal } from '../../../components/ui/ViewportPortal';
 
 function parseMediaMessage(content) {
   if (!content || typeof content !== 'string') return { kind: 'text', text: content || '' };
@@ -323,7 +324,8 @@ export default function AdminConversationsPage() {
 
       {/* Modal de Confirmación / Baneo */}
       {confirmModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[#0c1228] border border-cyan-500/30 rounded-2xl p-6 space-y-4 shadow-2xl">
             <h3 className="text-base font-bold text-white">
               {confirmModal.type === 'message'
@@ -364,16 +366,19 @@ export default function AdminConversationsPage() {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
 
       {/* Lightbox para fotos */}
       {lightboxUrl && (
-        <div onClick={() => setLightboxUrl(null)} className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+        <ViewportPortal>
+        <div onClick={() => setLightboxUrl(null)} className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/90 flex items-center justify-center p-4">
           <button onClick={() => setLightboxUrl(null)} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white">
             <X className="w-5 h-5" />
           </button>
           <img src={lightboxUrl} alt="Vista previa" className="max-w-full max-h-[85vh] rounded-xl object-contain" />
         </div>
+        </ViewportPortal>
       )}
     </div>
   );

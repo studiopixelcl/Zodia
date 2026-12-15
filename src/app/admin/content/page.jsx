@@ -14,6 +14,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
+import { ViewportPortal } from '../../../components/ui/ViewportPortal';
 
 export default function AdminContentPage() {
   const [activeTab, setActiveTab] = useState('posts'); // 'posts' | 'stories'
@@ -238,7 +239,8 @@ export default function AdminContentPage() {
 
       {/* Modal de Confirmación */}
       {confirmTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[#0c1228] border border-rose-500/30 rounded-2xl p-6 space-y-4 shadow-2xl">
             <h3 className="text-base font-bold text-white">Confirmar Eliminación</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
@@ -262,6 +264,7 @@ export default function AdminContentPage() {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
     </div>
   );

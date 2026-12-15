@@ -20,6 +20,7 @@ import {
   Download
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
+import { ViewportPortal } from '../../../components/ui/ViewportPortal';
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState([]);
@@ -425,7 +426,8 @@ export default function AdminUsersPage() {
 
       {/* Modal: Ver Detalles del Usuario */}
       {selectedUser && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-[#0c1228] border border-cyan-500/30 rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setSelectedUser(null)}
@@ -582,11 +584,13 @@ export default function AdminUsersPage() {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
 
       {/* Modal: Banear Usuario */}
       {banModalUser && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#0c1228] border border-amber-500/30 rounded-2xl p-6 shadow-2xl">
             <div className="flex items-center gap-3 text-amber-400 mb-4">
               <ShieldAlert className="w-6 h-6" />
@@ -628,11 +632,13 @@ export default function AdminUsersPage() {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
 
       {/* Modal: Confirmación de Eliminación / Purga */}
       {confirmAction && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#0c1228] border border-rose-500/30 rounded-2xl p-6 shadow-2xl space-y-4">
             <h3 className="text-base font-bold text-white">
               {confirmAction.type === 'cleanup' ? 'Purgar Cuentas Demo y Bots' : 'Eliminar Cuenta Permanentemente'}
@@ -660,6 +666,7 @@ export default function AdminUsersPage() {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
 
     </div>

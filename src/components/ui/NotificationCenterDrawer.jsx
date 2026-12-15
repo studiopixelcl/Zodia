@@ -5,6 +5,7 @@ import {
   X, CheckCheck, ChevronRight, ExternalLink, ShieldCheck, Clock
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { ViewportPortal } from './ViewportPortal';
 
 function formatRelativeTime(dateString) {
   if (!dateString) return 'Reciente';
@@ -100,7 +101,8 @@ export const NotificationCenterDrawer = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[99999] flex justify-end bg-black/75 backdrop-blur-md animate-fadeIn">
+    <ViewportPortal>
+    <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] flex justify-end bg-black/75 backdrop-blur-md animate-fadeIn">
       {/* Clic fuera para cerrar */}
       <div className="flex-1 cursor-pointer" onClick={onClose} />
 
@@ -250,5 +252,6 @@ export const NotificationCenterDrawer = ({
         </div>
       </div>
     </div>
+    </ViewportPortal>
   );
 };

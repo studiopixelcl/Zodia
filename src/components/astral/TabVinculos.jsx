@@ -12,6 +12,7 @@ import { apiFetch } from '../../lib/api';
 import { compressImage } from '../../lib/media-processor';
 import { AstralIcebreakerAssistant } from './AstralIcebreakerAssistant';
 import { AstralPortalModal } from './AstralPortalModal';
+import { ViewportPortal } from '../ui/ViewportPortal';
 import { AstralStoriesRail } from './AstralStoriesRail';
 import { playMessageSentSound, playIncomingChimeSound } from '../../lib/sound-effects';
 
@@ -978,9 +979,10 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
 
         {/* Visor Lightbox a pantalla completa para fotos del chat */}
         {lightboxImageUrl && (
+          <ViewportPortal>
           <div
             onClick={() => setLightboxImageUrl(null)}
-            className="fixed inset-0 z-[10000] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn"
+            className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn"
           >
             <button
               type="button"
@@ -996,6 +998,7 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
               className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl border border-white/10"
             />
           </div>
+          </ViewportPortal>
         )}
 
         {/* Modal del Asistente Oráculo IA & Rompehielos de Sinastría */}

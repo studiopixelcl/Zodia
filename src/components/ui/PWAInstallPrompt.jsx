@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { Download, Smartphone, X, Share, PlusSquare, Check } from 'lucide-react';
+import { ViewportPortal } from './ViewportPortal';
 
 export const PWAInstallPrompt = () => {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -135,7 +136,8 @@ export const PWAInstallPrompt = () => {
 
       {/* Modal explicativo para iOS */}
       {showIOSModal && (
-        <div className="fixed inset-0 z-[10000] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn">
           <div className="bg-[#0b0f19] border border-cyan-500/40 rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-[0_0_50px_rgba(6,182,212,0.4)]">
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -204,6 +206,7 @@ export const PWAInstallPrompt = () => {
             </button>
           </div>
         </div>
+        </ViewportPortal>
       )}
     </>
   );

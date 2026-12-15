@@ -1,19 +1,21 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
+import { getAuthUser, resolveUserId, resolveCanonicalUserId, signSessionToken, buildSessionCookieHeader } from '../../../lib/auth-edge';
+import { getDB } from '../../../lib/cloudflare';
 import { calculateAstralProfile } from '../../../lib/astrology';
+import { isPlaceholderImageUrl, extractRealPhotos } from '../../../lib/astral-avatar';
 import { sendWelcomeEmail } from '../../../lib/resend';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 
 export const runtime = 'edge';
 
-// ─── ACCESO AL BINDING D1 ────────────────────────────────────────────────────
-async function getDB() {
+const SESSION_COOKIE_NAME = 'next-auth.session-token';
+
+async function attachRefreshedSessionCookie(response, sessionPayload) {
   try {
-    const { getRequestContext } = await import('@cloudflare/next-on-pages');
-    return getRequestContext()?.env?.DB ?? null;
-  } catch {
-    return null;
-  }
+    const signed = await signSessionToken(sessionPayload);
+    response.headers.append('Set-Cookie', buildSessionCookieHeader(SESSION_COOKIE_NAME, signed));
+  } catch {}
+  return response;
 }
 
 // ─── GET /api/profile ─────────────────────────────────────────────────────────
@@ -163,6 +165,15 @@ export async function GET(request) {
       }
     }
 
+    if (profile) {
+      const realPhotos = extractRealPhotos(profile.photos, profile.user_image);
+      if (realPhotos.length > 0 && isPlaceholderImageUrl(profile.user_image)) {
+        profile.user_image = realPhotos[0];
+      } else if (isPlaceholderImageUrl(profile.user_image)) {
+        profile.user_image = null;
+      }
+    }
+
     return NextResponse.json({ exists: !!profile, profile: profile ?? null });
 
   } catch (err) {
@@ -193,8 +204,11 @@ export async function POST(request) {
   const rawId     = resolveUserId(token);
   const userName  = name ?? token.name ?? 'Sintonizador';
   const userEmail = token.email ? token.email.toLowerCase().trim() : `${rawId}@zodia.eter`;
+  const cleanImage = (image && typeof image === 'string' && !isPlaceholderImageUrl(image)) ? image : null;
 
   let actualUserId = rawId;
+  let existingDbImage = null;
+  let existingDbDob = null;
   let wasWithoutDob = false;
 
   if (db) {
@@ -202,11 +216,15 @@ export async function POST(request) {
       await ensureDatabaseSchema(db);
 
       const existingUser = await db.prepare(
-        "SELECT id, name, nombre_actual, fecha_nacimiento FROM users WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))"
+        "SELECT id, name, nombre_actual, fecha_nacimiento, COALESCE(avatar_url, image) AS current_image FROM users WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))"
       ).bind(rawId, userEmail).first();
 
       if (existingUser) {
         actualUserId = existingUser.id;
+        existingDbDob = existingUser.fecha_nacimiento || null;
+        if (existingUser.current_image && !isPlaceholderImageUrl(existingUser.current_image)) {
+          existingDbImage = existingUser.current_image;
+        }
         if (!existingUser.fecha_nacimiento) {
           wasWithoutDob = true;
         }
@@ -222,18 +240,17 @@ export async function POST(request) {
               name = COALESCE(users.name, excluded.name),
               nombre_actual = COALESCE(users.nombre_actual, excluded.nombre_actual),
               nombre_completo = COALESCE(users.nombre_completo, excluded.nombre_completo),
-              image = COALESCE(users.image, excluded.image),
-              avatar_url = COALESCE(users.avatar_url, excluded.avatar_url),
+              image = COALESCE(excluded.image, users.image),
+              avatar_url = COALESCE(excluded.avatar_url, users.avatar_url),
               status = 'active'
-          `).bind(actualUserId, userEmail, userName, userName, userName, effectiveDob, image || null, image || null, fallbackHash).run();
+          `).bind(actualUserId, userEmail, userName, userName, userName, effectiveDob, cleanImage, cleanImage, fallbackHash).run();
         } catch (insErr) {
-          // Si el conflicto fue por correo duplicado con otro ID, re-vincular a dicho ID
           const reCheck = await db.prepare("SELECT id FROM users WHERE LOWER(email) = LOWER(?)").bind(userEmail).first();
           if (reCheck?.id) {
             actualUserId = reCheck.id;
           } else {
             try {
-              await db.prepare("INSERT INTO users (id, email, name, image, password_hash, fecha_nacimiento) VALUES (?, ?, ?, ?, ?, ?)").bind(actualUserId, userEmail, userName, image || null, fallbackHash, effectiveDob).run();
+              await db.prepare("INSERT INTO users (id, email, name, image, password_hash, fecha_nacimiento) VALUES (?, ?, ?, ?, ?, ?)").bind(actualUserId, userEmail, userName, cleanImage, fallbackHash, effectiveDob).run();
             } catch {}
           }
         }
@@ -244,21 +261,41 @@ export async function POST(request) {
   }
 
   // 1. Si es solo una actualización de avatar
-  if (image && !dob && name === undefined && bio === undefined && intent === undefined && photos === undefined && video_url === undefined && interests === undefined) {
+  if (cleanImage && !dob && name === undefined && bio === undefined && intent === undefined && photos === undefined && video_url === undefined && interests === undefined) {
     if (db) {
       try {
         await db.prepare(`
           UPDATE users 
           SET image = ?, avatar_url = ? 
           WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))
-        `).bind(image, image, actualUserId, userEmail).run();
-        return NextResponse.json({ success: true });
+        `).bind(cleanImage, cleanImage, actualUserId, userEmail).run();
+
+        // Si el perfil astral aún no tenía fotos en su galería, agregar esta foto como principal
+        const existingAstralPhotos = await db.prepare(
+          "SELECT photos FROM astral_profiles WHERE user_id = ?"
+        ).bind(actualUserId).first().catch(() => null);
+        if (existingAstralPhotos) {
+          const currentReal = extractRealPhotos(existingAstralPhotos.photos);
+          if (currentReal.length === 0) {
+            await db.prepare("UPDATE astral_profiles SET photos = ? WHERE user_id = ?")
+              .bind(JSON.stringify([cleanImage]), actualUserId).run().catch(() => {});
+          }
+        }
+
+        const res = NextResponse.json({ success: true, image: cleanImage });
+        return await attachRefreshedSessionCookie(res, {
+          id: actualUserId,
+          name: userName,
+          email: userEmail,
+          image: cleanImage,
+          dob: existingDbDob || token.dob || ''
+        });
       } catch (err) {
         console.error('[POST /api/profile] Error al actualizar imagen:', err);
         return NextResponse.json({ error: 'Error al guardar la imagen.' }, { status: 500 });
       }
     }
-    return NextResponse.json({ success: true, mock: true });
+    return NextResponse.json({ success: true, mock: true, image: cleanImage });
   }
 
   // 2. Si se incluye dob (fecha de nacimiento): recalculamos toda la carta astral y actualizamos users + astral_profiles
@@ -271,6 +308,17 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Fecha de nacimiento inválida.' }, { status: 400 });
     }
 
+    const finalProfileImage = cleanImage || existingDbImage || null;
+    let resolvedPhotosParam = null;
+    if (photos !== undefined) {
+      resolvedPhotosParam = typeof photos === 'string' ? photos : JSON.stringify(photos || []);
+    } else if (cleanImage) {
+      resolvedPhotosParam = JSON.stringify([cleanImage]);
+    }
+    const interestsStr = interests !== undefined
+      ? (typeof interests === 'string' ? interests : JSON.stringify(interests || []))
+      : null;
+
     if (db) {
       try {
         await db.prepare(`
@@ -282,13 +330,10 @@ export async function POST(request) {
               image = COALESCE(?, image),
               avatar_url = COALESCE(?, avatar_url)
           WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))
-        `).bind(dob, name ?? null, name ?? null, name ?? null, image ?? null, image ?? null, actualUserId, userEmail).run();
+        `).bind(dob, name ?? null, name ?? null, name ?? null, cleanImage, cleanImage, actualUserId, userEmail).run();
       } catch (uErr) {
         console.warn('[POST /api/profile] Error actualizando users con dob:', uErr.message);
       }
-
-      const photosStr = typeof photos === 'string' ? photos : JSON.stringify(photos || []);
-      const interestsStr = typeof interests === 'string' ? interests : JSON.stringify(interests || ['Música indie', 'Café de especialidad', 'Astrología']);
 
       try {
         await db.prepare(`
@@ -321,9 +366,9 @@ export async function POST(request) {
           bio ?? null,
           intent ?? null,
           location ?? null,
-          photos !== undefined ? photosStr : null,
+          resolvedPhotosParam,
           video_url !== undefined ? video_url : null,
-          interests !== undefined ? interestsStr : null
+          interestsStr
         ).run();
       } catch (pErr) {
         console.error('[POST /api/profile] Error al persistir astral_profiles con dob:', pErr);
@@ -345,7 +390,7 @@ export async function POST(request) {
       }
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       profile: {
         user_id: actualUserId,
@@ -359,12 +404,20 @@ export async function POST(request) {
         bio: bio ?? '',
         intent: intent ?? 'Citas y Pareja',
         location: location ?? '',
-        photos: photos !== undefined ? (typeof photos === 'string' ? photos : JSON.stringify(photos)) : '[]',
+        photos: resolvedPhotosParam || (finalProfileImage ? JSON.stringify([finalProfileImage]) : '[]'),
         video_url: video_url ?? null,
-        interests: interests !== undefined ? (typeof interests === 'string' ? interests : JSON.stringify(interests)) : '[]',
+        interests: interestsStr || '[]',
         user_name: name || userName,
-        user_image: image || token.picture || null
+        user_image: finalProfileImage
       }
+    });
+
+    return await attachRefreshedSessionCookie(res, {
+      id: actualUserId,
+      name: name || userName,
+      email: userEmail,
+      image: finalProfileImage,
+      dob
     });
   }
 
@@ -373,7 +426,8 @@ export async function POST(request) {
     if (db) {
       try {
         const firstPhoto = Array.isArray(photos) && photos.length > 0 ? photos[0] : (typeof photos === 'string' && photos.startsWith('[') ? JSON.parse(photos)[0] : null);
-        const resolvedImage = image || firstPhoto || null;
+        const cleanFirstPhoto = (firstPhoto && !isPlaceholderImageUrl(firstPhoto)) ? firstPhoto : null;
+        const resolvedImage = cleanImage || cleanFirstPhoto || null;
         const verifiedVal = is_verified !== undefined ? (is_verified ? 1 : 0) : null;
         const ghostVal = is_ghost_mode !== undefined ? (is_ghost_mode ? 1 : 0) : null;
 

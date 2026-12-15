@@ -5,8 +5,9 @@ import { apiFetch } from '../../lib/api';
 import { CATEGORIZED_INTERESTS } from '../../lib/dating';
 import { calculateAstralProfile } from '../../lib/astrology';
 import { compressImage } from '../../lib/media-processor';
-import { getAstralAvatarDataUri, isPlaceholderImageUrl } from '../../lib/astral-avatar';
+import { getAstralAvatarDataUri, isPlaceholderImageUrl, extractRealPhotos } from '../../lib/astral-avatar';
 import { ZodiacBadge } from '../../components/astral/ZodiacBadge';
+import { MediaCropperModal } from '../../components/ui/MediaCropperModal';
 import {
   Sparkles, Camera, MapPin, Heart, ArrowRight, ArrowLeft,
   Check, Calendar, User, Compass, MessageCircle, AlertCircle, Loader2
@@ -39,6 +40,7 @@ export default function WelcomePage() {
   const [intent, setIntent] = useState('Citas y Pareja');
   const [bio, setBio] = useState('');
   const [avatarSrc, setAvatarSrc] = useState(null);
+  const [cropFile, setCropFile] = useState(null);
   const [selectedInterests, setSelectedInterests] = useState([]);
 
   // Cargar perfil al iniciar
@@ -72,9 +74,9 @@ export default function WelcomePage() {
           if (data.profile.intent) setIntent(data.profile.intent);
           if (data.profile.bio) setBio(data.profile.bio);
 
-          const existingImg = data.profile.user_image || activeUser?.image;
-          if (existingImg && !isPlaceholderImageUrl(existingImg)) {
-            setAvatarSrc(existingImg);
+          const realPhotos = extractRealPhotos(data.profile.photos, data.profile.user_image || activeUser?.image);
+          if (realPhotos.length > 0) {
+            setAvatarSrc(realPhotos[0]);
           }
 
           if (data.profile.interests) {
@@ -110,8 +112,8 @@ export default function WelcomePage() {
     loadProfile();
   }, [status, session]);
 
-  // Subir foto de perfil desde el dispositivo (con compresión WebP + Cloudflare R2)
-  const handleAvatarChange = async (e) => {
+  // Abrir recortador centrado en pantalla al elegir foto desde el dispositivo
+  const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
@@ -122,13 +124,17 @@ export default function WelcomePage() {
       return;
     }
 
-    setIsUploadingPhoto(true);
-    try {
-      const { file: readyFile, previewUrl } = await compressImage(file, 1024, 0.85);
-      setAvatarSrc(previewUrl);
+    setCropFile(file);
+  };
 
+  // Subir foto recortada a Cloudflare R2 y persistirla de inmediato en D1
+  const handleAvatarCropped = async (croppedFile) => {
+    setCropFile(null);
+    setIsUploadingPhoto(true);
+    setStepError('');
+    try {
       const formData = new FormData();
-      formData.append('file', readyFile);
+      formData.append('file', croppedFile);
       formData.append('type', 'photo');
 
       const uploadRes = await apiFetch('/api/upload', {
@@ -137,7 +143,25 @@ export default function WelcomePage() {
       });
       const uploadData = await uploadRes.json().catch(() => ({}));
       if (uploadRes.ok && uploadData?.url) {
-        setAvatarSrc(uploadData.url);
+        const uploadedUrl = uploadData.url;
+        setAvatarSrc(uploadedUrl);
+
+        // Guardar inmediatamente en el perfil D1 y en caché local para que nunca se pierda
+        await apiFetch('/api/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: uploadedUrl })
+        }).catch(() => {});
+
+        if (typeof window !== 'undefined') {
+          try {
+            const rawStored = localStorage.getItem('zodia_session') || sessionStorage.getItem('zodia_session');
+            const parsed = rawStored ? JSON.parse(rawStored) : { ...(session?.user || {}) };
+            parsed.image = uploadedUrl;
+            localStorage.setItem('zodia_session', JSON.stringify(parsed));
+            sessionStorage.setItem('zodia_session', JSON.stringify(parsed));
+          } catch {}
+        }
       } else {
         setStepError(uploadData?.error || 'No se pudo subir tu foto, pero puedes intentarlo más tarde desde tu Perfil.');
       }
@@ -175,9 +199,11 @@ export default function WelcomePage() {
     setStepError('');
 
     try {
-      const safeImage = (avatarSrc && !avatarSrc.startsWith('blob:')) ? avatarSrc : null;
+      const safeImage = (avatarSrc && !avatarSrc.startsWith('blob:') && !isPlaceholderImageUrl(avatarSrc))
+        ? avatarSrc
+        : null;
 
-      await apiFetch('/api/profile', {
+      const profileRes = await apiFetch('/api/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -187,23 +213,26 @@ export default function WelcomePage() {
           intent,
           bio: bio.trim(),
           image: safeImage,
+          photos: safeImage ? [safeImage] : undefined,
           interests: selectedInterests
         })
       });
+      const savedData = await profileRes.json().catch(() => null);
 
       if (typeof window !== 'undefined') {
         try {
-          const stored = localStorage.getItem('zodia_session');
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            parsed.name = name.trim() || parsed.name;
-            parsed.dob = dob;
-            if (safeImage) parsed.image = safeImage;
-            localStorage.setItem('zodia_session', JSON.stringify(parsed));
-
-            const syncUrl = `/api/check-user?action=sync&email=${encodeURIComponent(parsed.email || `${parsed.id}@zodia.eter`)}&name=${encodeURIComponent(parsed.name || 'Sintonizador')}&image=${encodeURIComponent(parsed.image || '')}&dob=${encodeURIComponent(dob)}&id=${encodeURIComponent(parsed.id || '')}`;
-            await apiFetch(syncUrl).catch(() => {});
+          const rawStored = localStorage.getItem('zodia_session') || sessionStorage.getItem('zodia_session');
+          const parsed = rawStored ? JSON.parse(rawStored) : { ...(session?.user || {}) };
+          parsed.id = savedData?.profile?.user_id || parsed.id;
+          parsed.name = name.trim() || parsed.name || 'Sintonizador';
+          parsed.dob = dob;
+          if (safeImage) {
+            parsed.image = safeImage;
+          } else if (savedData?.profile?.user_image) {
+            parsed.image = savedData.profile.user_image;
           }
+          localStorage.setItem('zodia_session', JSON.stringify(parsed));
+          sessionStorage.setItem('zodia_session', JSON.stringify(parsed));
           localStorage.removeItem('zodia_onboarding');
         } catch {}
       }
@@ -675,6 +704,16 @@ export default function WelcomePage() {
           )}
         </div>
       </footer>
+
+      {/* Recortador flotante centrado en el viewport del dispositivo */}
+      <MediaCropperModal
+        isOpen={Boolean(cropFile)}
+        imageFile={cropFile}
+        initialAspect="1:1"
+        isAvatar={true}
+        onCropComplete={handleAvatarCropped}
+        onClose={() => setCropFile(null)}
+      />
     </div>
   );
 }

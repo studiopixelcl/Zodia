@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { ViewportPortal } from '../../ui/ViewportPortal';
 import { 
   Heart, Sword, Shield, Zap, Sparkles, Flame, 
   Droplet, Wind, Mountain, AlertCircle, ArrowLeft,
@@ -2331,7 +2332,8 @@ export function BattleArena({
 
       {/* MODAL DE RESULTADO: VICTORIA O DERROTA */}
       {battleOutcome && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-xl z-[100] flex items-center justify-center p-4 animate-fadeIn select-none">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] bg-black/90 backdrop-blur-xl z-[99999] flex items-center justify-center p-4 animate-fadeIn select-none">
           <div className="glass-panel p-5 sm:p-6 rounded-3xl border border-cyan-500/40 max-w-sm sm:max-w-md w-full text-center relative overflow-hidden bg-gradient-to-b from-gray-950 via-purple-950/40 to-black shadow-[0_0_80px_rgba(0,0,0,0.95),0_0_50px_rgba(6,182,212,0.3)]">
             {battleOutcome === 'victory' ? (
               <>
@@ -2419,6 +2421,7 @@ export function BattleArena({
             )}
           </div>
         </div>
+        </ViewportPortal>
       )}
     </div>
   );

@@ -4,6 +4,7 @@ import {
   X, Play, Pause, Video, Sparkles, Check, Loader2, Clock, RotateCcw
 } from 'lucide-react';
 import { trimAndOptimizeVideo } from '../../lib/media-processor';
+import { ViewportPortal } from './ViewportPortal';
 
 /**
  * Modal Interactivo para Selección de Rango (5.0s) y Encuadre de Video
@@ -108,8 +109,9 @@ export function VideoCropperModal({
   const endTime = Math.min(duration, startTime + TARGET_DURATION);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn select-none">
-      <div className="relative w-full max-w-lg bg-[#0a0c16] border border-cyan-500/30 rounded-3xl shadow-[0_0_50px_rgba(6,182,212,0.25)] flex flex-col max-h-[95vh] overflow-hidden">
+    <ViewportPortal>
+    <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/90 backdrop-blur-xl animate-fadeIn select-none" style={{ margin: 0 }}>
+      <div className="relative w-full max-w-lg bg-[#0a0c16] border border-cyan-500/30 rounded-3xl shadow-[0_0_50px_rgba(6,182,212,0.25)] flex flex-col max-h-[92dvh] overflow-hidden">
         
         {/* Cabecera */}
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-black/40">
@@ -245,5 +247,6 @@ export function VideoCropperModal({
 
       </div>
     </div>
+    </ViewportPortal>
   );
 }

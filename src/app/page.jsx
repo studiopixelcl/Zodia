@@ -11,6 +11,7 @@ import {
 import { calculateAstralProfile, getZodiacSymbol } from '../lib/astrology';
 import { ZodiacBadge } from '../components/astral/ZodiacBadge';
 import ZodiaLogo from '../components/ui/ZodiaLogo';
+import { ViewportPortal } from '../components/ui/ViewportPortal';
 import { apiFetch } from '../lib/api';
 
 // Ejemplos interactivos para la tarjeta de previsualización en el Hero
@@ -938,7 +939,8 @@ export default function LandingPage() {
 
       {/* ── MODAL DE AUTENTICACIÓN (MINIMALISTA, PROFESIONAL Y ELEGANTE) ── */}
       {isAuthModalOpen && (
-        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/80 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
           <div className="relative my-auto w-full max-w-md p-6 sm:p-8 rounded-3xl border border-white/10 bg-[#0c0e18] shadow-2xl max-h-[90vh] overflow-y-auto">
             
             {/* Botón cerrar */}
@@ -1368,11 +1370,13 @@ export default function LandingPage() {
 
           </div>
         </div>
+        </ViewportPortal>
       )}
 
       {/* ── MODAL INFORMATIVO: CONFIGURACIÓN DE GOOGLE OAUTH ── */}
       {isGoogleModalOpen && (
-        <div className="fixed inset-0 z-[110] bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
           <div className="relative my-auto w-full max-w-md p-6 sm:p-7 rounded-3xl border border-sky-500/30 bg-[#0c0e18] shadow-2xl space-y-4">
             <button
               onClick={() => setIsGoogleModalOpen(false)}
@@ -1437,11 +1441,13 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
 
       {/* ── MODAL DE DESCARGA E INSTALACIÓN DE LA APP (PWA) ── */}
       {isInstallModalOpen && (
-        <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
           <div className="relative my-auto w-full max-w-md p-6 sm:p-7 rounded-3xl border border-sky-500/30 bg-[#0c0e18] shadow-[0_0_50px_rgba(56,189,248,0.2)] space-y-5">
             <button
               onClick={() => setIsInstallModalOpen(false)}
@@ -1598,6 +1604,7 @@ export default function LandingPage() {
             </button>
           </div>
         </div>
+        </ViewportPortal>
       )}
 
     </div>

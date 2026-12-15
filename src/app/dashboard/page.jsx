@@ -18,6 +18,7 @@ import { CosmicStreakModal } from '../../components/astral/CosmicStreakModal';
 import ZodiaLogo from '../../components/ui/ZodiaLogo';
 import { apiFetch } from '../../lib/api';
 import { calculateAstralProfile, getZodiacSymbol } from '../../lib/astrology';
+import { extractRealPhotos, isPlaceholderImageUrl } from '../../lib/astral-avatar';
 import { toggle432HzDrone, is432HzDronePlaying, triggerHaptic } from '../../lib/sound-effects';
 import { getGamificationStats, recordGamificationAction } from '../../lib/gamification';
 import { saveOfflineAstralData, isDeviceOnline } from '../../lib/offline-storage';
@@ -189,20 +190,32 @@ export default function Dashboard() {
 
     if (!activeUser && status !== 'authenticated') return;
 
-    // Sincronización directa e inmediata con Cloudflare D1
-    if (activeUser && (activeUser.email || activeUser.id)) {
-      const syncUrl = `/api/check-user?action=sync&email=${encodeURIComponent(activeUser.email || `${activeUser.id}@zodia.eter`)}&name=${encodeURIComponent(activeUser.name || 'Sintonizador')}&image=${encodeURIComponent(activeUser.image || '')}&dob=${encodeURIComponent(activeUser.dob || '1998-07-15')}&id=${encodeURIComponent(activeUser.id || '')}`;
-      apiFetch(syncUrl).catch(() => {});
-    }
-
     const fetchProfile = async () => {
       try {
-        const res  = await apiFetch('/api/profile');
+        const res = await apiFetch('/api/profile');
         if (res && res.ok) {
           const data = await res.json().catch(() => null);
           if (data && data.exists && data.profile) {
-            setProfile(data.profile);
-            setAvatarSrc(data.profile.user_image ?? activeUser?.image ?? null);
+            const realPhotos = extractRealPhotos(data.profile.photos, data.profile.user_image);
+            const resolvedImg = realPhotos[0] || (!isPlaceholderImageUrl(activeUser?.image) ? activeUser.image : null);
+            const mergedProfile = { ...data.profile, user_image: resolvedImg };
+            setProfile(mergedProfile);
+            setAvatarSrc(resolvedImg);
+
+            // Mantener caché local sincronizada con el perfil real de D1
+            if (typeof window !== 'undefined') {
+              try {
+                const updatedSession = {
+                  ...(activeUser || {}),
+                  id: data.profile.user_id || activeUser?.id,
+                  name: data.profile.user_name || activeUser?.name,
+                  dob: data.profile.birth_date || activeUser?.dob,
+                  image: resolvedImg || activeUser?.image || null
+                };
+                sessionStorage.setItem('zodia_session', JSON.stringify(updatedSession));
+                localStorage.setItem('zodia_session', JSON.stringify(updatedSession));
+              } catch {}
+            }
             return;
           }
         }
@@ -425,6 +438,7 @@ export default function Dashboard() {
             onNavigateTab={handleSwitchTab}
             onSignOut={handleSignOut}
             onProfileUpdated={(updatedProfile) => {
+              if (!updatedProfile) return;
               setProfile(updatedProfile);
               if (updatedProfile.user_image) setAvatarSrc(updatedProfile.user_image);
             }}

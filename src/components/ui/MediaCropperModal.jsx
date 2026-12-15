@@ -5,6 +5,7 @@ import {
   Maximize2, Eye, Sliders
 } from 'lucide-react';
 import { cropAndExportImage } from '../../lib/media-processor';
+import { ViewportPortal } from './ViewportPortal';
 
 /**
  * Modal Interactivo de Recorte Cósmico para Fotografías
@@ -203,11 +204,12 @@ export function MediaCropperModal({
   if (!isOpen || !imageSrc) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn select-none">
-      <div className="relative w-full max-w-lg bg-[#0a0c16] border border-cyan-500/30 rounded-3xl shadow-[0_0_50px_rgba(6,182,212,0.25)] flex flex-col max-h-[95vh] overflow-hidden">
+    <ViewportPortal>
+    <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/90 backdrop-blur-xl animate-fadeIn select-none" style={{ margin: 0 }}>
+      <div className="relative w-full max-w-lg bg-[#0a0c16] border border-cyan-500/30 rounded-3xl shadow-[0_0_50px_rgba(6,182,212,0.25)] flex flex-col max-h-[92dvh] overflow-hidden">
         
         {/* Cabecera Cósmica */}
-        <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-black/40">
+        <div className="px-5 py-3 border-b border-white/10 flex items-center justify-between bg-black/40 shrink-0">
           <div className="flex items-center gap-2">
             <div className="p-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
               <Sparkles size={16} />
@@ -232,7 +234,7 @@ export function MediaCropperModal({
         </div>
 
         {/* Selector de Relación de Aspecto */}
-        <div className="px-5 py-2.5 bg-black/30 border-b border-white/5 flex items-center justify-between gap-2">
+        <div className="px-5 py-2 bg-black/30 border-b border-white/5 flex items-center justify-between gap-2 shrink-0">
           <span className="text-[11px] text-cyan-300/80 font-semibold uppercase tracking-wider flex items-center gap-1">
             <Sliders size={12} /> Proporción:
           </span>
@@ -264,7 +266,7 @@ export function MediaCropperModal({
 
         {/* ── VISOR DE RECORTE INTERACTIVO ───────────────────────────────────── */}
         <div 
-          className="relative flex-1 bg-black flex items-center justify-center overflow-hidden p-4 min-h-[320px] sm:min-h-[380px] max-h-[55vh]"
+          className="relative flex-1 bg-black flex items-center justify-center overflow-hidden p-3 sm:p-4 min-h-[230px] sm:min-h-[340px] max-h-[50dvh]"
           onWheel={handleWheel}
         >
           {/* Contenedor del Encuadre Objetivo */}
@@ -278,7 +280,7 @@ export function MediaCropperModal({
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
             className={`relative overflow-hidden cursor-move border-2 border-cyan-400 shadow-[0_0_30px_rgba(6,182,212,0.3)] transition-all duration-300 ${
-              aspect === '3:4' ? 'aspect-[3/4] h-[48vh] max-h-[380px]' : 'aspect-square h-[44vh] max-h-[340px]'
+              aspect === '3:4' ? 'aspect-[3/4] h-[42dvh] max-h-[360px]' : 'aspect-square h-[38dvh] max-h-[320px]'
             }`}
           >
             {/* Imagen manipulable */}
@@ -401,5 +403,6 @@ export function MediaCropperModal({
 
       </div>
     </div>
+    </ViewportPortal>
   );
 }

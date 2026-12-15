@@ -6,6 +6,7 @@ import {
   Info, Quote, Sun
 } from 'lucide-react';
 import { ZodiacBadge } from './ZodiacBadge';
+import { ViewportPortal } from '../ui/ViewportPortal';
 import { ZODIAC_DETAILS, getZodiacSymbol } from '../../lib/astrology';
 import { apiFetch } from '../../lib/api';
 import { 
@@ -207,8 +208,9 @@ export function BlindDateModal({ isOpen, onClose, onConnectPartner, userProfile 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[99999] bg-black/90 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
-      <div className="w-full max-w-lg h-[92vh] max-h-[800px] bg-gradient-to-b from-[#0e0a1f] via-black to-[#070914] border border-purple-500/40 rounded-3xl flex flex-col overflow-hidden shadow-[0_0_80px_rgba(168,85,247,0.3)] relative">
+    <ViewportPortal>
+    <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/90 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+      <div className="w-full max-w-lg h-[92dvh] max-h-[800px] bg-gradient-to-b from-[#0e0a1f] via-black to-[#070914] border border-purple-500/40 rounded-3xl flex flex-col overflow-hidden shadow-[0_0_80px_rgba(168,85,247,0.3)] relative">
         
         {/* ── CABECERA CON TEMPORIZADOR Y CONTROLES ── */}
         <div className="p-3.5 sm:p-4 border-b border-white/10 bg-black/40 backdrop-blur-md flex items-center justify-between shrink-0">
@@ -720,5 +722,6 @@ export function BlindDateModal({ isOpen, onClose, onConnectPartner, userProfile 
 
       </div>
     </div>
+    </ViewportPortal>
   );
 }

@@ -8,6 +8,7 @@ import {
   Award
 } from 'lucide-react';
 import { ZodiacBadge } from './ZodiacBadge';
+import { ViewportPortal } from '../ui/ViewportPortal';
 import { apiFetch } from '../../lib/api';
 import { resolveAstralImage } from '../../lib/astral-avatar';
 import { playSwipeLikeSound, playMessageSentSound, triggerHaptic } from '../../lib/sound-effects';
@@ -1300,9 +1301,10 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
 
       {/* Lightbox Modal */}
       {activeLightboxPost && (
+        <ViewportPortal>
         <div 
           onClick={() => setActiveLightboxPost(null)}
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xl flex flex-col justify-between p-4 sm:p-6 animate-fadeIn"
+          className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/95 backdrop-blur-xl flex flex-col justify-between p-4 sm:p-6 animate-fadeIn"
         >
           <div className="flex items-center justify-between z-10" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3">
@@ -1356,13 +1358,15 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
             )}
           </div>
         </div>
+        </ViewportPortal>
       )}
 
       {/* Modal Confirmación Borrar Post */}
       {postToDelete && (
+        <ViewportPortal>
         <div 
           onClick={() => setPostToDelete(null)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -1396,6 +1400,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
 
     </div>

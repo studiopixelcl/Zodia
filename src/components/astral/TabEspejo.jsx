@@ -12,7 +12,9 @@ import {
   CheckCircle2, EyeOff, ShieldCheck
 } from 'lucide-react';
 import { compressImage, trimAndOptimizeVideo } from '../../lib/media-processor';
+import { resolveAstralImage, isPlaceholderImageUrl } from '../../lib/astral-avatar';
 import { AstralPortalModal } from './AstralPortalModal';
+import { ViewportPortal } from '../ui/ViewportPortal';
 import { MediaCropperModal } from '../ui/MediaCropperModal';
 import { VideoCropperModal } from '../ui/VideoCropperModal';
 import { MandalaAstral } from './MandalaAstral';
@@ -277,6 +279,17 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ image: finalUrl })
         });
+        if (typeof window !== 'undefined') {
+          try {
+            const rawStored = localStorage.getItem('zodia_session') || sessionStorage.getItem('zodia_session');
+            if (rawStored) {
+              const parsed = JSON.parse(rawStored);
+              parsed.image = finalUrl;
+              localStorage.setItem('zodia_session', JSON.stringify(parsed));
+              sessionStorage.setItem('zodia_session', JSON.stringify(parsed));
+            }
+          } catch {}
+        }
         setSaveSuccessMsg('Foto de perfil actualizada en Cloudflare R2 ✨');
       } else {
         const updatedPhotos = [...editPhotos.slice(0, 4), finalUrl];
@@ -471,7 +484,11 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
               {/* Anillo de avatar elegante y sutil */}
               <div className="p-1 rounded-full bg-gradient-to-tr from-cyan-400 via-indigo-500 to-cyan-300 shadow-[0_0_25px_rgba(6,182,212,0.3)]">
                 <img
-                  src={avatarSrc || `https://ui-avatars.com/api/?name=${encodeURIComponent(editName || user?.name || 'Z')}&background=06b6d4&color=fff&bold=true`}
+                  src={resolveAstralImage({
+                    ...profile,
+                    user_image: !isPlaceholderImageUrl(avatarSrc) ? avatarSrc : profile?.user_image,
+                    name: editName || user?.name || 'Sintonizador'
+                  }, 'avatar')}
                   alt="Avatar"
                   className="w-20 h-20 sm:w-28 sm:h-28 rounded-full border-4 border-black object-cover bg-black"
                 />
@@ -1232,7 +1249,11 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
           <div className="text-center">
             <div className="relative inline-block mb-3">
               <img
-                src={avatarSrc || `https://ui-avatars.com/api/?name=${encodeURIComponent(editName || user?.name || 'Z')}&background=06b6d4&color=fff&bold=true`}
+                src={resolveAstralImage({
+                  ...profile,
+                  user_image: !isPlaceholderImageUrl(avatarSrc) ? avatarSrc : profile?.user_image,
+                  name: editName || user?.name || 'Sintonizador'
+                }, 'avatar')}
                 alt={editName}
                 className="w-24 h-24 rounded-full border-2 border-cyan-400 shadow-[0_0_20px_rgba(6,182,212,0.4)] object-cover bg-black mx-auto"
               />
@@ -1682,7 +1703,8 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
 
       {/* Modal de Mandala Astral & Carta Natal en Pantalla Completa */}
       {isMandalaOpen && (
-        <div className="fixed inset-0 z-[99999] bg-black/90 backdrop-blur-2xl flex flex-col p-3 sm:p-6 overflow-y-auto animate-fadeIn">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/90 backdrop-blur-2xl flex flex-col p-3 sm:p-6 overflow-y-auto animate-fadeIn">
           <div className="max-w-2xl w-full mx-auto flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300">
@@ -1710,10 +1732,12 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
             <MandalaAstral profile={profile} />
           </div>
         </div>
+        </ViewportPortal>
       )}
       {/* Modal de Verificación Cósmica con Selfie */}
       {isVerificationModalOpen && (
-        <div className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-2xl flex items-center justify-center p-4 animate-fadeIn">
+        <ViewportPortal>
+        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-2xl flex items-center justify-center p-4 animate-fadeIn">
           <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-black to-[#0b0816] border border-cyan-500/40 rounded-3xl p-6 shadow-[0_0_50px_rgba(6,182,212,0.25)] relative overflow-hidden">
             
             {/* Botón Cerrar */}
@@ -1862,6 +1886,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
 
           </div>
         </div>
+        </ViewportPortal>
       )}
 
       {/* ── MODAL PASAPORTE CÓSMICO (STORIES 9:16) ── */}

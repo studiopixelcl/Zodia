@@ -7,6 +7,7 @@ import {
 import { ZodiacBadge } from './ZodiacBadge';
 import { getZodiacSymbol } from '../../lib/astrology';
 import { resolveAstralImage } from '../../lib/astral-avatar';
+import { ViewportPortal } from '../ui/ViewportPortal';
 import { triggerHaptic, playMatchCelebrationSound } from '../../lib/sound-effects';
 
 export function CosmicPassportModal({ isOpen, onClose, profile, user }) {
@@ -54,7 +55,8 @@ export function CosmicPassportModal({ isOpen, onClose, profile, user }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl animate-fadeIn">
+    <ViewportPortal>
+    <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl animate-fadeIn">
       {/* Contenedor principal */}
       <div className="relative w-full max-w-sm flex flex-col items-center">
         
@@ -175,5 +177,6 @@ export function CosmicPassportModal({ isOpen, onClose, profile, user }) {
         </div>
       </div>
     </div>
+    </ViewportPortal>
   );
 }

@@ -53,7 +53,7 @@ export const AstralPortalModal = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-xl p-3 sm:p-6 overflow-y-auto flex items-center justify-center animate-fadeIn select-none"
+      className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-xl p-3 sm:p-6 overflow-y-auto flex items-center justify-center animate-fadeIn select-none"
       style={{ margin: 0 }}
       onClick={(e) => {
         if (closeOnBackdropClick && e.target === e.currentTarget && onClose) {
