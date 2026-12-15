@@ -142,7 +142,8 @@ export function AstralSynastryModal({
   candidate: propCandidate,
   targetProfile,
   onLike,
-  onIcebreaker
+  onIcebreaker,
+  onSendToChat
 }) {
   const profileA = propProfileA || myProfile;
   const candidate = propCandidate || targetProfile;
@@ -515,22 +516,50 @@ export function AstralSynastryModal({
         {activeTab === 'cita' && (
           <div className="space-y-2.5 animate-fadeIn">
             {/* Rompehielos ideal */}
-            <div className="p-3 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-1">
-              <span className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5 uppercase tracking-wider">
-                <Lightbulb size={13} className="text-amber-400" />
-                Tema Rompehielos Perfecto
-              </span>
+            <div className="p-3 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5 uppercase tracking-wider">
+                  <Lightbulb size={13} className="text-amber-400" />
+                  Tema Rompehielos Perfecto
+                </span>
+                {onSendToChat && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSendToChat(synastryData.tips.icebreaker);
+                      onClose();
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-[10px] font-bold text-cyan-200 transition cursor-pointer"
+                  >
+                    Enviar al chat →
+                  </button>
+                )}
+              </div>
               <p className="text-xs text-gray-200 italic leading-snug">
                 "{synastryData.tips.icebreaker}"
               </p>
             </div>
 
             {/* Atmósfera y lugar ideal */}
-            <div className="p-3 rounded-2xl bg-purple-950/20 border border-purple-500/30 space-y-1">
-              <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5 uppercase tracking-wider">
-                <MapPin size={13} className="text-pink-400" />
-                Ambiente o Lugar Ideal
-              </span>
+            <div className="p-3 rounded-2xl bg-purple-950/20 border border-purple-500/30 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5 uppercase tracking-wider">
+                  <MapPin size={13} className="text-pink-400" />
+                  Ambiente o Lugar Ideal
+                </span>
+                {onSendToChat && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSendToChat(`✨ Según nuestra sinastría astral (${synastryData.globalScore}%), un panorama ideal para nosotros sería: ${synastryData.tips.bestSpot} ¿Te animas?`);
+                      onClose();
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/40 text-[10px] font-bold text-purple-200 transition cursor-pointer"
+                  >
+                    Proponer cita →
+                  </button>
+                )}
+              </div>
               <p className="text-xs text-gray-300 leading-snug font-light">
                 {synastryData.tips.bestSpot}
               </p>
@@ -552,30 +581,60 @@ export function AstralSynastryModal({
 
       {/* ── BOTONES DE ACCIÓN INFERIOR ── */}
       <div className="flex items-center gap-2.5 pt-3 border-t border-white/10 mt-3">
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            if (onLike) onLike(candidate);
-          }}
-          className="flex-1 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-600 hover:opacity-95 text-white shadow-[0_0_20px_rgba(16,185,129,0.4)] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
-        >
-          <Heart size={15} className="fill-current" />
-          Sintonizar ({synastryData.globalScore}%)
-        </button>
+        {onSendToChat ? (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                onSendToChat(`✨ Según nuestra sinastría astral (${synastryData.globalScore}%), un panorama ideal para nuestra primera cita sería: ${synastryData.tips.bestSpot} ¿Qué opinas?`);
+                onClose();
+              }}
+              className="flex-1 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider bg-gradient-to-r from-cyan-500 via-purple-500 to-pink-500 hover:opacity-95 text-white shadow-[0_0_20px_rgba(168,85,247,0.4)] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+            >
+              <Sparkles size={15} />
+              Proponer Plan de 1ª Cita
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSendToChat(synastryData.tips.icebreaker);
+                onClose();
+              }}
+              className="px-4 py-3 rounded-2xl font-bold text-xs bg-cyan-950/60 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 flex items-center gap-1.5 transition active:scale-98 cursor-pointer shadow-md"
+              title="Enviar Pregunta Rompehielos al Chat"
+            >
+              <Zap size={15} />
+              <span className="hidden sm:inline">Rompehielos</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onLike) onLike(candidate);
+              }}
+              className="flex-1 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-600 hover:opacity-95 text-white shadow-[0_0_20px_rgba(16,185,129,0.4)] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+            >
+              <Heart size={15} className="fill-current" />
+              Sintonizar ({synastryData.globalScore}%)
+            </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            if (onIcebreaker) onIcebreaker(candidate);
-          }}
-          className="px-4 py-3 rounded-2xl font-bold text-xs bg-purple-950/60 hover:bg-purple-900 border border-purple-500/40 text-purple-300 flex items-center gap-1.5 transition active:scale-98 cursor-pointer shadow-md"
-          title="Enviar Rompehielos Directo"
-        >
-          <Zap size={15} />
-          <span className="hidden sm:inline">Rompehielos</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onIcebreaker) onIcebreaker(candidate);
+              }}
+              className="px-4 py-3 rounded-2xl font-bold text-xs bg-purple-950/60 hover:bg-purple-900 border border-purple-500/40 text-purple-300 flex items-center gap-1.5 transition active:scale-98 cursor-pointer shadow-md"
+              title="Enviar Rompehielos Directo"
+            >
+              <Zap size={15} />
+              <span className="hidden sm:inline">Rompehielos</span>
+            </button>
+          </>
+        )}
       </div>
     </AstralPortalModal>
   );

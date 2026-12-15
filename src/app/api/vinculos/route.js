@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
 import { getDB } from '../../../lib/cloudflare';
 import { calculateResonance } from '../../../lib/astrology';
-import { resolveAstralImage, getAstralAvatarDataUri } from '../../../lib/astral-avatar';
+import { resolveAstralImage, extractRealPhotos, getAstralAvatarDataUri } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 
 export const runtime = 'edge';
@@ -14,6 +14,98 @@ function isExcludedSystemId(id) {
     id.startsWith('guide_') ||
     id === 'zodia_bot'
   );
+}
+
+function parseUtcMs(raw) {
+  if (!raw) return 0;
+  const s = String(raw).trim();
+  if (!s) return 0;
+  let normalized = s;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    normalized = s.replace(' ', 'T') + 'Z';
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    normalized = s + 'Z';
+  }
+  const ms = new Date(normalized).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function calculateAgeFromBirthDate(birthDateStr) {
+  if (!birthDateStr || typeof birthDateStr !== 'string') return null;
+  const parts = birthDateStr.trim().split(/[-/]/);
+  let year, month, day;
+  if (parts.length === 3) {
+    if (parts[0].length === 4) {
+      year = parseInt(parts[0], 10);
+      month = parseInt(parts[1], 10);
+      day = parseInt(parts[2], 10);
+    } else if (parts[2].length === 4) {
+      day = parseInt(parts[0], 10);
+      month = parseInt(parts[1], 10);
+      year = parseInt(parts[2], 10);
+    }
+  }
+  if (!year || !month || !day) return null;
+  const now = new Date();
+  let age = now.getFullYear() - year;
+  const mDiff = (now.getMonth() + 1) - month;
+  if (mDiff < 0 || (mDiff === 0 && now.getDate() < day)) {
+    age--;
+  }
+  return age >= 18 && age <= 110 ? age : null;
+}
+
+function parseInterestsList(rawInterests) {
+  if (Array.isArray(rawInterests)) return rawInterests.filter(Boolean);
+  if (typeof rawInterests === 'string' && rawInterests.trim()) {
+    if (rawInterests.trim().startsWith('[')) {
+      try {
+        const parsed = JSON.parse(rawInterests);
+        if (Array.isArray(parsed)) return parsed.filter(Boolean);
+      } catch {}
+    }
+    return rawInterests.split(',').map(s => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function buildEnrichedCounterpart(other, myProfile, extra = {}) {
+  const affinityScore = (myProfile && other.sign)
+    ? calculateResonance(myProfile, {
+        element: other.element,
+        lifePath: other.life_path_number,
+        archetype: other.archetype,
+        interests: parseInterestsList(other.interests)
+      })
+    : 91;
+
+  const birthDate = other.birth_date || other.fecha_nacimiento || null;
+  const realPhotos = extractRealPhotos(other.photos, other.image);
+
+  return {
+    id: other.id,
+    name: other.name || 'Sintonizador Cósmico',
+    image: resolveAstralImage(other, 'avatar'),
+    photos: realPhotos,
+    video_url: other.video_url || null,
+    sign: other.sign ?? 'Cosmos',
+    element: other.element ?? 'Éter',
+    path: other.life_path_number ?? '∞',
+    life_path_number: other.life_path_number ?? null,
+    archetype: other.archetype || 'Explorador Cósmico',
+    luz: other.luz || '',
+    sombra: other.sombra || '',
+    bio: other.bio || '',
+    intent: other.intent || '',
+    location: other.location || '',
+    interests: parseInterestsList(other.interests),
+    birth_date: birthDate,
+    age: calculateAgeFromBirthDate(birthDate),
+    is_verified: Boolean(other.user_verified || other.profile_verified),
+    affinity: `${affinityScore}%`,
+    affinityNumber: affinityScore,
+    ...extra
+  };
 }
 
 export async function GET(request) {
@@ -30,7 +122,7 @@ export async function GET(request) {
   const myRawId = resolveUserId(token);
   const myId = myCanonicalId || myRawId;
 
-  // ── MODO 1: CONSULTA PUNTUAL DE UN PERFIL PARA ABRIR CHAT NUEVO (?userId=...) ──
+  // ── MODO 1: CONSULTA PUNTUAL DE UN PERFIL PARA ABRIR CHAT O VER PERFIL (?userId=...) ──
   if (singleUserId) {
     if (db) {
       try {
@@ -44,37 +136,26 @@ export async function GET(request) {
             u.id,
             COALESCE(NULLIF(u.nombre_actual, ''), NULLIF(u.nombre_completo, ''), NULLIF(u.name, ''), 'Sintonizador') AS name,
             COALESCE(u.avatar_url, u.image) AS image,
-            p.sign, p.element, p.life_path_number, p.archetype, p.photos
+            u.fecha_nacimiento,
+            u.is_verified AS user_verified,
+            p.birth_date, p.sign, p.element, p.life_path_number, p.archetype,
+            p.luz, p.sombra, p.bio, p.intent, p.location, p.photos, p.video_url, p.interests,
+            p.is_verified AS profile_verified
           FROM users u
           LEFT JOIN astral_profiles p ON p.user_id = u.id
           WHERE u.id = ? OR (u.email IS NOT NULL AND LOWER(u.email) = LOWER(?))
         `).bind(singleUserId, singleUserId.toLowerCase()).first();
 
         if (other) {
-          const affinityScore = (myProfile && other.sign)
-            ? calculateResonance(myProfile, {
-                element: other.element,
-                lifePath: other.life_path_number,
-                archetype: other.archetype
-              })
-            : 90;
-
           return NextResponse.json({
-            user: {
-              id: other.id,
-              name: other.name || 'Sintonizador',
-              image: resolveAstralImage(other, 'avatar'),
-              sign: other.sign ?? 'Cosmos',
-              element: other.element ?? 'Éter',
-              path: other.life_path_number ?? '∞',
-              affinity: `${affinityScore}%`,
+            user: buildEnrichedCounterpart(other, myProfile, {
               unreadCount: 0,
               lastMessage: null,
               lastMessageDate: null,
               lastMessageIsRead: true,
               isSelfSender: false,
               isNewMatch: true
-            }
+            })
           });
         }
       } catch (err) {
@@ -88,10 +169,14 @@ export async function GET(request) {
         id: singleUserId,
         name: cleanName,
         image: getAstralAvatarDataUri({ name: cleanName, sign: 'Cosmos', element: 'Éter', variant: 'avatar' }),
+        photos: [],
         sign: 'Cosmos',
         element: 'Éter',
         path: '∞',
+        archetype: 'Explorador Cósmico',
+        interests: [],
         affinity: '90%',
+        affinityNumber: 90,
         unreadCount: 0,
         isNewMatch: true
       }
@@ -109,7 +194,6 @@ export async function GET(request) {
         "SELECT * FROM astral_profiles WHERE user_id IN (?, ?)"
       ).bind(myId, myRawId).first().catch(() => null);
 
-      // 1. Obtener todos los IDs conectados por resonances (matches) + resumen agregado de mensajes en una sola consulta
       const [resonancesRows, msgSummaryRows] = await Promise.all([
         db.prepare(`
           SELECT DISTINCT
@@ -154,7 +238,6 @@ export async function GET(request) {
       );
 
       if (userIds.length > 0) {
-        // 2. Traer perfiles de todos los contactos y el detalle de los últimos mensajes en lote (sin N+1)
         const userPlaceholders = userIds.map(() => '?').join(',');
         const lowerUserIds = userIds.map(id => id.toLowerCase());
 
@@ -164,7 +247,11 @@ export async function GET(request) {
             u.email,
             COALESCE(NULLIF(u.nombre_actual, ''), NULLIF(u.nombre_completo, ''), NULLIF(u.name, ''), 'Sintonizador') AS name,
             COALESCE(u.avatar_url, u.image) AS image,
-            p.sign, p.element, p.life_path_number, p.archetype, p.photos
+            u.fecha_nacimiento,
+            u.is_verified AS user_verified,
+            p.birth_date, p.sign, p.element, p.life_path_number, p.archetype,
+            p.luz, p.sombra, p.bio, p.intent, p.location, p.photos, p.video_url, p.interests,
+            p.is_verified AS profile_verified
           FROM users u
           LEFT JOIN astral_profiles p ON p.user_id = u.id
           WHERE u.id IN (${userPlaceholders})
@@ -188,7 +275,6 @@ export async function GET(request) {
           if (u.email) userByIdOrEmail.set(u.email.toLowerCase(), u);
         }
 
-        // Consolidar por usuario canónico para evitar duplicados si algún mensaje usó email y otro usó id
         const consolidated = new Map();
 
         for (const rawOtherId of userIds) {
@@ -203,7 +289,7 @@ export async function GET(request) {
           const existing = consolidated.get(canonicalOtherId);
           if (existing) {
             existing.unreadCount += unreadCount;
-            if (lastMsg && (!existing.lastMessageDate || new Date(lastMsg.created_at) > new Date(existing.lastMessageDate))) {
+            if (lastMsg && (!existing.lastMessageDate || parseUtcMs(lastMsg.created_at) > parseUtcMs(existing.lastMessageDate))) {
               existing.lastMessage = lastMsg.content;
               existing.lastMessageDate = lastMsg.created_at;
               existing.lastMessageIsRead = Boolean(lastMsg.is_read);
@@ -213,37 +299,21 @@ export async function GET(request) {
             continue;
           }
 
-          const affinityScore = (myProfile && other.sign)
-            ? calculateResonance(myProfile, {
-                element: other.element,
-                lifePath: other.life_path_number,
-                archetype: other.archetype
-              })
-            : 91;
-
-          consolidated.set(canonicalOtherId, {
-            id: canonicalOtherId,
-            name: other.name || 'Sintonizador Cósmico',
-            image: resolveAstralImage(other, 'avatar'),
-            sign: other.sign ?? 'Cosmos',
-            element: other.element ?? 'Éter',
-            path: other.life_path_number ?? '∞',
-            affinity: `${affinityScore}%`,
+          consolidated.set(canonicalOtherId, buildEnrichedCounterpart(other, myProfile, {
             unreadCount,
             lastMessage: lastMsg ? lastMsg.content : null,
             lastMessageDate: lastMsg ? lastMsg.created_at : null,
             lastMessageIsRead: lastMsg ? Boolean(lastMsg.is_read) : true,
             isSelfSender: lastMsg ? (lastMsg.sender_id === myId || lastMsg.sender_id === myRawId) : false,
             isNewMatch: !lastMsg
-          });
+          }));
         }
 
         resultVinculos = Array.from(consolidated.values());
 
-        // Ordenar: no leídos / mensajes recientes primero, luego nuevos matches
         resultVinculos.sort((a, b) => {
           if (a.lastMessageDate && b.lastMessageDate) {
-            return new Date(b.lastMessageDate) - new Date(a.lastMessageDate);
+            return parseUtcMs(b.lastMessageDate) - parseUtcMs(a.lastMessageDate);
           }
           if (a.lastMessageDate) return -1;
           if (b.lastMessageDate) return 1;
@@ -254,7 +324,6 @@ export async function GET(request) {
       console.error("Error en /api/vinculos:", err);
     }
   } else {
-    // Fallback desarrollo local sin D1
     try {
       const { devStore } = await import('../../../lib/dev-store');
       const relatedMsgs = (devStore.messages || []).filter(m =>
@@ -286,10 +355,14 @@ export async function GET(request) {
           id: otherId,
           name: devName,
           image: getAstralAvatarDataUri({ name: devName, sign: 'Cosmos', element: 'Éter', variant: 'avatar' }),
+          photos: [],
           sign: 'Cosmos',
           element: 'Éter',
           path: '∞',
+          archetype: 'Explorador Cósmico',
+          interests: [],
           affinity: '92%',
+          affinityNumber: 92,
           unreadCount,
           lastMessage: lastMsg ? lastMsg.content : null,
           lastMessageDate: lastMsg ? lastMsg.created_at : null,
@@ -370,4 +443,89 @@ export async function POST(request) {
   }
 
   return NextResponse.json({ success: true, mock: true });
+}
+
+export async function DELETE(request) {
+  const token = await getAuthUser(request);
+  if (!token) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const targetUserId = searchParams.get('targetUserId')?.trim();
+  const shouldBlock = searchParams.get('block') === '1' || searchParams.get('block') === 'true';
+
+  if (!targetUserId) {
+    return NextResponse.json({ error: "targetUserId requerido" }, { status: 400 });
+  }
+
+  const db = await getDB();
+  const myRawId = resolveUserId(token);
+
+  if (!db) {
+    try {
+      const { devStore } = await import('../../../lib/dev-store');
+      devStore.resonances = (devStore.resonances || []).filter(r =>
+        !((r.user_a_id === myRawId && r.user_b_id === targetUserId) || (r.user_a_id === targetUserId && r.user_b_id === myRawId))
+      );
+      devStore.messages = (devStore.messages || []).filter(m =>
+        !((m.sender_id === myRawId && m.receiver_id === targetUserId) || (m.sender_id === targetUserId && m.receiver_id === myRawId))
+      );
+    } catch {}
+    return NextResponse.json({ success: true, blocked: shouldBlock });
+  }
+
+  try {
+    await ensureDatabaseSchema(db);
+    const myCanonicalId = await resolveCanonicalUserId(db, token);
+    const myId = myCanonicalId || myRawId;
+
+    let otherCanonicalId = targetUserId;
+    const otherUser = await db.prepare(
+      "SELECT id FROM users WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))"
+    ).bind(targetUserId, targetUserId.toLowerCase()).first().catch(() => null);
+    if (otherUser?.id) otherCanonicalId = otherUser.id;
+
+    // 1. Eliminar vínculo (resonances) y conversación (messages) entre ambos
+    await db.batch([
+      db.prepare(`
+        DELETE FROM resonances
+        WHERE (user_a_id IN (?, ?) AND user_b_id IN (?, ?))
+           OR (user_a_id IN (?, ?) AND user_b_id IN (?, ?))
+      `).bind(
+        myId, myRawId, otherCanonicalId, targetUserId,
+        otherCanonicalId, targetUserId, myId, myRawId
+      ),
+      db.prepare(`
+        DELETE FROM messages
+        WHERE (sender_id IN (?, ?) AND receiver_id IN (?, ?))
+           OR (sender_id IN (?, ?) AND receiver_id IN (?, ?))
+      `).bind(
+        myId, myRawId, otherCanonicalId, targetUserId,
+        otherCanonicalId, targetUserId, myId, myRawId
+      ),
+      db.prepare(`
+        DELETE FROM interactions
+        WHERE user_id IN (?, ?) AND target_id IN (?, ?)
+      `).bind(myId, myRawId, otherCanonicalId, targetUserId)
+    ]);
+
+    // 2. Si se solicitó bloqueo, dejar interacción 'pass' para que no reaparezca en Éter
+    if (shouldBlock) {
+      await db.prepare(`
+        INSERT INTO interactions (user_id, target_id, type)
+        VALUES (?, ?, 'pass')
+      `).bind(myId, otherCanonicalId).run().catch(() => {});
+
+      await db.prepare(`
+        DELETE FROM interactions
+        WHERE user_id IN (?, ?) AND target_id IN (?, ?)
+      `).bind(otherCanonicalId, targetUserId, myId, myRawId).run().catch(() => {});
+    }
+
+    return NextResponse.json({ success: true, blocked: shouldBlock });
+  } catch (err) {
+    console.error("Error en DELETE /api/vinculos:", err);
+    return NextResponse.json({ error: "No se pudo eliminar el vínculo." }, { status: 500 });
+  }
 }

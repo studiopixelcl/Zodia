@@ -12,18 +12,48 @@ import {
 import { apiFetch } from '../../../lib/api';
 import { ViewportPortal } from '../../../components/ui/ViewportPortal';
 
+function parseUtcDate(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  let normalized = s;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    normalized = s.replace(' ', 'T') + 'Z';
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    normalized = s + 'Z';
+  }
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function parseMediaMessage(content) {
   if (!content || typeof content !== 'string') return { kind: 'text', text: content || '' };
-  if (content.startsWith('{"type":"audio"') || content.includes('"audioUrl"')) {
+  const trimmed = content.trim();
+  if (trimmed.startsWith('{')) {
     try {
-      const p = JSON.parse(content);
-      if (p?.type === 'audio' && p.audioUrl) return { kind: 'audio', url: p.audioUrl, duration: p.duration };
-    } catch {}
-  }
-  if (content.startsWith('{"type":"image"') || content.includes('"imageUrl"')) {
-    try {
-      const p = JSON.parse(content);
-      if (p?.type === 'image' && p.imageUrl) return { kind: 'image', url: p.imageUrl, caption: p.caption || '' };
+      const p = JSON.parse(trimmed);
+      if (p?.type === 'audio' && p.audioUrl) {
+        return { kind: 'audio', url: p.audioUrl, duration: p.duration };
+      }
+      if (p?.type === 'image') {
+        if (p.viewOnce) {
+          return {
+            kind: 'ephemeral',
+            viewed: Boolean(p.viewed),
+            caption: p.caption || ''
+          };
+        }
+        if (p.imageUrl) {
+          return { kind: 'image', url: p.imageUrl, caption: p.caption || '' };
+        }
+      }
+      if (p?.type === 'reply') {
+        const quote = p.replyTo ? `[↩ ${p.replyTo.senderName || 'Cita'}: "${p.replyTo.preview || ''}"]\n` : '';
+        return { kind: 'text', text: `${quote}${p.text || ''}` };
+      }
+      if (p?.type === 'cosmic_prompt') {
+        return { kind: 'text', text: `✨ [Pregunta para Dos • ${p.category || 'Conexión'}]: "${p.question || ''}"` };
+      }
     } catch {}
   }
   return { kind: 'text', text: content };
@@ -32,6 +62,7 @@ function parseMediaMessage(content) {
 function formatConvPreview(content) {
   const parsed = parseMediaMessage(content);
   if (parsed.kind === 'audio') return '🎤 Nota de voz';
+  if (parsed.kind === 'ephemeral') return parsed.viewed ? '✨ Foto efímera (vista)' : '🔒 Foto efímera (1 vista)';
   if (parsed.kind === 'image') return parsed.caption ? `📷 ${parsed.caption}` : '📷 Foto';
   return parsed.text || 'Conversación iniciada';
 }
@@ -276,7 +307,10 @@ export default function AdminConversationsPage() {
                           </span>
                           <div className="flex items-center gap-2">
                             <span className="text-[9px] text-slate-500 font-mono">
-                              {msg.created_at ? new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                              {(() => {
+                                const d = parseUtcDate(msg.created_at);
+                                return d ? d.toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+                              })()}
                             </span>
                             <button
                               onClick={() => setConfirmModal({ type: 'message', messageId: msg.id })}
@@ -296,6 +330,13 @@ export default function AdminConversationsPage() {
                               onClick={() => setLightboxUrl(media.url)}
                               className="rounded-lg max-h-52 w-auto object-cover cursor-pointer border border-white/10"
                             />
+                            {media.caption && <p className="leading-relaxed whitespace-pre-wrap">{media.caption}</p>}
+                          </div>
+                        ) : media.kind === 'ephemeral' ? (
+                          <div className="space-y-1">
+                            <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[11px] font-semibold">
+                              {media.viewed ? '✨ Foto efímera vista y autodestruida' : '🔒 Foto efímera pendiente (1 vista)'}
+                            </span>
                             {media.caption && <p className="leading-relaxed whitespace-pre-wrap">{media.caption}</p>}
                           </div>
                         ) : media.kind === 'audio' ? (
