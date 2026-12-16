@@ -150,9 +150,11 @@ export async function ensureDatabaseSchema(db) {
       media_url TEXT NOT NULL,
       caption TEXT,
       vibe_tag TEXT DEFAULT '✨ Energía del Día',
+      bg_theme TEXT DEFAULT 'nebula',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       expires_at DATETIME NOT NULL
     )`,
+    "ALTER TABLE astral_stories ADD COLUMN bg_theme TEXT DEFAULT 'nebula'",
 
     // 9. Citas a Ciegas Cósmicas (Speed Dating Astral)
     `CREATE TABLE IF NOT EXISTS blind_dates (

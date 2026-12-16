@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS astral_stories (
     media_url TEXT NOT NULL,
     caption TEXT,
     vibe_tag TEXT DEFAULT '✨ Energía del Día',
+    bg_theme TEXT DEFAULT 'nebula',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     expires_at DATETIME NOT NULL
 );

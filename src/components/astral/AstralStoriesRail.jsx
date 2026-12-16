@@ -1,25 +1,41 @@
 "use client";
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Sparkles, Plus, Camera, Image as ImageIcon, X, Loader2, 
-  RefreshCw, Trash2, ArrowLeft, Check, AlertCircle 
+import {
+  Sparkles, Plus, Camera, Image as ImageIcon, X, Loader2,
+  RefreshCw, Trash2, ArrowLeft, AlertCircle, Type
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { resolveAstralImage, getAstralAvatarDataUri } from '../../lib/astral-avatar';
 import { playSwipeLikeSound } from '../../lib/sound-effects';
-import { AstralStoriesViewerModal } from './AstralStoriesViewerModal';
+import { AstralStoriesViewerModal, STORY_BG_THEMES } from './AstralStoriesViewerModal';
 import { AstralPortalModal } from './AstralPortalModal';
 import { compressImage } from '../../lib/media-processor';
 
-export function AstralStoriesRail({ currentUser, profile, compact = false }) {
+const STORY_VIBES = [
+  '✨ Momento',
+  '💭 Pensamiento',
+  '💖 Vibra',
+  '🎵 Música',
+  '🔮 Astrología'
+];
+
+export function AstralStoriesRail({
+  currentUser,
+  profile,
+  compact = false,
+  headerRight = null,
+  onInspectUser = null
+}) {
   const [storyGroups, setStoryGroups] = useState([]);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [activeStoryGroupIdx, setActiveStoryGroupIdx] = useState(0);
 
-  // Estados de creación de historia (solo desde dispositivo o texto)
+  // Creación de historia: modo 'photo' (Cámara/Galería) o 'text' (Tarjeta a color)
   const [isCreateStoryOpen, setIsCreateStoryOpen] = useState(false);
+  const [storyMode, setStoryMode] = useState('photo'); // 'photo' | 'text'
+  const [storyBgTheme, setStoryBgTheme] = useState('nebula');
   const [newStoryCaption, setNewStoryCaption] = useState('');
-  const [newStoryVibe, setNewStoryVibe] = useState('✨ Reflexión');
+  const [newStoryVibe, setNewStoryVibe] = useState(STORY_VIBES[0]);
   const [isPublishingStory, setIsPublishingStory] = useState(false);
   const [publishStatusText, setPublishStatusText] = useState('');
   const [isOptimizingImage, setIsOptimizingImage] = useState(false);
@@ -27,13 +43,12 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
   const [storyFile, setStoryFile] = useState(null);
   const [storyError, setStoryError] = useState('');
 
-  // Estados de Cámara en vivo
+  // Cámara en vivo (con enlace reactivo cuando <video> se monta)
   const [isCameraActive, setIsCameraActive] = useState(false);
-  const [cameraFacing, setCameraFacing] = useState('environment'); // 'environment' (trasera) o 'user' (selfie)
+  const [cameraFacing, setCameraFacing] = useState('environment');
   const videoRef = useRef(null);
   const streamRef = useRef(null);
 
-  // Referencias a inputs de archivos ocultos
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
@@ -45,6 +60,8 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
       return [];
     }
   });
+
+  const myUserId = profile?.user_id || currentUser?.id || null;
 
   const fetchStories = async () => {
     try {
@@ -66,46 +83,59 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
     };
   }, []);
 
+  // Vincular stream de cámara al elemento <video> apenas se monta en el DOM
+  useEffect(() => {
+    if (isCameraActive && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [isCameraActive, cameraFacing]);
+
   const handleStoryViewed = (storyId) => {
-    setSeenStoryIds((prev) => {
+    setSeenStoryIds(prev => {
       if (prev.includes(storyId)) return prev;
       const next = [...prev, storyId];
       try {
-        localStorage.setItem('zodia_seen_stories', JSON.stringify(next));
+        localStorage.setItem('zodia_seen_stories', JSON.stringify(next.slice(-150)));
       } catch {}
       return next;
     });
   };
 
-  // --- CONTROL DE CÁMARA EN VIVO ---
+  const handleStoryDeletedLocal = (deletedStoryId) => {
+    setStoryGroups(prev =>
+      prev
+        .map(g => ({
+          ...g,
+          stories: (g.stories || []).filter(s => s.id !== deletedStoryId)
+        }))
+        .filter(g => g.stories.length > 0)
+    );
+    fetchStories();
+  };
+
   const startLiveCamera = async (facing = 'environment') => {
     try {
       stopLiveCamera();
       if (!navigator?.mediaDevices?.getUserMedia) {
-        // Dispositivo sin soporte de webcam en navegador: abrir cámara nativa del sistema
         cameraInputRef.current?.click();
         return;
       }
 
-      const constraints = {
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facing },
           width: { ideal: 1080 },
           height: { ideal: 1920 }
         },
         audio: false
-      };
+      });
 
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
       setCameraFacing(facing);
       setIsCameraActive(true);
     } catch (err) {
-      console.warn('Cámara en vivo no disponible o denegada, usando selector nativo:', err);
+      console.warn('Cámara en vivo no disponible, abriendo cámara nativa:', err);
       setIsCameraActive(false);
       cameraInputRef.current?.click();
     }
@@ -113,7 +143,7 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
 
   const stopLiveCamera = () => {
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
     setIsCameraActive(false);
@@ -135,47 +165,44 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
       canvas.height = h;
       const ctx = canvas.getContext('2d');
 
-      // Si es cámara frontal tipo selfie, espejar horizontalmente
       if (cameraFacing === 'user') {
         ctx.translate(w, 0);
         ctx.scale(-1, 1);
       }
       ctx.drawImage(video, 0, 0, w, h);
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
       setStoryFilePreview(dataUrl);
 
-      canvas.toBlob((blob) => {
+      canvas.toBlob(blob => {
         if (blob) {
           const file = new File([blob], `historia_${Date.now()}.jpg`, { type: 'image/jpeg' });
           setStoryFile(file);
         }
-      }, 'image/jpeg', 0.9);
+      }, 'image/jpeg', 0.88);
 
       stopLiveCamera();
     } catch (err) {
-      console.error('Error al capturar foto desde cámara:', err);
+      console.error('Error capturando foto:', err);
     }
   };
 
-  // --- SELECCIÓN DE ARCHIVO (GALERÍA O CÁMARA NATIVA) ---
   const handleStoryFileSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     stopLiveCamera();
+    setStoryMode('photo');
+    setStoryError('');
 
     try {
       setIsOptimizingImage(true);
-      const compressed = await compressImage(file, 1536, 0.88);
+      const compressed = await compressImage(file, 1440, 0.86);
       setStoryFilePreview(compressed.previewUrl);
       setStoryFile(compressed.file);
-    } catch (err) {
-      console.warn('Fallback compresión:', err);
+    } catch {
       setStoryFile(file);
       const reader = new FileReader();
-      reader.onload = (event) => {
-        setStoryFilePreview(event.target.result);
-      };
+      reader.onload = ev => setStoryFilePreview(ev.target.result);
       reader.readAsDataURL(file);
     } finally {
       setIsOptimizingImage(false);
@@ -190,23 +217,28 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
     setStoryFile(null);
     setNewStoryCaption('');
     setStoryError('');
+    setStoryMode('photo');
   };
 
-  // --- PUBLICACIÓN DE LA HISTORIA (SOLO DESDE DISPOSITIVO O TEXTO) ---
   const handleCreateStorySubmit = async (e) => {
     e.preventDefault();
-    if (!storyFile && !newStoryCaption.trim()) return;
+    const isTextMode = storyMode === 'text';
+    if (isTextMode && !newStoryCaption.trim()) {
+      setStoryError('Escribe un mensaje o estado para tu historia.');
+      return;
+    }
+    if (!isTextMode && !storyFile && !newStoryCaption.trim()) {
+      setStoryError('Elige una foto o cambia a Estado de Texto.');
+      return;
+    }
 
     try {
       setIsPublishingStory(true);
       setStoryError('');
-      setPublishStatusText('Optimizando historia...');
-
       let finalMediaUrl = '';
 
-      // Subir archivo capturado o seleccionado desde el dispositivo
-      if (storyFile) {
-        setPublishStatusText('Guardando imagen en la nube cósmica...');
+      if (!isTextMode && storyFile) {
+        setPublishStatusText('Subiendo foto...');
         const formData = new FormData();
         formData.append('file', storyFile);
         formData.append('type', 'photo');
@@ -215,16 +247,15 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
           method: 'POST',
           body: formData
         });
-
         const uploadData = await uploadRes.json().catch(() => ({}));
         if (!uploadRes.ok || !uploadData?.url) {
-          setStoryError(uploadData?.error || 'No se pudo subir la imagen desde tu dispositivo.');
+          setStoryError(uploadData?.error || 'No se pudo subir la foto.');
           return;
         }
         finalMediaUrl = uploadData.url;
       }
 
-      setPublishStatusText('Publicando en el éter...');
+      setPublishStatusText('Publicando historia...');
       const res = await apiFetch('/api/stories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -232,7 +263,8 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
           mediaUrl: finalMediaUrl,
           caption: newStoryCaption.trim(),
           vibeTag: newStoryVibe,
-          authorName: profile?.nombre_actual || currentUser?.name || 'Sintonizador',
+          bgTheme: storyBgTheme,
+          authorName: profile?.nombre_actual || profile?.user_name || currentUser?.name || 'Sintonizador',
           authorImage: resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar'),
           authorSign: profile?.sign || 'Cosmos'
         })
@@ -241,7 +273,7 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
       if (res.ok) {
         playSwipeLikeSound();
         handleCloseCreateStory();
-        fetchStories();
+        await fetchStories();
       } else {
         const errData = await res.json().catch(() => ({}));
         setStoryError(errData?.error || 'No se pudo publicar tu historia.');
@@ -255,33 +287,45 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
     }
   };
 
-  // Identificar las historias del usuario actual
-  const myStoryGroupIdx = storyGroups.findIndex((g) =>
-    g.userId === currentUser?.id ||
-    g.userId === currentUser?.raw_id ||
-    g.userId === profile?.user_id ||
-    g.userId === 'me'
+  const myStoryGroupIdx = storyGroups.findIndex(g =>
+    g.isMine ||
+    (myUserId && g.userId === myUserId) ||
+    (currentUser?.id && g.userId === currentUser.id) ||
+    (currentUser?.raw_id && g.userId === currentUser.raw_id)
   );
   const myStoryGroup = myStoryGroupIdx >= 0 ? storyGroups[myStoryGroupIdx] : null;
   const hasMyStories = Boolean(myStoryGroup && myStoryGroup.stories?.length > 0);
-  const otherStoryGroups = storyGroups.filter((g, idx) => idx !== myStoryGroupIdx);
+  const otherStoryGroups = storyGroups.filter((_, idx) => idx !== myStoryGroupIdx);
+
+  const selectedThemeObj = STORY_BG_THEMES[storyBgTheme] || STORY_BG_THEMES.nebula;
+  const canPublish = storyMode === 'text'
+    ? Boolean(newStoryCaption.trim())
+    : Boolean(storyFile);
 
   return (
-    <div className={`glass-panel rounded-3xl border border-white/10 bg-[#070914]/90 shadow-lg ${
-      compact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
+    <div className={`glass-panel rounded-3xl border border-white/10 bg-[#070914]/90 shadow-md ${
+      compact ? 'p-2.5 sm:p-3' : 'p-3 sm:p-3.5'
     }`}>
-      <div className="flex items-center justify-between mb-2.5 px-1">
+      <div className="flex items-center justify-between mb-2 px-1 gap-2">
         <span className="text-[11px] font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
-          <Sparkles size={13} className="text-cyan-400" /> Historias Efímeras (24h)
+          <Sparkles size={13} className="text-cyan-400" /> Historias 24h
         </span>
-        <span className="text-[10px] text-cyan-400 font-medium">
-          Desaparecen en 24h
-        </span>
+        {headerRight ? (
+          headerRight
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsCreateStoryOpen(true)}
+            className="text-[10px] text-cyan-300 hover:text-white font-semibold flex items-center gap-1 cursor-pointer transition"
+          >
+            <Plus size={12} /> Subir historia
+          </button>
+        )}
       </div>
 
-      <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar py-1 px-1">
+      <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-0.5 px-1">
         {/* Item 1: Tu Historia */}
-        <div className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group">
+        <div className="flex flex-col items-center gap-1 shrink-0 cursor-pointer group">
           <div
             onClick={() => {
               if (hasMyStories) {
@@ -293,14 +337,15 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
             }}
             className={`relative p-0.5 rounded-full transition-transform group-hover:scale-105 ${
               hasMyStories
-                ? 'bg-gradient-to-tr from-cyan-400 via-purple-500 to-pink-500 shadow-[0_0_15px_rgba(6,182,212,0.5)]'
+                ? 'bg-gradient-to-tr from-cyan-400 via-purple-500 to-pink-500 shadow-[0_0_14px_rgba(6,182,212,0.45)]'
                 : 'bg-white/20 hover:bg-cyan-400/40'
             }`}
           >
             <img
               src={resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar')}
               alt="Tu historia"
-              className="w-14 h-14 rounded-full object-cover border-2 border-black"
+              className="w-13 h-13 sm:w-14 sm:h-14 rounded-full object-cover border-2 border-black"
+              style={{ width: compact ? '50px' : '54px', height: compact ? '50px' : '54px' }}
               onError={(e) => {
                 e.target.onerror = null;
                 e.target.src = getAstralAvatarDataUri({ name: currentUser?.name, sign: profile?.sign, element: profile?.element, variant: 'avatar' });
@@ -313,20 +358,20 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
                 setIsCreateStoryOpen(true);
               }}
               className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-cyan-500 text-black border-2 border-black flex items-center justify-center shadow-lg hover:scale-110 transition-transform cursor-pointer"
-              title="Subir historia"
+              title="Crear nueva historia"
             >
-              <Plus size={13} strokeWidth={3} />
+              <Plus size={12} strokeWidth={3} />
             </button>
           </div>
-          <span className="text-[10px] font-medium text-white max-w-[64px] truncate text-center">
-            Tu historia
+          <span className="text-[10px] font-medium text-gray-200 max-w-[64px] truncate text-center">
+            {hasMyStories ? `Tu historia (${myStoryGroup.stories.length})` : 'Tu historia'}
           </span>
         </div>
 
-        {/* Demás historias de la comunidad */}
-        {otherStoryGroups.map((group) => {
-          const originalIdx = storyGroups.findIndex((g) => g.userId === group.userId);
-          const hasUnseen = group.stories.some((s) => !seenStoryIds.includes(s.id));
+        {/* Historias de la comunidad */}
+        {otherStoryGroups.map(group => {
+          const originalIdx = storyGroups.findIndex(g => g.userId === group.userId);
+          const hasUnseen = (group.stories || []).some(s => !seenStoryIds.includes(s.id));
           return (
             <div
               key={group.userId}
@@ -334,62 +379,67 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
                 setActiveStoryGroupIdx(originalIdx >= 0 ? originalIdx : 0);
                 setIsViewerOpen(true);
               }}
-              className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
+              className="flex flex-col items-center gap-1 shrink-0 cursor-pointer group"
             >
               <div
                 className={`p-0.5 rounded-full transition-transform group-hover:scale-105 ${
                   hasUnseen
-                    ? 'bg-gradient-to-tr from-cyan-400 via-fuchsia-500 to-amber-400 animate-[pulse_3s_infinite] shadow-[0_0_15px_rgba(6,182,212,0.4)]'
+                    ? 'bg-gradient-to-tr from-cyan-400 via-fuchsia-500 to-amber-400 shadow-[0_0_14px_rgba(6,182,212,0.35)]'
                     : 'bg-white/20'
                 }`}
               >
                 <img
                   src={resolveAstralImage(group, 'avatar')}
                   alt={group.authorName}
-                  className="w-14 h-14 rounded-full object-cover border-2 border-black"
+                  style={{ width: compact ? '50px' : '54px', height: compact ? '50px' : '54px' }}
+                  className="rounded-full object-cover border-2 border-black"
                   onError={(e) => {
                     e.target.onerror = null;
                     e.target.src = getAstralAvatarDataUri({ name: group.authorName, sign: group.authorSign, variant: 'avatar' });
                   }}
                 />
               </div>
-              <span
-                className={`text-[10px] max-w-[64px] truncate text-center font-medium ${
-                  hasUnseen ? 'text-white font-bold' : 'text-gray-400'
-                }`}
-              >
-                {group.authorName.split(' ')[0]}
+              <span className={`text-[10px] max-w-[64px] truncate text-center ${
+                hasUnseen ? 'text-white font-bold' : 'text-gray-400 font-medium'
+              }`}>
+                {(group.authorName || 'Usuario').split(' ')[0]}
               </span>
             </div>
           );
         })}
 
-        {/* Si no hay otras historias aún */}
-        {otherStoryGroups.length === 0 && (
-          <div className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/[0.03] border border-white/5 text-gray-400 text-[11px] font-light shrink-0">
+        {otherStoryGroups.length === 0 && !hasMyStories && (
+          <button
+            type="button"
+            onClick={() => setIsCreateStoryOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 text-gray-300 text-[11px] font-light shrink-0 transition cursor-pointer"
+          >
             <Sparkles size={12} className="text-cyan-400" />
-            <span>Sé el primero en compartir tu historia hoy</span>
-          </div>
+            <span>Comparte una foto o pensamiento de 24h</span>
+          </button>
         )}
       </div>
 
-      {/* Visor de Pantalla Completa de Historias */}
+      {/* Visor de Historias a Pantalla Completa */}
       <AstralStoriesViewerModal
         isOpen={isViewerOpen}
         storyGroups={storyGroups}
         initialGroupIndex={activeStoryGroupIdx}
+        currentUserId={myUserId}
         onClose={() => setIsViewerOpen(false)}
         onStoryViewed={handleStoryViewed}
+        onStoryDeleted={handleStoryDeletedLocal}
+        onRequestCreateNew={() => setIsCreateStoryOpen(true)}
+        onInspectUser={onInspectUser}
       />
 
-      {/* Modal Rediseñado para Subir Historia Cósmica (Renderizado en Document Body con Portal) */}
+      {/* Modal para Crear Historia (Foto o Estado de Texto) */}
       <AstralPortalModal
         isOpen={isCreateStoryOpen}
         onClose={handleCloseCreateStory}
         maxWidth="max-w-md"
-        className="bg-gradient-to-b from-[#0e1225] via-[#070914] to-black border border-cyan-500/30 p-4 sm:p-6"
+        className="bg-gradient-to-b from-[#0e1326] via-[#080a16] to-black border border-cyan-500/30 p-4 sm:p-5"
       >
-        {/* Inputs de Archivo Ocultos */}
         <input
           ref={cameraInputRef}
           type="file"
@@ -406,34 +456,53 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
           onChange={handleStoryFileSelect}
         />
 
-        {/* Encabezado del Modal */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]">
-              <Sparkles size={20} />
-            </div>
-            <div>
-              <h3 className="mystic-font text-base sm:text-lg font-bold text-white tracking-wide">
-                Subir Historia Astral
-              </h3>
-              <p className="text-[11px] text-cyan-300/80 font-light">
-                Visible para la comunidad durante 24 horas
-              </p>
-            </div>
+        {/* Cabecera */}
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h3 className="text-base font-bold text-white">Nueva Historia (24h)</h3>
+            <p className="text-[11px] text-gray-400">Comparte un momento en foto o un estado escrito</p>
           </div>
           <button
             type="button"
             onClick={handleCloseCreateStory}
             className="p-1.5 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
           >
-            <X size={20} />
+            <X size={19} />
           </button>
         </div>
 
-        {/* CONTENIDO 1: MODO CÁMARA EN VIVO */}
+        {/* Selector de Modo: Foto vs Estado de Texto */}
+        {!isCameraActive && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-black/60 border border-white/10 mb-3.5">
+            <button
+              type="button"
+              onClick={() => setStoryMode('photo')}
+              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                storyMode === 'photo'
+                  ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/40'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Camera size={14} /> Foto
+            </button>
+            <button
+              type="button"
+              onClick={() => setStoryMode('text')}
+              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                storyMode === 'text'
+                  ? 'bg-purple-500/25 text-purple-200 border border-purple-400/40'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Type size={14} /> Estado de Texto
+            </button>
+          </div>
+        )}
+
+        {/* MODO CÁMARA EN VIVO */}
         {isCameraActive ? (
-          <div className="space-y-4">
-            <div className="relative aspect-[3/4] max-h-[360px] w-full rounded-2xl overflow-hidden border border-cyan-500/40 bg-black shadow-inner flex items-center justify-center">
+          <div className="space-y-3">
+            <div className="relative aspect-[3/4] max-h-[340px] w-full rounded-2xl overflow-hidden border border-cyan-500/40 bg-black flex items-center justify-center">
               <video
                 ref={videoRef}
                 autoPlay
@@ -442,176 +511,152 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
                 className={`w-full h-full object-cover ${cameraFacing === 'user' ? '-scale-x-100' : ''}`}
               />
 
-              {/* Botón para cambiar de cámara (frontal / trasera) */}
               <button
                 type="button"
                 onClick={flipCamera}
-                className="absolute top-3 right-3 p-2.5 rounded-full bg-black/60 backdrop-blur-md text-white border border-white/20 hover:bg-cyan-500 hover:text-black transition shadow-lg cursor-pointer"
+                className="absolute top-3 right-3 p-2 rounded-full bg-black/60 text-white border border-white/20 hover:bg-cyan-500 hover:text-black transition cursor-pointer"
                 title="Girar cámara"
               >
-                <RefreshCw size={18} />
+                <RefreshCw size={16} />
               </button>
 
-              {/* Controles de Disparo en la parte inferior */}
-              <div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-6">
+              <div className="absolute bottom-3.5 inset-x-0 flex items-center justify-center gap-6">
                 <button
                   type="button"
                   onClick={stopLiveCamera}
-                  className="p-2.5 rounded-full bg-black/60 text-gray-300 hover:text-white border border-white/20 transition cursor-pointer"
-                  title="Cancelar"
+                  className="p-2.5 rounded-full bg-black/65 text-gray-200 hover:text-white border border-white/20 transition cursor-pointer"
                 >
-                  <ArrowLeft size={18} />
+                  <ArrowLeft size={17} />
                 </button>
-
-                {/* Obturador principal */}
                 <button
                   type="button"
                   onClick={captureLivePhoto}
-                  className="w-16 h-16 rounded-full bg-white border-4 border-cyan-400 shadow-[0_0_25px_rgba(6,182,212,0.8)] flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-                  title="Tomar fotografía"
+                  className="w-15 h-15 p-1 rounded-full bg-white border-4 border-cyan-400 shadow-lg hover:scale-105 active:scale-95 transition cursor-pointer"
                 >
-                  <div className="w-12 h-12 rounded-full border-2 border-black bg-white" />
+                  <div className="w-11 h-11 rounded-full border-2 border-black bg-white" />
                 </button>
-
                 <button
                   type="button"
                   onClick={() => cameraInputRef.current?.click()}
-                  className="p-2.5 rounded-full bg-black/60 text-cyan-300 hover:text-white border border-cyan-500/30 transition cursor-pointer"
-                  title="Abrir app de cámara del sistema"
+                  className="p-2.5 rounded-full bg-black/65 text-cyan-300 border border-cyan-500/30 transition cursor-pointer"
+                  title="Cámara nativa"
                 >
-                  <Camera size={18} />
+                  <Camera size={17} />
                 </button>
               </div>
             </div>
-
-            <p className="text-center text-[11px] text-gray-400">
-              Alinea tu encuadre cósmico y presiona el obturador blanco para capturar.
-            </p>
           </div>
         ) : (
-          <form onSubmit={handleCreateStorySubmit} className="space-y-4">
-            {/* CONTENIDO 2: PREVISUALIZACIÓN DE LA FOTO SELECCIONADA */}
-            {storyFilePreview ? (
-              <div className="space-y-2.5">
-                <div className="relative aspect-[3/4] max-h-[300px] mx-auto w-full max-w-[260px] rounded-2xl overflow-hidden border-2 border-cyan-500/50 bg-black/80 shadow-[0_0_25px_rgba(6,182,212,0.2)]">
-                  <img
-                    src={storyFilePreview}
-                    alt="Previsualización historia"
-                    className="w-full h-full object-cover"
-                  />
-
-                  {/* Header simulado de historia */}
-                  <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between pointer-events-none">
-                    <div className="flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2 py-1 rounded-full border border-white/10">
-                      <img
-                        src={resolveAstralImage({ ...profile, image: profile?.user_image || currentUser?.image, name: currentUser?.name }, 'avatar')}
-                        alt="Avatar"
-                        className="w-5 h-5 rounded-full object-cover border border-cyan-400"
-                      />
-                      <span className="text-[10px] font-bold text-white">
-                        {profile?.nombre_actual || currentUser?.name || 'Tú'}
-                      </span>
-                      <span className="text-[9px] text-cyan-300">24h</span>
-                    </div>
-
-                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-500/40 backdrop-blur-md">
-                      {newStoryVibe}
-                    </span>
+          <form onSubmit={handleCreateStorySubmit} className="space-y-3.5">
+            {storyMode === 'photo' ? (
+              /* MODO 1: HISTORIA CON FOTO */
+              storyFilePreview ? (
+                <div className="space-y-2">
+                  <div className="relative aspect-[3/4] max-h-[260px] mx-auto w-full max-w-[220px] rounded-2xl overflow-hidden border border-cyan-400/50 bg-black">
+                    <img src={storyFilePreview} alt="Vista previa" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStoryFilePreview(null);
+                        setStoryFile(null);
+                      }}
+                      className="absolute top-2 right-2 p-1.5 rounded-full bg-black/75 hover:bg-rose-600 text-white transition cursor-pointer"
+                      title="Quitar foto"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
 
-                  {/* Leyenda en vivo en la foto */}
-                  {newStoryCaption && (
-                    <div className="absolute bottom-2 inset-x-2 p-2 rounded-xl bg-black/70 backdrop-blur-md border border-white/10 text-[11px] text-white text-center leading-snug">
-                      {newStoryCaption}
-                    </div>
-                  )}
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startLiveCamera('environment')}
+                      className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-cyan-300 text-[11px] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Camera size={12} /> Tomar otra
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-purple-300 text-[11px] flex items-center gap-1 cursor-pointer"
+                    >
+                      <ImageIcon size={12} /> Otra de galería
+                    </button>
+                  </div>
 
-                  {/* Botón para quitar foto */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStoryFilePreview(null);
-                      setStoryFile(null);
-                    }}
-                    className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/75 hover:bg-rose-600 text-white transition shadow-md cursor-pointer pointer-events-auto"
-                    title="Quitar foto"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={newStoryCaption}
+                    onChange={(e) => setNewStoryCaption(e.target.value)}
+                    placeholder="Añade un texto opcional sobre la foto..."
+                    className="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-gray-500 outline-none focus:border-cyan-400"
+                  />
                 </div>
-
-                {/* Acciones para cambiar o tomar otra foto */}
-                <div className="flex items-center justify-center gap-2">
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => startLiveCamera('environment')}
-                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-cyan-300 text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    className="p-4 rounded-2xl bg-cyan-950/30 hover:bg-cyan-900/35 border border-cyan-500/35 flex flex-col items-center text-center gap-2 transition cursor-pointer"
                   >
-                    <Camera size={13} /> Tomar otra
+                    <div className="w-11 h-11 rounded-xl bg-cyan-500/20 flex items-center justify-center text-cyan-300">
+                      <Camera size={22} />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-white block">Tomar Foto</span>
+                      <span className="text-[10px] text-gray-400">Usar cámara ahora</span>
+                    </div>
                   </button>
+
                   <button
                     type="button"
                     onClick={() => galleryInputRef.current?.click()}
-                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-purple-300 text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    className="p-4 rounded-2xl bg-purple-950/30 hover:bg-purple-900/35 border border-purple-500/35 flex flex-col items-center text-center gap-2 transition cursor-pointer"
                   >
-                    <ImageIcon size={13} /> Cambiar foto
+                    <div className="w-11 h-11 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-300">
+                      <ImageIcon size={22} />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-white block">Elegir de Galería</span>
+                      <span className="text-[10px] text-gray-400">Desde tu dispositivo</span>
+                    </div>
                   </button>
                 </div>
-              </div>
+              )
             ) : (
-              /* CONTENIDO 3: SELECTOR PRINCIPAL (CÁMARA vs GALERÍA) */
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Opción 1: Usar Cámara en vivo */}
-                  <button
-                    type="button"
-                    onClick={() => startLiveCamera('environment')}
-                    className="group relative p-4 rounded-2xl bg-gradient-to-b from-cyan-950/40 via-cyan-900/20 to-black border border-cyan-500/40 hover:border-cyan-400 hover:shadow-[0_0_25px_rgba(6,182,212,0.35)] transition-all flex flex-col items-center text-center cursor-pointer active:scale-98"
-                  >
-                    <div className="w-14 h-14 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 mb-3 group-hover:scale-110 group-hover:bg-cyan-500/30 transition-all shadow-inner">
-                      <Camera size={28} />
-                    </div>
-                    <span className="text-sm font-bold text-white group-hover:text-cyan-200">
-                      Tomar Foto
-                    </span>
-                    <span className="text-[11px] text-gray-400 mt-1 leading-tight">
-                      Usa la cámara en vivo de tu dispositivo
-                    </span>
-                    <span className="mt-2.5 text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                      Cámara
-                    </span>
-                  </button>
-
-                  {/* Opción 2: Elegir de Galería */}
-                  <button
-                    type="button"
-                    onClick={() => galleryInputRef.current?.click()}
-                    className="group relative p-4 rounded-2xl bg-gradient-to-b from-purple-950/40 via-purple-900/20 to-black border border-purple-500/40 hover:border-purple-400 hover:shadow-[0_0_25px_rgba(168,85,247,0.35)] transition-all flex flex-col items-center text-center cursor-pointer active:scale-98"
-                  >
-                    <div className="w-14 h-14 rounded-2xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 mb-3 group-hover:scale-110 group-hover:bg-purple-500/30 transition-all shadow-inner">
-                      <ImageIcon size={28} />
-                    </div>
-                    <span className="text-sm font-bold text-white group-hover:text-purple-200">
-                      Subir de Galería
-                    </span>
-                    <span className="text-[11px] text-gray-400 mt-1 leading-tight">
-                      Sube fotos desde tu álbum o carrete
-                    </span>
-                    <span className="mt-2.5 text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                      Galería
-                    </span>
-                  </button>
+              /* MODO 2: TARJETA DE ESTADO / TEXTO CON FONDO PERSONALIZABLE */
+              <div className="space-y-2.5">
+                <div className={`relative rounded-2xl p-5 min-h-[175px] flex flex-col items-center justify-center text-center border border-white/15 bg-gradient-to-br ${selectedThemeObj.gradient} shadow-inner`}>
+                  <textarea
+                    rows={3}
+                    maxLength={180}
+                    value={newStoryCaption}
+                    onChange={(e) => setNewStoryCaption(e.target.value)}
+                    placeholder="Escribe aquí tu pensamiento, pregunta o estado de hoy..."
+                    className="w-full bg-transparent text-center text-sm sm:text-base font-semibold text-white placeholder:text-white/45 outline-none resize-none leading-relaxed"
+                  />
+                  <span className="absolute bottom-2 right-3 text-[10px] text-white/50">
+                    {newStoryCaption.length}/180
+                  </span>
                 </div>
 
-                {/* Acceso secundario: Cámara nativa directa del dispositivo */}
-                <div className="flex items-center justify-center pt-1 text-center">
-                  <button
-                    type="button"
-                    onClick={() => cameraInputRef.current?.click()}
-                    className="text-[11px] text-cyan-400/80 hover:text-cyan-300 flex items-center gap-1 cursor-pointer transition"
-                  >
-                    <Camera size={12} /> Abrir app de cámara nativa del dispositivo
-                  </button>
+                {/* Selector de color de fondo */}
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[11px] text-gray-400">Fondo:</span>
+                  <div className="flex items-center gap-2">
+                    {Object.values(STORY_BG_THEMES).map(th => (
+                      <button
+                        key={th.id}
+                        type="button"
+                        onClick={() => setStoryBgTheme(th.id)}
+                        title={th.label}
+                        className={`w-6 h-6 rounded-full bg-gradient-to-br ${th.swatch} transition cursor-pointer ${
+                          storyBgTheme === th.id ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -623,82 +668,40 @@ export function AstralStoriesRail({ currentUser, profile, compact = false }) {
               </div>
             )}
 
-            {/* Selector de Vibra Cósmica */}
-            <div>
-              <span className="text-[11px] font-bold text-gray-300 uppercase tracking-wider block mb-1.5">
-                Vibra Cósmica
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  '✨ Reflexión',
-                  '🔥 Energía Solar',
-                  '💖 Amor Cósmico',
-                  '🎨 Creatividad',
-                  '🌊 Calma y Melodía',
-                  '☕ Momento Diario',
-                  '🌙 Mística',
-                  '🪐 Tránsito Astral'
-                ].map((vibe) => (
-                  <button
-                    key={vibe}
-                    type="button"
-                    onClick={() => setNewStoryVibe(vibe)}
-                    className={`text-[10px] px-2.5 py-1 rounded-full border transition cursor-pointer ${
-                      newStoryVibe === vibe
-                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 font-bold shadow-[0_0_10px_rgba(6,182,212,0.3)]'
-                        : 'bg-black/40 border-white/10 text-gray-400 hover:text-white hover:border-white/20'
-                    }`}
-                  >
-                    {vibe}
-                  </button>
-                ))}
-              </div>
+            {/* Etiqueta rápida */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {STORY_VIBES.map(vibe => (
+                <button
+                  key={vibe}
+                  type="button"
+                  onClick={() => setNewStoryVibe(vibe)}
+                  className={`text-[10px] px-2.5 py-1 rounded-full border whitespace-nowrap transition cursor-pointer ${
+                    newStoryVibe === vibe
+                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 font-bold'
+                      : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {vibe}
+                </button>
+              ))}
             </div>
 
-            {/* Mensaje o Reflexión */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-bold text-gray-300 uppercase tracking-wider">
-                  Mensaje o Leyenda
-                </span>
-                <span className="text-[10px] text-gray-500">
-                  {newStoryCaption.length}/180
-                </span>
-              </div>
-              <textarea
-                rows={2}
-                maxLength={180}
-                value={newStoryCaption}
-                onChange={(e) => setNewStoryCaption(e.target.value)}
-                placeholder="Escribe una reflexión, pensamiento cósmico o estado del día..."
-                className="w-full bg-black/50 border border-white/10 rounded-2xl p-3 text-xs text-white placeholder:text-gray-500 outline-none focus:border-cyan-400 resize-none leading-relaxed"
-              />
-            </div>
-
-            {/* Botón de Publicación con Gradiente Cósmico */}
             <button
               type="submit"
-              disabled={(!storyFile && !newStoryCaption.trim()) || isPublishingStory || isOptimizingImage}
-              className={`w-full py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition cursor-pointer ${
-                (!storyFile && !newStoryCaption.trim()) || isPublishingStory || isOptimizingImage
-                  ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
-                  : 'bg-gradient-to-r from-cyan-500 via-purple-500 to-pink-500 hover:opacity-95 text-white shadow-[0_0_25px_rgba(6,182,212,0.4)] active:scale-98'
-              }`}
+              disabled={!canPublish || isPublishingStory || isOptimizingImage}
+              className="w-full py-3 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed bg-gradient-to-r from-cyan-500 via-purple-500 to-pink-500 hover:opacity-95 text-white shadow-lg"
             >
               {isOptimizingImage ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Optimizando imagen...
+                  <Loader2 size={15} className="animate-spin" /> Optimizando foto...
                 </>
               ) : isPublishingStory ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
-                  {publishStatusText || 'Publicando en el éter...'}
+                  <Loader2 size={15} className="animate-spin" /> {publishStatusText || 'Publicando...'}
                 </>
               ) : (
                 <>
-                  <Sparkles size={16} />
-                  Compartir Historia Cósmica (24h)
+                  <Sparkles size={15} /> Publicar Historia (24h)
                 </>
               )}
             </button>

@@ -1,9 +1,33 @@
 import { checkAdminSession } from '../../../../lib/admin-auth';
-import { getDB } from '../../../../lib/cloudflare';
+import { getDB, getR2Bucket } from '../../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../../lib/db-init';
 import { resolveAstralImage } from '../../../../lib/astral-avatar';
 
 export const runtime = 'edge';
+
+function parseUtcMs(raw) {
+  if (!raw) return 0;
+  const s = String(raw).trim();
+  if (!s) return 0;
+  let normalized = s;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    normalized = s.replace(' ', 'T') + 'Z';
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    normalized = s + 'Z';
+  }
+  const ms = new Date(normalized).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function extractR2KeyFromUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.includes('/api/media/')) {
+    const idx = url.indexOf('/api/media/');
+    const key = url.slice(idx + '/api/media/'.length).split('?')[0];
+    return key || null;
+  }
+  return null;
+}
 
 /**
  * GET /api/admin/content - Lista publicaciones del Muro Cósmico e Historias 24h activas para moderación
@@ -23,6 +47,7 @@ export async function GET(request) {
 
   try {
     await ensureDatabaseSchema(db);
+    const nowMs = Date.now();
 
     const [postsRes, storiesRes] = await Promise.all([
       db.prepare(`
@@ -36,7 +61,6 @@ export async function GET(request) {
       db.prepare(`
         SELECT *
         FROM astral_stories
-        WHERE expires_at > CURRENT_TIMESTAMP
         ORDER BY created_at DESC
         LIMIT 80
       `).all()
@@ -47,10 +71,12 @@ export async function GET(request) {
       author_image: resolveAstralImage(p, 'avatar')
     }));
 
-    const stories = (storiesRes?.results || []).map(s => ({
-      ...s,
-      author_image: resolveAstralImage(s, 'avatar')
-    }));
+    const stories = (storiesRes?.results || [])
+      .filter(s => !s.expires_at || parseUtcMs(s.expires_at) > nowMs)
+      .map(s => ({
+        ...s,
+        author_image: resolveAstralImage(s, 'avatar')
+      }));
 
     return new Response(JSON.stringify({ posts, stories }), {
       status: 200,
@@ -81,13 +107,23 @@ export async function DELETE(request) {
     const db = await getDB();
     if (db) {
       await ensureDatabaseSchema(db);
+      const bucket = await getR2Bucket();
+
       if (type === 'post') {
+        const post = await db.prepare("SELECT media_url FROM feed_posts WHERE id = ?").bind(id).first().catch(() => null);
+        const r2Key = extractR2KeyFromUrl(post?.media_url);
+        if (bucket && r2Key) await bucket.delete(r2Key).catch(() => {});
+
         await db.batch([
           db.prepare("DELETE FROM feed_comments WHERE post_id = ?").bind(id),
           db.prepare("DELETE FROM feed_reactions WHERE post_id = ?").bind(id),
           db.prepare("DELETE FROM feed_posts WHERE id = ?").bind(id)
         ]);
       } else if (type === 'story') {
+        const story = await db.prepare("SELECT media_url FROM astral_stories WHERE id = ?").bind(id).first().catch(() => null);
+        const r2Key = extractR2KeyFromUrl(story?.media_url);
+        if (bucket && r2Key) await bucket.delete(r2Key).catch(() => {});
+
         await db.prepare("DELETE FROM astral_stories WHERE id = ?").bind(id).run();
       } else {
         return new Response(JSON.stringify({ error: 'type inválido' }), { status: 400 });

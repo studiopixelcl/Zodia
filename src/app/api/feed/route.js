@@ -1,14 +1,23 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
-import { getDB } from '../../../lib/cloudflare';
-import { resolveAstralImage } from '../../../lib/astral-avatar';
+import { getDB, getR2Bucket } from '../../../lib/cloudflare';
+import { resolveAstralImage, isPlaceholderImageUrl } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
 
 export const runtime = 'edge';
 
-// Fallback en memoria en desarrollo
 let devFeed = [];
+
+function extractR2KeyFromUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.includes('/api/media/')) {
+    const idx = url.indexOf('/api/media/');
+    const key = url.slice(idx + '/api/media/'.length).split('?')[0];
+    return key || null;
+  }
+  return null;
+}
 
 export async function GET(request) {
   const token = await getAuthUser(request);
@@ -19,6 +28,7 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const vibeFilter = searchParams.get('vibe')?.toLowerCase() || 'todos';
   const elementFilter = searchParams.get('element')?.toLowerCase() || 'todos';
+  const authorFilter = searchParams.get('userId')?.trim() || '';
 
   const db = await getDB();
   const rawId = resolveUserId(token);
@@ -31,6 +41,9 @@ export async function GET(request) {
     if (elementFilter !== 'todos') {
       filtered = filtered.filter(p => (p.author_element || '').toLowerCase() === elementFilter);
     }
+    if (authorFilter) {
+      filtered = filtered.filter(p => p.user_id === authorFilter);
+    }
     return NextResponse.json({ posts: filtered });
   }
 
@@ -39,38 +52,54 @@ export async function GET(request) {
     const myId = (await resolveCanonicalUserId(db, token)) || rawId;
 
     let query = `
-      SELECT p.*,
-        (SELECT COUNT(*) FROM feed_comments c WHERE c.post_id = p.id) as commentsCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'resonate') as resonateCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'fire') as fireCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'love') as loveCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'cosmos') as cosmosCount,
-        (SELECT GROUP_CONCAT(r.type) FROM feed_reactions r WHERE r.post_id = p.id AND r.user_id = ?) as myReactions
+      SELECT
+        p.*,
+        COALESCE(NULLIF(u.nombre_actual, ''), NULLIF(u.nombre_completo, ''), NULLIF(u.name, ''), p.author_name, 'Sintonizador') AS live_name,
+        COALESCE(u.avatar_url, u.image, p.author_image) AS live_image,
+        COALESCE(u.is_verified, 0) AS user_verified,
+        COALESCE(ap.sign, p.author_sign, 'Cosmos') AS live_sign,
+        COALESCE(ap.element, p.author_element, 'Éter') AS live_element,
+        ap.photos AS live_photos,
+        COALESCE(ap.is_verified, 0) AS profile_verified,
+        (SELECT COUNT(*) FROM feed_comments c WHERE c.post_id = p.id) AS commentsCount,
+        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'resonate') AS resonateCount,
+        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'fire') AS fireCount,
+        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'love') AS loveCount,
+        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'cosmos') AS cosmosCount,
+        (SELECT GROUP_CONCAT(r.type) FROM feed_reactions r WHERE r.post_id = p.id AND r.user_id IN (?, ?)) AS myReactions
       FROM feed_posts p
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN astral_profiles ap ON ap.user_id = p.user_id
     `;
 
-    const binds = [myId];
+    const binds = [myId, rawId];
     const whereClauses = [
       "p.user_id NOT LIKE 'candidate_%'",
       "p.user_id != 'zodia_bot'"
     ];
+
     if (vibeFilter !== 'todos') {
       whereClauses.push(`LOWER(p.vibe_tag) LIKE ?`);
       binds.push(`%${vibeFilter}%`);
     }
     if (elementFilter !== 'todos') {
-      whereClauses.push(`LOWER(p.author_element) = ?`);
+      whereClauses.push(`LOWER(COALESCE(ap.element, p.author_element, '')) = ?`);
       binds.push(elementFilter);
     }
+    if (authorFilter) {
+      whereClauses.push(`p.user_id = ?`);
+      binds.push(authorFilter);
+    }
+
     if (whereClauses.length > 0) {
       query += ` WHERE ${whereClauses.join(' AND ')}`;
     }
 
-    query += ` ORDER BY p.created_at DESC LIMIT 50`;
+    query += ` ORDER BY p.created_at DESC LIMIT 60`;
 
     const { results } = await db.prepare(query).bind(...binds).all();
 
-    let posts = (results || []).map(row => {
+    const posts = (results || []).map(row => {
       let poll = null;
       if (row.poll_data) {
         try {
@@ -88,16 +117,30 @@ export async function GET(request) {
         }
       }
 
+      const resolvedAvatar = resolveAstralImage({
+        photos: row.live_photos,
+        image: row.live_image,
+        name: row.live_name,
+        sign: row.live_sign,
+        element: row.live_element
+      }, 'avatar');
+
+      const uniqueMyReactions = row.myReactions
+        ? Array.from(new Set(row.myReactions.split(',').filter(Boolean)))
+        : [];
+
       return {
         id: row.id,
         user_id: row.user_id,
-        author_name: row.author_name,
-        author_image: resolveAstralImage(row, 'avatar'),
-        author_sign: row.author_sign,
-        author_element: row.author_element,
-        content: row.content,
-        media_url: (row.media_url && !row.media_url.includes('unsplash.com')) ? row.media_url : null,
-        vibe_tag: row.vibe_tag,
+        author_name: row.live_name,
+        author_image: resolvedAvatar,
+        author_sign: row.live_sign,
+        author_element: row.live_element,
+        author_verified: Boolean(row.user_verified || row.profile_verified),
+        is_mine: Boolean(row.user_id === myId || row.user_id === rawId),
+        content: row.content || '',
+        media_url: (row.media_url && !isPlaceholderImageUrl(row.media_url)) ? row.media_url : null,
+        vibe_tag: row.vibe_tag || '',
         poll,
         music_track,
         created_at: row.created_at,
@@ -108,7 +151,7 @@ export async function GET(request) {
           love: row.loveCount || 0,
           cosmos: row.cosmosCount || 0
         },
-        userReactions: row.myReactions ? row.myReactions.split(',') : []
+        userReactions: uniqueMyReactions
       };
     });
 
@@ -136,12 +179,10 @@ export async function POST(request) {
   const db = await getDB();
   const rawId = resolveUserId(token);
 
-  // 1. ACCIÓN: CREAR PUBLICACIÓN EN EL MURO
+  // ── 1. CREAR PUBLICACIÓN EN EL MURO ──
   if (action === 'create_post') {
     const { content, vibeTag, mediaUrl, authorName, authorImage, authorSign, authorElement, poll, musicTrack } = body;
-    if (!content || !content.trim()) {
-      return NextResponse.json({ error: "El contenido no puede estar vacío." }, { status: 400 });
-    }
+    const cleanText = (content || '').trim();
 
     const sanitizedPoll = (poll && poll.question && Array.isArray(poll.options) && poll.options.length >= 2) ? {
       question: poll.question.trim(),
@@ -153,31 +194,49 @@ export async function POST(request) {
       voters: {}
     } : null;
 
-    // Solo aceptar imágenes subidas desde el dispositivo (/zodia/api/media/... o fallback local data:image/...)
+    const validPoll = (sanitizedPoll && sanitizedPoll.options.length >= 2) ? sanitizedPoll : null;
+
     if (mediaUrl && typeof mediaUrl === 'string') {
-      const isUploadedMedia = mediaUrl.startsWith('/zodia/api/media/') || mediaUrl.startsWith('/api/media/') || (!db && mediaUrl.startsWith('data:image/'));
+      const isUploadedMedia =
+        mediaUrl.startsWith('/zodia/api/media/') ||
+        mediaUrl.startsWith('/api/media/') ||
+        (!db && mediaUrl.startsWith('data:image/'));
       if (!isUploadedMedia) {
         return NextResponse.json({ error: "Solo se permiten fotos subidas directamente desde tu dispositivo." }, { status: 400 });
       }
+    }
+
+    if (!cleanText && !mediaUrl && !validPoll) {
+      return NextResponse.json({ error: "Escribe algo, adjunta una foto o añade una encuesta." }, { status: 400 });
     }
 
     const newPostId = 'post_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
     const resolvedName = authorName || token.name || 'Sintonizador';
     const resolvedSign = authorSign || 'Cosmos';
     const resolvedElement = authorElement || 'Éter';
+    const nowIso = new Date().toISOString();
+
+    let myId = rawId;
+    if (db) {
+      await ensureDatabaseSchema(db);
+      myId = (await resolveCanonicalUserId(db, token)) || rawId;
+    }
+
     const newPost = {
       id: newPostId,
-      user_id: rawId,
+      user_id: myId,
       author_name: resolvedName,
       author_image: resolveAstralImage({ image: authorImage || token.image, name: resolvedName, sign: resolvedSign, element: resolvedElement }, 'avatar'),
       author_sign: resolvedSign,
       author_element: resolvedElement,
-      content: content.trim(),
+      author_verified: false,
+      is_mine: true,
+      content: cleanText,
       media_url: mediaUrl || null,
-      vibe_tag: vibeTag || 'Reflexión ✨',
-      poll: (sanitizedPoll && sanitizedPoll.options.length >= 2) ? sanitizedPoll : null,
+      vibe_tag: vibeTag || '✨ Reflexión',
+      poll: validPoll,
       music_track: musicTrack || null,
-      created_at: new Date().toISOString(),
+      created_at: nowIso,
       commentsCount: 0,
       reactions: { resonate: 0, fire: 0, love: 0, cosmos: 0 },
       userReactions: []
@@ -185,59 +244,85 @@ export async function POST(request) {
 
     if (db) {
       try {
-        await ensureDatabaseSchema(db);
-        const myId = (await resolveCanonicalUserId(db, token)) || rawId;
         const pollJson = newPost.poll ? JSON.stringify(newPost.poll) : null;
         const musicJson = newPost.music_track ? JSON.stringify(newPost.music_track) : null;
 
-        try {
-          await db.prepare(`
-            INSERT INTO feed_posts (id, user_id, author_name, author_image, author_sign, author_element, content, media_url, vibe_tag, poll_data, music_data)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `).bind(
-            newPost.id,
-            myId,
-            newPost.author_name,
-            newPost.author_image,
-            newPost.author_sign,
-            newPost.author_element,
-            newPost.content,
-            newPost.media_url,
-            newPost.vibe_tag,
-            pollJson,
-            musicJson
-          ).run();
-        } catch (insertErr) {
-          // Fallback en caso de tabla anterior sin columnas nuevas
-          await db.prepare(`
-            INSERT INTO feed_posts (id, user_id, author_name, author_image, author_sign, author_element, content, media_url, vibe_tag)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `).bind(
-            newPost.id,
-            myId,
-            newPost.author_name,
-            newPost.author_image,
-            newPost.author_sign,
-            newPost.author_element,
-            newPost.content,
-            newPost.media_url,
-            newPost.vibe_tag
-          ).run();
-        }
+        await db.prepare(`
+          INSERT INTO feed_posts (id, user_id, author_name, author_image, author_sign, author_element, content, media_url, vibe_tag, poll_data, music_data, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          newPost.id,
+          myId,
+          newPost.author_name,
+          newPost.author_image,
+          newPost.author_sign,
+          newPost.author_element,
+          newPost.content,
+          newPost.media_url,
+          newPost.vibe_tag,
+          pollJson,
+          musicJson,
+          nowIso
+        ).run();
       } catch (err) {
         console.error("Error insertando post en D1:", err);
+        return NextResponse.json({ error: "No se pudo guardar la publicación." }, { status: 500 });
       }
+    } else {
+      devFeed = [newPost, ...devFeed];
     }
 
-    devFeed = [newPost, ...devFeed];
     return NextResponse.json({ success: true, post: newPost });
   }
 
-  // 2. ACCIÓN: REACCIONAR (TOGGLE)
+  // ── 2. EDITAR PUBLICACIÓN PROPIA ──
+  if (action === 'edit_post') {
+    const { postId, content, vibeTag } = body;
+    if (!postId) {
+      return NextResponse.json({ error: "postId requerido" }, { status: 400 });
+    }
+    const cleanText = (content || '').trim();
+
+    if (db) {
+      try {
+        await ensureDatabaseSchema(db);
+        const myId = (await resolveCanonicalUserId(db, token)) || rawId;
+        const post = await db.prepare(`SELECT id, user_id, media_url, poll_data FROM feed_posts WHERE id = ?`).bind(postId).first();
+        if (!post) {
+          return NextResponse.json({ error: "Publicación no encontrada" }, { status: 404 });
+        }
+        if (post.user_id !== myId && post.user_id !== rawId) {
+          return NextResponse.json({ error: "No tienes permiso para editar esta publicación." }, { status: 403 });
+        }
+        if (!cleanText && !post.media_url && !post.poll_data) {
+          return NextResponse.json({ error: "El texto no puede quedar vacío." }, { status: 400 });
+        }
+
+        await db.prepare(`
+          UPDATE feed_posts SET content = ?, vibe_tag = COALESCE(?, vibe_tag) WHERE id = ?
+        `).bind(cleanText, vibeTag || null, postId).run();
+
+        return NextResponse.json({ success: true, content: cleanText, vibe_tag: vibeTag });
+      } catch (err) {
+        console.error("Error editando post en D1:", err);
+        return NextResponse.json({ error: "No se pudo actualizar la publicación." }, { status: 500 });
+      }
+    }
+
+    const target = devFeed.find(p => p.id === postId);
+    if (target) {
+      target.content = cleanText;
+      if (vibeTag) target.vibe_tag = vibeTag;
+    }
+    return NextResponse.json({ success: true, content: cleanText, vibe_tag: vibeTag });
+  }
+
+  // ── 3. REACCIONAR (TOGGLE) ──
   if (action === 'react') {
-    const { postId, type } = body; // type: 'resonate' | 'fire' | 'love' | 'cosmos'
-    if (!postId || !type) {
-      return NextResponse.json({ error: "Faltan parámetros de reacción" }, { status: 400 });
+    const { postId, type } = body;
+    const allowedTypes = new Set(['resonate', 'fire', 'love', 'cosmos']);
+    if (!postId || !allowedTypes.has(type)) {
+      return NextResponse.json({ error: "Parámetros de reacción inválidos" }, { status: 400 });
     }
 
     if (db) {
@@ -246,29 +331,28 @@ export async function POST(request) {
         const myId = (await resolveCanonicalUserId(db, token)) || rawId;
 
         const existing = await db.prepare(`
-          SELECT id FROM feed_reactions WHERE post_id = ? AND user_id = ? AND type = ?
-        `).bind(postId, myId, type).first();
+          SELECT id FROM feed_reactions WHERE post_id = ? AND user_id IN (?, ?) AND type = ?
+        `).bind(postId, myId, rawId, type).first();
 
         let added = false;
         if (existing) {
           await db.prepare(`
-            DELETE FROM feed_reactions WHERE post_id = ? AND user_id = ? AND type = ?
-          `).bind(postId, myId, type).run();
+            DELETE FROM feed_reactions WHERE post_id = ? AND user_id IN (?, ?) AND type = ?
+          `).bind(postId, myId, rawId, type).run();
         } else {
           await db.prepare(`
             INSERT INTO feed_reactions (post_id, user_id, type) VALUES (?, ?, ?)
           `).bind(postId, myId, type).run();
           added = true;
 
-          // Notificación al autor del post
-          const postOwner = await db.prepare(`SELECT user_id, author_name FROM feed_posts WHERE id = ?`).bind(postId).first();
-          if (postOwner && postOwner.user_id !== myId) {
-            const reactionIcons = { resonate: '✨', fire: '🔥', love: '💖', cosmos: '🌌' };
+          const postOwner = await db.prepare(`SELECT user_id FROM feed_posts WHERE id = ?`).bind(postId).first();
+          if (postOwner && postOwner.user_id !== myId && postOwner.user_id !== rawId) {
+            const reactionIcons = { love: '❤️', fire: '🔥', resonate: '✨', cosmos: '🔮' };
             await sendNotification({
               db,
               userId: postOwner.user_id,
-              title: "Nueva Resonancia en tu Muro",
-              body: `Alguien reaccionó ${reactionIcons[type] || '✨'} a tu publicación cósmica.`,
+              title: "Nueva reacción en tu Muro",
+              body: `${token.name || 'Alguien'} reaccionó ${reactionIcons[type] || '❤️'} a tu publicación.`,
               url: "/zodia/dashboard?tab=feed",
               type: "feed_reaction"
             });
@@ -281,7 +365,6 @@ export async function POST(request) {
       }
     }
 
-    // Fallback memoria
     const targetPost = devFeed.find(p => p.id === postId);
     if (targetPost) {
       if (!targetPost.reactions) targetPost.reactions = { resonate: 0, fire: 0, love: 0, cosmos: 0 };
@@ -301,7 +384,7 @@ export async function POST(request) {
     return NextResponse.json({ success: true });
   }
 
-  // 3. ACCIÓN: COMENTAR
+  // ── 4. COMENTAR ──
   if (action === 'comment') {
     const { postId, content, authorName, authorImage, authorSign } = body;
     if (!postId || !content || !content.trim()) {
@@ -311,25 +394,31 @@ export async function POST(request) {
     const commentId = 'com_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
     const resolvedComName = authorName || token.name || 'Sintonizador';
     const resolvedComSign = authorSign || 'Cosmos';
+    const nowIso = new Date().toISOString();
+
+    let myId = rawId;
+    if (db) {
+      await ensureDatabaseSchema(db);
+      myId = (await resolveCanonicalUserId(db, token)) || rawId;
+    }
+
     const newComment = {
       id: commentId,
       post_id: postId,
-      user_id: rawId,
+      user_id: myId,
       author_name: resolvedComName,
       author_image: resolveAstralImage({ image: authorImage || token.image, name: resolvedComName, sign: resolvedComSign }, 'avatar'),
       author_sign: resolvedComSign,
       content: content.trim(),
-      created_at: new Date().toISOString()
+      can_delete: true,
+      created_at: nowIso
     };
 
     if (db) {
       try {
-        await ensureDatabaseSchema(db);
-        const myId = (await resolveCanonicalUserId(db, token)) || rawId;
-
         await db.prepare(`
-          INSERT INTO feed_comments (id, post_id, user_id, author_name, author_image, author_sign, content)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO feed_comments (id, post_id, user_id, author_name, author_image, author_sign, content, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(
           newComment.id,
           postId,
@@ -337,17 +426,17 @@ export async function POST(request) {
           newComment.author_name,
           newComment.author_image,
           newComment.author_sign,
-          newComment.content
+          newComment.content,
+          nowIso
         ).run();
 
-        // Notificar al dueño del post
         const postOwner = await db.prepare(`SELECT user_id FROM feed_posts WHERE id = ?`).bind(postId).first();
-        if (postOwner && postOwner.user_id !== myId) {
+        if (postOwner && postOwner.user_id !== myId && postOwner.user_id !== rawId) {
           await sendNotification({
             db,
             userId: postOwner.user_id,
-            title: "Nuevo Comentario en tu Resonancia",
-            body: `${newComment.author_name} comentó: "${newComment.content.slice(0, 45)}..."`,
+            title: "Nuevo comentario en tu publicación",
+            body: `${newComment.author_name}: "${newComment.content.slice(0, 50)}"`,
             url: "/zodia/dashboard?tab=feed",
             type: "feed_comment"
           });
@@ -359,7 +448,6 @@ export async function POST(request) {
       }
     }
 
-    // Fallback memoria
     const targetPost = devFeed.find(p => p.id === postId);
     if (targetPost) {
       if (!targetPost.comments) targetPost.comments = [];
@@ -370,7 +458,7 @@ export async function POST(request) {
     return NextResponse.json({ success: true, comment: newComment });
   }
 
-  // 4. ACCIÓN: OBTENER COMENTARIOS DE UN POST
+  // ── 5. OBTENER COMENTARIOS CON PERFILES VIVOS ──
   if (action === 'get_comments') {
     const { postId } = body;
     if (!postId) return NextResponse.json({ comments: [] });
@@ -378,10 +466,42 @@ export async function POST(request) {
     if (db) {
       try {
         await ensureDatabaseSchema(db);
+        const myId = (await resolveCanonicalUserId(db, token)) || rawId;
+        const postRow = await db.prepare(`SELECT user_id FROM feed_posts WHERE id = ?`).bind(postId).first().catch(() => null);
+        const isPostOwner = Boolean(postRow && (postRow.user_id === myId || postRow.user_id === rawId));
+
         const { results } = await db.prepare(`
-          SELECT * FROM feed_comments WHERE post_id = ? ORDER BY created_at ASC
+          SELECT
+            c.*,
+            COALESCE(NULLIF(u.nombre_actual, ''), NULLIF(u.nombre_completo, ''), NULLIF(u.name, ''), c.author_name, 'Sintonizador') AS live_name,
+            COALESCE(u.avatar_url, u.image, c.author_image) AS live_image,
+            COALESCE(ap.sign, c.author_sign, 'Cosmos') AS live_sign,
+            ap.photos AS live_photos
+          FROM feed_comments c
+          LEFT JOIN users u ON u.id = c.user_id
+          LEFT JOIN astral_profiles ap ON ap.user_id = c.user_id
+          WHERE c.post_id = ?
+          ORDER BY c.created_at ASC
         `).bind(postId).all();
-        return NextResponse.json({ comments: results || [] });
+
+        const comments = (results || []).map(c => ({
+          id: c.id,
+          post_id: c.post_id,
+          user_id: c.user_id,
+          author_name: c.live_name,
+          author_image: resolveAstralImage({
+            photos: c.live_photos,
+            image: c.live_image,
+            name: c.live_name,
+            sign: c.live_sign
+          }, 'avatar'),
+          author_sign: c.live_sign,
+          content: c.content,
+          created_at: c.created_at,
+          can_delete: Boolean(isPostOwner || c.user_id === myId || c.user_id === rawId)
+        }));
+
+        return NextResponse.json({ comments });
       } catch (err) {
         console.error("Error al obtener comentarios en D1:", err);
       }
@@ -391,7 +511,51 @@ export async function POST(request) {
     return NextResponse.json({ comments: targetPost?.comments || [] });
   }
 
-  // 5. ACCIÓN: ELIMINAR PUBLICACIÓN DEL MURO
+  // ── 6. ELIMINAR COMENTARIO (AUTOR DEL COMENTARIO O DUEÑO DEL POST) ──
+  if (action === 'delete_comment') {
+    const { commentId, postId } = body;
+    if (!commentId) {
+      return NextResponse.json({ error: "commentId requerido" }, { status: 400 });
+    }
+
+    if (db) {
+      try {
+        await ensureDatabaseSchema(db);
+        const myId = (await resolveCanonicalUserId(db, token)) || rawId;
+
+        const comment = await db.prepare(`SELECT id, post_id, user_id FROM feed_comments WHERE id = ?`).bind(commentId).first();
+        if (!comment) {
+          return NextResponse.json({ error: "Comentario no encontrado" }, { status: 404 });
+        }
+
+        const postRow = await db.prepare(`SELECT user_id FROM feed_posts WHERE id = ?`).bind(comment.post_id).first().catch(() => null);
+        const allowed =
+          comment.user_id === myId ||
+          comment.user_id === rawId ||
+          (postRow && (postRow.user_id === myId || postRow.user_id === rawId)) ||
+          token.role === 'admin';
+
+        if (!allowed) {
+          return NextResponse.json({ error: "No autorizado para borrar este comentario" }, { status: 403 });
+        }
+
+        await db.prepare(`DELETE FROM feed_comments WHERE id = ?`).bind(commentId).run();
+        return NextResponse.json({ success: true, deletedCommentId: commentId });
+      } catch (err) {
+        console.error("Error borrando comentario en D1:", err);
+        return NextResponse.json({ error: "Error al borrar comentario" }, { status: 500 });
+      }
+    }
+
+    const targetPost = devFeed.find(p => p.id === postId);
+    if (targetPost && Array.isArray(targetPost.comments)) {
+      targetPost.comments = targetPost.comments.filter(c => c.id !== commentId);
+      targetPost.commentsCount = Math.max(0, (targetPost.commentsCount || 1) - 1);
+    }
+    return NextResponse.json({ success: true, deletedCommentId: commentId });
+  }
+
+  // ── 7. ELIMINAR PUBLICACIÓN DEL MURO + LIMPIEZA EN R2 ──
   if (action === 'delete_post') {
     const { postId } = body;
     if (!postId) {
@@ -403,24 +567,41 @@ export async function POST(request) {
         await ensureDatabaseSchema(db);
         const myId = (await resolveCanonicalUserId(db, token)) || rawId;
 
-        const post = await db.prepare(`SELECT user_id FROM feed_posts WHERE id = ?`).bind(postId).first();
-        if (post && (post.user_id === myId || post.user_id === rawId || token.role === 'admin')) {
-          await db.prepare(`DELETE FROM feed_posts WHERE id = ?`).bind(postId).run();
-          await db.prepare(`DELETE FROM feed_comments WHERE post_id = ?`).bind(postId).run();
-          await db.prepare(`DELETE FROM feed_reactions WHERE post_id = ?`).bind(postId).run();
-          return NextResponse.json({ success: true, deleted: true });
+        const post = await db.prepare(`SELECT user_id, media_url FROM feed_posts WHERE id = ?`).bind(postId).first();
+        if (!post) {
+          return NextResponse.json({ error: "Publicación no encontrada" }, { status: 404 });
         }
+
+        if (post.user_id !== myId && post.user_id !== rawId && token.role !== 'admin') {
+          return NextResponse.json({ error: "Sin permiso para eliminar esta publicación" }, { status: 403 });
+        }
+
+        const r2Key = extractR2KeyFromUrl(post.media_url);
+        if (r2Key) {
+          const bucket = await getR2Bucket();
+          if (bucket) {
+            await bucket.delete(r2Key).catch(() => {});
+          }
+        }
+
+        await db.batch([
+          db.prepare(`DELETE FROM feed_posts WHERE id = ?`).bind(postId),
+          db.prepare(`DELETE FROM feed_comments WHERE post_id = ?`).bind(postId),
+          db.prepare(`DELETE FROM feed_reactions WHERE post_id = ?`).bind(postId)
+        ]);
+
+        return NextResponse.json({ success: true, deleted: true });
       } catch (err) {
         console.error("Error al eliminar post en D1:", err);
+        return NextResponse.json({ error: "No se pudo eliminar la publicación." }, { status: 500 });
       }
     }
 
-    // Fallback memoria
     devFeed = devFeed.filter(p => p.id !== postId);
     return NextResponse.json({ success: true, deleted: true });
   }
 
-  // 6. ACCIÓN: VOTAR EN ENCUESTA CÓSMICA
+  // ── 8. VOTAR EN ENCUESTA ──
   if (action === 'vote_poll') {
     const { postId, optionId } = body;
     if (!postId || !optionId) {
@@ -436,7 +617,7 @@ export async function POST(request) {
 
         const row = await db.prepare(`SELECT poll_data FROM feed_posts WHERE id = ?`).bind(postId).first();
         if (row && row.poll_data) {
-          let poll = typeof row.poll_data === 'string' ? JSON.parse(row.poll_data) : row.poll_data;
+          const poll = typeof row.poll_data === 'string' ? JSON.parse(row.poll_data) : row.poll_data;
           if (poll && Array.isArray(poll.options)) {
             poll.voters = poll.voters || {};
             const previousOption = poll.voters[myId] || (rawId ? poll.voters[rawId] : null);
@@ -468,7 +649,6 @@ export async function POST(request) {
       }
     }
 
-    // Actualizar también en devFeed de memoria si existe
     const targetPost = devFeed.find(p => p.id === postId);
     if (targetPost && targetPost.poll) {
       targetPost.poll.voters = targetPost.poll.voters || {};
