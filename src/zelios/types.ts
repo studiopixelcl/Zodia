@@ -156,6 +156,7 @@ export interface ZeliosFx {
   seq: number;
   kind: "damage" | "crit" | "heal" | "shield" | "push" | "resonance" | "dot" | "pet" | "item" | "ko";
   pos: BoardPos;
+  fromPos?: BoardPos;
   value: string;
   color: string;
 }

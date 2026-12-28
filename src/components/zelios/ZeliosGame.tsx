@@ -37,7 +37,6 @@ import {
   saveHeroProfile,
 } from "@/src/components/astral/rpg/rpg-data";
 import { calculateHeroTotalStats } from "@/src/components/astral/rpg/rpg-engine";
-import { LootInventoryModal } from "@/src/components/astral/rpg/LootInventoryModal";
 import { SkillTreeModal } from "@/src/components/astral/rpg/SkillTreeModal";
 import { CosmicForgeModal } from "@/src/components/astral/rpg/CosmicForgeModal";
 import PetSanctuaryModal from "@/src/components/astral/rpg/PetSanctuaryModal";
@@ -53,6 +52,7 @@ import {
   getAvailableMoves,
   getBasicAttackTargets,
   getPetTargets,
+  getRangeFootprintTiles,
   getSkillTargets,
   previewZeliosAction,
   type ChapterRewardResult,
@@ -64,6 +64,7 @@ import type {
   ZeliosMatchState,
 } from "@/src/zelios/types";
 import { ZeliosCanvas } from "./ZeliosCanvas";
+import { ZeliosWorkshopModal } from "./ZeliosWorkshopModal";
 
 interface ZeliosGameProps {
   profile?: Record<string, unknown> | null;
@@ -92,7 +93,9 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [timeLeft, setTimeLeft] = useState(30);
   const [showItemBar, setShowItemBar] = useState(false);
   const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
-  const [openModal, setOpenModal] = useState<"inventory" | "skills" | "forge" | "pets" | null>(null);
+  const [openModal, setOpenModal] = useState<
+    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | null
+  >(null);
 
   const soundRef = useRef(soundEnabled);
   useEffect(() => {
@@ -277,6 +280,12 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     return getAvailableMoves(match, activeUnit);
   }, [match, activeUnit, isPlayerControlledTurn, mode]);
 
+  const rangeFootprint = useMemo(() => {
+    if (!match || !activeUnit || !isPlayerControlledTurn) return [];
+    if (mode === "move" || mode === "item") return [];
+    return getRangeFootprintTiles(match, activeUnit, mode);
+  }, [match, activeUnit, isPlayerControlledTurn, mode]);
+
   const targetTiles = useMemo(() => {
     if (!match || !activeUnit || !isPlayerControlledTurn) return [];
     if (mode === "attack") return getBasicAttackTargets(match, activeUnit);
@@ -400,35 +409,35 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               </div>
             </div>
 
-            {/* Accesos directos a los modales compartidos de Chronicles */}
+            {/* Accesos directos grandes y cómodos: Taller de Dax + Habilidades + Mascotas */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <button
                 type="button"
-                onClick={() => setOpenModal("inventory")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25"
+                onClick={() => setOpenModal("workshop-equip")}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/50 bg-cyan-500/20 px-4 py-2 text-xs font-extrabold text-cyan-100 transition hover:bg-cyan-500/30"
               >
-                <Backpack className="h-3.5 w-3.5" /> Inventario
+                <Backpack className="h-4 w-4 text-cyan-300" /> Equipo &amp; Mochila
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenModal("workshop-upgrade")}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-amber-400/50 bg-amber-500/20 px-4 py-2 text-xs font-extrabold text-amber-100 transition hover:bg-amber-500/30"
+              >
+                <Hammer className="h-4 w-4 text-amber-300" /> Taller de Dax
               </button>
               <button
                 type="button"
                 onClick={() => setOpenModal("skills")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-sky-400/40 bg-sky-500/15 px-4 py-2 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25"
               >
-                <Sparkles className="h-3.5 w-3.5" /> Habilidades
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpenModal("forge")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-400/40 bg-orange-500/15 px-3 py-2 text-xs font-bold text-orange-200 transition hover:bg-orange-500/25"
-              >
-                <Hammer className="h-3.5 w-3.5" /> Forja
+                <Sparkles className="h-4 w-4" /> Habilidades
               </button>
               <button
                 type="button"
                 onClick={() => setOpenModal("pets")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-violet-400/40 bg-violet-500/15 px-4 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
               >
-                <PawPrint className="h-3.5 w-3.5" /> Mascotas
+                <PawPrint className="h-4 w-4" /> Mascotas
               </button>
             </div>
           </div>
@@ -525,14 +534,26 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           </div>
         </div>
 
-        {/* Modales compartidos de Chronicles */}
-        <LootInventoryModal
-          isOpen={openModal === "inventory"}
-          onClose={() => setOpenModal(null)}
-          hero={hero}
-          onUpdateHero={(h: Record<string, unknown>) => void persistHero(h)}
-          onOpenForge={() => setOpenModal("forge")}
-        />
+        {/* Taller de Dax (Equipo, Mejora y Fabricación) + Modales compartidos de Chronicles */}
+        {(openModal === "workshop-equip" ||
+          openModal === "workshop-upgrade" ||
+          openModal === "workshop-craft") && (
+          <ZeliosWorkshopModal
+            key={openModal}
+            isOpen
+            initialTab={
+              openModal === "workshop-upgrade"
+                ? "upgrade"
+                : openModal === "workshop-craft"
+                  ? "craft"
+                  : "equip"
+            }
+            hero={hero}
+            onClose={() => setOpenModal(null)}
+            onUpdateHero={(h) => void persistHero(h)}
+            onOpenAdvancedForge={() => setOpenModal("forge")}
+          />
+        )}
         <SkillTreeModal
           isOpen={openModal === "skills"}
           onClose={() => setOpenModal(null)}
@@ -695,6 +716,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             state={match}
             mode={mode}
             reachableMoves={reachableMoves}
+            rangeFootprint={rangeFootprint}
             targetTiles={targetTiles}
             hoveredTile={hoveredTile}
             preview={preview}
@@ -824,7 +846,22 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         ) : (
           <span className="truncate text-slate-400">
             {isPlayerControlledTurn && activeUnit
-              ? `Turno de ${activeUnit.name} · Deriva ${activeUnit.deriva} · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso} · Tensión ${activeUnit.tension}/${activeUnit.maxTension}`
+              ? mode === "attack"
+                ? `Ataque: ${activeUnit.basicAttackName} · Alcance 1–${activeUnit.basicAttackRange} casillas · 0 Pulso`
+                : mode === "skill-0" || mode === "skill-1"
+                  ? (() => {
+                      const sk = activeUnit.skills[mode === "skill-0" ? 0 : 1];
+                      return sk
+                        ? `${sk.name} · Alcance ${sk.minRange}–${sk.maxRange} · ${sk.pulsoCost} Pulso${
+                            sk.aoeShape === "cross" ? " · Cruz AoE" : ""
+                          }`
+                        : "";
+                    })()
+                  : mode === "pet" && activeUnit.petSkill
+                    ? `${activeUnit.petSkill.emoji} ${activeUnit.petSkill.name} · Alcance Global · ${
+                        targetTiles.length
+                      } objetivo(s)`
+                    : `Turno de ${activeUnit.name} · Deriva ${activeUnit.deriva} · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso} · Tensión ${activeUnit.tension}/${activeUnit.maxTension}`
               : autoPlay
                 ? "Auto-Batalla activa…"
                 : "Turno del Imperio…"}

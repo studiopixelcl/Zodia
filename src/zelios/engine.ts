@@ -128,13 +128,15 @@ function pushFx(
   kind: ZeliosFx["kind"],
   pos: BoardPos,
   value: string,
-  color: string
+  color: string,
+  fromPos?: BoardPos
 ): void {
   state.seq += 1;
   state.fx.push({
     seq: state.seq,
     kind,
     pos: { ...pos },
+    fromPos: fromPos ? { ...fromPos } : undefined,
     value,
     color,
   });
@@ -353,6 +355,48 @@ export function getSkillTargets(
   return targets;
 }
 
+/**
+ * Devuelve TODAS las casillas dentro del alcance nominal del ataque/habilidad/mascota
+ * (aunque no haya un enemigo parado ahí todavía), para visualizar el rango completo en el tablero.
+ */
+export function getRangeFootprintTiles(
+  state: ZeliosMatchState,
+  unit: ZeliosUnit,
+  mode: "move" | "attack" | "skill-0" | "skill-1" | "pet" | "item"
+): BoardPos[] {
+  if (!unit.alive || mode === "move" || mode === "item") return [];
+
+  let minRange = 1;
+  let maxRange = 0;
+
+  if (mode === "attack") {
+    minRange = 1;
+    maxRange = unit.basicAttackRange;
+  } else if (mode === "skill-0" || mode === "skill-1") {
+    const idx: 0 | 1 = mode === "skill-0" ? 0 : 1;
+    const skill = unit.skills[idx];
+    if (!skill) return [];
+    minRange = skill.minRange;
+    maxRange = skill.maxRange;
+  } else if (mode === "pet") {
+    if (!unit.petSkill) return [];
+    minRange = unit.petSkill.targetKind === "self" ? 0 : 0;
+    maxRange = state.boardSize * 2;
+  }
+
+  const out: BoardPos[] = [];
+  for (let y = 0; y < state.boardSize; y++) {
+    for (let x = 0; x < state.boardSize; x++) {
+      const pos = { x, y };
+      const dist = manhattan(unit.pos, pos);
+      if (dist >= minRange && dist <= maxRange) {
+        out.push(pos);
+      }
+    }
+  }
+  return out;
+}
+
 export function canUsePet(unit: ZeliosUnit): { ok: boolean; reason?: string } {
   if (!unit.petSkill) return { ok: false, reason: "Sin mascota equipada" };
   if (unit.petUsedThisBattle) return { ok: false, reason: "Ya invocada en esta batalla" };
@@ -414,7 +458,8 @@ function applyDamageToUnit(
   rawDamage: number,
   isCrit: boolean,
   sourceName: string,
-  fxKind: ZeliosFx["kind"] = "damage"
+  fxKind: ZeliosFx["kind"] = "damage",
+  fromPos?: BoardPos
 ): number {
   if (!target.alive) return 0;
   let dmg = Math.max(1, Math.round(rawDamage));
@@ -423,7 +468,7 @@ function applyDamageToUnit(
   if (target.status.evasionTurns > 0 && detRoll(state.seq + state.turnNumber * 17) < 0.5) {
     target.status.evasionTurns = Math.max(0, target.status.evasionTurns - 1);
     target.status.freeStepReady = true;
-    pushFx(state, "shield", target.pos, "ESQUIVA", "#38bdf8");
+    pushFx(state, "shield", target.pos, "ESQUIVA", "#38bdf8", fromPos);
     pushLog(state, `${target.name} esquiva el impacto y gana paso táctico.`, "shield", target.name);
     return 0;
   }
@@ -445,7 +490,8 @@ function applyDamageToUnit(
     isCrit ? "crit" : fxKind,
     target.pos,
     label,
-    isCrit ? "#facc15" : absorbed > 0 && dmg === 0 ? "#38bdf8" : "#fb7185"
+    isCrit ? "#facc15" : absorbed > 0 && dmg === 0 ? "#38bdf8" : "#fb7185",
+    fromPos
   );
 
   if (target.hp <= 0) {
@@ -708,7 +754,7 @@ export function applyZeliosAction(
     unit.basicAttackUsed = true;
     unit.tension = clamp(unit.tension + 1, 0, unit.maxTension);
 
-    applyDamageToUnit(state, target, finalDmg, isCrit, unit.name);
+    applyDamageToUnit(state, target, finalDmg, isCrit, unit.name, "damage", unit.pos);
     pushLog(
       state,
       `${unit.name} usa ${unit.basicAttackName} contra ${target.name} (-${finalDmg} HP${
@@ -770,7 +816,7 @@ export function applyZeliosAction(
         const isCrit = detRoll(state.seq + h * 7 + state.turnNumber * 19) < critChance;
         if (isCrit) anyCrit = true;
         const dmg = Math.round(est.dmg * (isCrit ? 1.45 : 1.0));
-        totalDealt += applyDamageToUnit(state, target, dmg, isCrit, unit.name);
+        totalDealt += applyDamageToUnit(state, target, dmg, isCrit, unit.name, "damage", unit.pos);
       }
 
       if (skill.effect) {
@@ -865,7 +911,7 @@ export function applyZeliosAction(
       if (!target || target.team === unit.team) continue;
       const mult = getElementalMult(pet.element, target.element);
       const dmg = Math.round(pet.power * mult);
-      applyDamageToUnit(state, target, dmg, false, pet.name, "pet");
+      applyDamageToUnit(state, target, dmg, false, pet.name, "pet", unit.pos);
     }
     pushFx(state, "pet", action.target, `${pet.emoji} ¡ASISTENCIA!`, "#a78bfa");
     pushLog(state, `${unit.name} invoca ${pet.emoji} ${pet.name}!`, "astral", unit.name);
@@ -980,17 +1026,19 @@ export function calculateChapterRewards(
   if (roll <= chapter.rewards.dropChance && Array.isArray(EQUIPMENT_CATALOG) && EQUIPMENT_CATALOG.length > 0) {
     const allowedRarities =
       chapter.number >= 4
-        ? ["rare", "epic", "legendary"]
+        ? ["raro", "epico", "legendario"]
         : chapter.number >= 2
-          ? ["common", "rare", "epic"]
-          : ["common", "rare"];
+          ? ["comun", "raro", "epico"]
+          : ["comun", "raro"];
     const pool = (EQUIPMENT_CATALOG as Array<Record<string, unknown>>).filter((item) =>
-      allowedRarities.includes(String(item.rarity || "common"))
+      allowedRarities.includes(String(item.rarity || "comun"))
     );
     const chosen = pool[Math.floor(Math.random() * pool.length)] || (EQUIPMENT_CATALOG[0] as Record<string, unknown>);
+    const uniqueSuffix = `${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
     droppedItem = {
       ...chosen,
-      uid: `zelios_${chosen.id}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      id: `${String(chosen.id)}_${uniqueSuffix}`,
+      baseId: String(chosen.id),
       upgradeLevel: 0,
       gems: [],
     };

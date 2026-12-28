@@ -8,6 +8,7 @@ import {
   getActiveUnit,
   getAvailableMoves,
   getBasicAttackTargets,
+  getRangeFootprintTiles,
 } from "../engine";
 import { chooseZeliosAiAction } from "../ai";
 
@@ -127,5 +128,19 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
       state = applyZeliosAction(state, action);
     }
     expect(state.log.length).toBeGreaterThan(1);
+  });
+
+  it("muestra el alcance completo (footprint) al seleccionar ataque o habilidad", () => {
+    const hero = makeMockHero("Libra");
+    const state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero);
+    const active = getActiveUnit(state)!;
+
+    const attackFootprint = getRangeFootprintTiles(state, active, "attack");
+    expect(attackFootprint.length).toBeGreaterThan(0);
+
+    const skillFootprint = getRangeFootprintTiles(state, active, "skill-0");
+    expect(skillFootprint.length).toBeGreaterThan(0);
+
+    expect(getRangeFootprintTiles(state, active, "move")).toEqual([]);
   });
 });
