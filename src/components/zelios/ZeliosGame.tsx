@@ -32,6 +32,7 @@ import {
   playZeliosSfx,
   saveSfxMuted,
   zeliosMusic,
+  type ZeliosMusicSnapshot,
 } from "@/src/zelios/audio";
 import { apiFetch } from "@/src/lib/api";
 import {
@@ -119,6 +120,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [autoPlay, setAutoPlay] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [musicEnabled, setMusicEnabled] = useState(true);
+  const [musicState, setMusicState] = useState<ZeliosMusicSnapshot>(() => zeliosMusic.getSnapshot());
   const [turnTimerEnabled, setTurnTimerEnabled] = useState(false);
   const [turnTimerSec, setTurnTimerSec] = useState(30);
   const [timeLeft, setTimeLeft] = useState(30);
@@ -138,18 +140,28 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     soundRef.current = soundEnabled;
   }, [soundEnabled]);
 
-  // Cargar preferencias de audio persistidas y desbloquear autoplay en primer toque/tecla
+  // Cargar preferencias de audio persistidas, suscribir estado real y desbloquear autoplay (iOS + PC)
   useEffect(() => {
     const prefs = loadAudioPrefs();
     setSoundEnabled(prefs.sfxEnabled);
     setMusicEnabled(prefs.musicEnabled);
-    zeliosMusic.setVolume(prefs.musicVolume);
-    zeliosMusic.setEnabled(prefs.musicEnabled);
+    zeliosMusic.syncPrefs({ musicEnabled: prefs.musicEnabled, musicVolume: prefs.musicVolume });
 
-    const unlock = () => zeliosMusic.unlock();
+    const unsubscribe = zeliosMusic.subscribe(setMusicState);
+
+    const unlock = () => {
+      if (!zeliosMusic.getSnapshot().playing) {
+        zeliosMusic.unlock();
+      }
+    };
+    window.addEventListener("click", unlock, { passive: true });
+    window.addEventListener("touchend", unlock, { passive: true });
     window.addEventListener("pointerdown", unlock, { passive: true });
     window.addEventListener("keydown", unlock, { passive: true });
     return () => {
+      unsubscribe();
+      window.removeEventListener("click", unlock);
+      window.removeEventListener("touchend", unlock);
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
       zeliosMusic.stop();
@@ -178,15 +190,22 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     }
     const hasBoss = match.units.some((u) => u.isBoss && u.team === "imperio" && u.alive);
     zeliosMusic.play(hasBoss ? "boss" : "battle");
-  }, [match?.id, match?.phase, openModal]);
+  }, [match?.id, match?.phase, openModal, musicEnabled]);
 
   const toggleMusic = useCallback(() => {
+    // Si la música está habilitada pero el navegador bloqueó el autoplay, un toque la activa en vez de apagarla
+    if (musicEnabled && !musicState.playing && musicState.blocked) {
+      zeliosMusic.unlock();
+      return;
+    }
     setMusicEnabled((prev) => {
       const next = !prev;
       zeliosMusic.setEnabled(next);
       return next;
     });
-  }, []);
+  }, [musicEnabled, musicState.playing, musicState.blocked]);
+
+  const musicNeedsTap = musicEnabled && !musicState.playing && musicState.blocked;
 
   const toggleSfx = useCallback(() => {
     setSoundEnabled((prev) => {
@@ -236,6 +255,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
 
   const startChapter = useCallback(
     (chapter: ZeliosChapter) => {
+      const hasBoss = chapter.enemies.some((e) => e.isBoss);
+      zeliosMusic.unlock(hasBoss ? "boss" : "battle");
       const freshHero = getOrCreateHeroProfile(profile as never);
       setHero(freshHero);
       setSelectedChapter(chapter);
@@ -254,6 +275,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
 
   const startSandbox = useCallback(
     (cfg: SandboxLaunchConfig) => {
+      const hasBoss = cfg.chapter.enemies.some((e) => e.isBoss);
+      zeliosMusic.unlock(hasBoss ? "boss" : "battle");
       setOpenModal(null);
       setSelectedChapter(cfg.chapter);
       setMatch(
@@ -651,15 +674,28 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 <button
                   type="button"
                   onClick={toggleMusic}
-                  className={`inline-flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition ${
-                    musicEnabled
-                      ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-200"
-                      : "border-white/10 bg-white/5 text-slate-400"
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition ${
+                    musicNeedsTap
+                      ? "animate-pulse border-amber-400/70 bg-amber-500/20 text-amber-200"
+                      : musicEnabled
+                        ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-200"
+                        : "border-white/10 bg-white/5 text-slate-400"
                   }`}
-                  title={musicEnabled ? "Silenciar música" : "Activar música"}
+                  title={
+                    musicNeedsTap
+                      ? "Toca para activar la música"
+                      : musicEnabled
+                        ? "Silenciar música"
+                        : "Activar música"
+                  }
                 >
                   <Music className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{musicEnabled ? "Música" : "Off"}</span>
+                  {musicEnabled && musicState.playing && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  )}
+                  <span className={musicNeedsTap ? "inline" : "hidden sm:inline"}>
+                    {musicNeedsTap ? "Activar" : musicEnabled ? "Música" : "Off"}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1098,14 +1134,26 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           <button
             type="button"
             onClick={toggleMusic}
-            className={`rounded-xl border p-1.5 transition ${
-              musicEnabled
-                ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-300"
-                : "border-white/10 bg-white/5 text-slate-400"
+            className={`inline-flex items-center gap-1 rounded-xl border p-1.5 transition ${
+              musicNeedsTap
+                ? "animate-pulse border-amber-400/70 bg-amber-500/20 px-2 text-[10px] font-bold text-amber-200"
+                : musicEnabled
+                  ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-300"
+                  : "border-white/10 bg-white/5 text-slate-400"
             }`}
-            title={musicEnabled ? "Silenciar música" : "Activar música"}
+            title={
+              musicNeedsTap
+                ? "Toca para activar la música"
+                : musicEnabled
+                  ? "Silenciar música"
+                  : "Activar música"
+            }
           >
             <Music className="h-4 w-4" />
+            {musicNeedsTap && <span className="hidden sm:inline">Activar</span>}
+            {!musicNeedsTap && musicEnabled && musicState.playing && (
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
           </button>
 
           <button

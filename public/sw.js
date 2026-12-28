@@ -1,5 +1,5 @@
 // Service Worker Cósmico de Zodia para Web Push Notifications y PWA Offline
-const CACHE_NAME = 'zodia-cache-v22';
+const CACHE_NAME = 'zodia-cache-v23';
 const STATIC_ASSETS = [
   '/zodia/manifest.json',
   '/zodia/assets/logo.png',
@@ -35,8 +35,14 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Ignorar peticiones API, NextAuth o WebSocket para no interferir con datos en tiempo real
-  if (url.pathname.includes('/api/') || request.method !== 'GET') {
+  // Ignorar peticiones API, NextAuth, Range (streaming audio/video) o métodos no-GET
+  if (
+    url.pathname.includes('/api/') ||
+    request.method !== 'GET' ||
+    request.headers.has('range') ||
+    url.pathname.includes('/audio/') ||
+    /\.(mp3|wav|ogg|m4a|aac|flac|mp4|webm)(\?|$)/i.test(url.pathname)
+  ) {
     return;
   }
 

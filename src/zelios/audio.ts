@@ -16,22 +16,25 @@ const STORAGE_MUSIC_MUTED = "zelios_music_muted";
 const STORAGE_MUSIC_VOL = "zelios_music_vol";
 const STORAGE_SFX_MUTED = "zelios_sfx_muted";
 
+const DEFAULT_MUSIC_VOL = 0.48;
+
 export function loadAudioPrefs(): {
   musicEnabled: boolean;
   musicVolume: number;
   sfxEnabled: boolean;
 } {
   if (typeof window === "undefined") {
-    return { musicEnabled: true, musicVolume: 0.36, sfxEnabled: true };
+    return { musicEnabled: true, musicVolume: DEFAULT_MUSIC_VOL, sfxEnabled: true };
   }
   try {
     const musicMuted = localStorage.getItem(STORAGE_MUSIC_MUTED) === "1";
     const sfxMuted = localStorage.getItem(STORAGE_SFX_MUTED) === "1";
     const rawVol = Number(localStorage.getItem(STORAGE_MUSIC_VOL));
-    const musicVolume = Number.isFinite(rawVol) && rawVol >= 0 && rawVol <= 1 ? rawVol : 0.36;
+    const musicVolume =
+      Number.isFinite(rawVol) && rawVol > 0 && rawVol <= 1 ? rawVol : DEFAULT_MUSIC_VOL;
     return { musicEnabled: !musicMuted, musicVolume, sfxEnabled: !sfxMuted };
   } catch {
-    return { musicEnabled: true, musicVolume: 0.36, sfxEnabled: true };
+    return { musicEnabled: true, musicVolume: DEFAULT_MUSIC_VOL, sfxEnabled: true };
   }
 }
 
@@ -60,17 +63,109 @@ export function saveSfxMuted(muted: boolean): void {
 }
 
 // =========================================================================
-// REPRODUCTOR DE MÚSICA ADAPTATIVA CON CROSSFADE SUAVE
+// REPRODUCTOR DE MÚSICA ADAPTATIVA CON DOBLE DECK PERSISTENTE (iOS & PC)
 // =========================================================================
 
+export interface ZeliosMusicSnapshot {
+  enabled: boolean;
+  playing: boolean;
+  blocked: boolean;
+  track: ZeliosMusicTrack | null;
+  volume: number;
+  error: string | null;
+}
+
+type MusicListener = (snapshot: ZeliosMusicSnapshot) => void;
+
 class ZeliosMusicManager {
-  private currentAudio: HTMLAudioElement | null = null;
+  private decks: [HTMLAudioElement, HTMLAudioElement] | null = null;
+  private activeDeckIdx: 0 | 1 = 0;
   private currentTrack: ZeliosMusicTrack | null = null;
   private desiredTrack: ZeliosMusicTrack | null = null;
   private enabled = true;
-  private volume = 0.36;
+  private volume = DEFAULT_MUSIC_VOL;
   private fadeTimer: number | null = null;
   private unlocked = false;
+  private playing = false;
+  private blocked = false;
+  private lastError: string | null = null;
+  private listeners = new Set<MusicListener>();
+  private warnedAutoplay = false;
+
+  private ensureDecks(): [HTMLAudioElement, HTMLAudioElement] | null {
+    if (typeof window === "undefined") return null;
+    if (this.decks) return this.decks;
+
+    const makeDeck = (idx: 0 | 1): HTMLAudioElement => {
+      const el = new Audio();
+      el.preload = "auto";
+      el.setAttribute("playsinline", "true");
+      el.setAttribute("webkit-playsinline", "true");
+      el.volume = this.volume;
+
+      el.addEventListener("playing", () => {
+        if (this.activeDeckIdx !== idx) return;
+        this.unlocked = true;
+        this.playing = true;
+        this.blocked = false;
+        this.lastError = null;
+        this.emit();
+      });
+
+      el.addEventListener("pause", () => {
+        if (this.activeDeckIdx !== idx) return;
+        if (this.playing) {
+          this.playing = false;
+          this.emit();
+        }
+      });
+
+      el.addEventListener("ended", () => {
+        if (this.activeDeckIdx !== idx) return;
+        if (!el.loop) {
+          this.playing = false;
+          this.emit();
+        }
+      });
+
+      el.addEventListener("error", () => {
+        if (this.activeDeckIdx !== idx || !el.src) return;
+        this.playing = false;
+        this.lastError = "Error al cargar el audio";
+        console.warn("[ZeliosMusic] Error cargando pista:", el.src, el.error);
+        this.emit();
+      });
+
+      return el;
+    };
+
+    this.decks = [makeDeck(0), makeDeck(1)];
+    return this.decks;
+  }
+
+  public getSnapshot(): ZeliosMusicSnapshot {
+    return {
+      enabled: this.enabled,
+      playing: this.playing,
+      blocked: this.blocked,
+      track: this.currentTrack ?? this.desiredTrack,
+      volume: this.volume,
+      error: this.lastError,
+    };
+  }
+
+  public subscribe(listener: MusicListener): () => void {
+    this.listeners.add(listener);
+    listener(this.getSnapshot());
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(): void {
+    const snap = this.getSnapshot();
+    this.listeners.forEach((fn) => fn(snap));
+  }
 
   private clearFade(): void {
     if (this.fadeTimer !== null && typeof window !== "undefined") {
@@ -79,15 +174,75 @@ class ZeliosMusicManager {
     }
   }
 
-  public unlock(): void {
-    this.unlocked = true;
-    if (this.enabled && this.desiredTrack) {
-      if (this.currentAudio && this.currentAudio.paused && this.currentTrack === this.desiredTrack) {
-        void this.currentAudio.play().catch(() => {});
-      } else if (this.currentTrack !== this.desiredTrack) {
-        this.play(this.desiredTrack, true);
+  public syncPrefs(prefs: { musicEnabled: boolean; musicVolume: number }): void {
+    this.enabled = prefs.musicEnabled;
+    this.volume = Math.max(0, Math.min(1, prefs.musicVolume));
+    if (this.decks && this.fadeTimer === null) {
+      this.decks[this.activeDeckIdx].volume = this.volume;
+    }
+    if (!this.enabled) {
+      this.clearFade();
+      this.pauseAllDecks();
+      this.playing = false;
+      this.blocked = false;
+    }
+    this.emit();
+  }
+
+  private pauseAllDecks(): void {
+    if (!this.decks) return;
+    for (const deck of this.decks) {
+      try {
+        deck.pause();
+      } catch {
+        // ignore
       }
     }
+  }
+
+  private resumeSfxContext(): void {
+    try {
+      const ctx = getSfxCtx();
+      if (ctx && ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Debe invocarse sincrónicamente dentro de un click / touchend / keydown
+   * para desbloquear el audio en iOS Safari y Chrome/Edge.
+   */
+  public unlock(preferredTrack?: ZeliosMusicTrack): void {
+    if (typeof window === "undefined") return;
+    this.resumeSfxContext();
+
+    if (preferredTrack) {
+      this.desiredTrack = preferredTrack;
+    }
+
+    const prefs = loadAudioPrefs();
+    this.enabled = prefs.musicEnabled;
+    this.volume = prefs.musicVolume;
+
+    if (!this.enabled) {
+      this.emit();
+      return;
+    }
+
+    const target = this.desiredTrack ?? "menu";
+    const decks = this.ensureDecks();
+    if (!decks) return;
+
+    const active = decks[this.activeDeckIdx];
+    const resolvedTarget = new URL(TRACK_URLS[target], window.location.origin).href;
+    if (this.currentTrack === target && active.src === resolvedTarget && !active.paused) {
+      return;
+    }
+
+    this.play(target, false);
   }
 
   public setEnabled(enabled: boolean): void {
@@ -95,102 +250,221 @@ class ZeliosMusicManager {
     saveMusicMuted(!enabled);
     if (!enabled) {
       this.clearFade();
-      if (this.currentAudio) {
-        this.currentAudio.pause();
-      }
-    } else if (this.desiredTrack) {
-      this.play(this.desiredTrack, true);
+      this.pauseAllDecks();
+      this.playing = false;
+      this.blocked = false;
+      this.emit();
+      return;
     }
+    this.resumeSfxContext();
+    const target = this.desiredTrack ?? "menu";
+    this.play(target, true);
   }
 
   public setVolume(vol: number): void {
     const clamped = Math.max(0, Math.min(1, vol));
     this.volume = clamped;
     saveMusicVolume(clamped);
-    if (this.currentAudio && this.fadeTimer === null) {
-      this.currentAudio.volume = clamped;
+    if (this.decks && this.fadeTimer === null) {
+      this.decks[this.activeDeckIdx].volume = clamped;
     }
+    this.emit();
   }
 
   public play(track: ZeliosMusicTrack, force = false): void {
     if (typeof window === "undefined") return;
     this.desiredTrack = track;
 
-    if (!this.enabled) return;
-    if (!force && this.currentTrack === track && this.currentAudio && !this.currentAudio.paused) {
+    if (!this.enabled) {
+      this.emit();
       return;
     }
 
-    const oldAudio = this.currentAudio;
+    const decks = this.ensureDecks();
+    if (!decks) return;
+
+    const currentDeck = decks[this.activeDeckIdx];
     const url = TRACK_URLS[track];
-    const nextAudio = new Audio(url);
-    nextAudio.preload = "auto";
-    nextAudio.loop = track !== "victory";
-    nextAudio.volume = oldAudio ? 0.01 : this.volume;
+    const resolvedUrl = new URL(url, window.location.origin).href;
 
-    this.currentTrack = track;
-    this.currentAudio = nextAudio;
-
-    const startPlay = () => {
-      void nextAudio
+    if (!force && this.currentTrack === track && currentDeck.src === resolvedUrl) {
+      if (!currentDeck.paused) {
+        return;
+      }
+      // Reintentar si estaba pausado / bloqueado por autoplay
+      currentDeck.volume = this.volume;
+      void currentDeck
         .play()
         .then(() => {
           this.unlocked = true;
+          this.playing = true;
+          this.blocked = false;
+          this.lastError = null;
+          this.emit();
         })
-        .catch(() => {
-          // Navegador/iOS bloqueó autoplay hasta la próxima interacción del usuario
+        .catch((err) => {
+          this.playing = false;
+          this.handlePlayError(err);
         });
-    };
-
-    startPlay();
-
-    // Crossfade suave entre pistas (650ms)
-    this.clearFade();
-    if (!oldAudio || oldAudio === nextAudio) {
-      nextAudio.volume = this.volume;
       return;
     }
 
-    const steps = 14;
-    const stepMs = 45;
-    let count = 0;
-    const oldStartVol = oldAudio.volume;
-    const targetVol = this.volume;
+    // Si el deck actual estaba realmente sonando, usar crossfade hacia el otro deck persistente.
+    // Si no estaba sonando (inicio / desbloqueo / pausa), reutilizar el mismo deck para máxima compatibilidad iOS.
+    const canCrossfade =
+      this.currentTrack !== track &&
+      !currentDeck.paused &&
+      currentDeck.currentTime > 0 &&
+      currentDeck.src !== "";
 
-    this.fadeTimer = window.setInterval(() => {
-      count += 1;
-      const t = Math.min(1, count / steps);
+    this.clearFade();
+
+    if (!canCrossfade) {
+      const otherDeck = decks[this.activeDeckIdx === 0 ? 1 : 0];
       try {
-        oldAudio.volume = Math.max(0, oldStartVol * (1 - t));
-        nextAudio.volume = Math.min(targetVol, targetVol * t);
+        otherDeck.pause();
       } catch {
         // ignore
       }
-      if (t >= 1) {
-        this.clearFade();
-        try {
-          oldAudio.pause();
-          oldAudio.src = "";
-        } catch {
-          // ignore
-        }
+
+      if (currentDeck.src !== resolvedUrl) {
+        currentDeck.src = resolvedUrl;
+        currentDeck.currentTime = 0;
+      } else if (currentDeck.ended) {
+        currentDeck.currentTime = 0;
       }
-    }, stepMs);
+      currentDeck.loop = track !== "victory";
+      currentDeck.volume = this.volume;
+      this.currentTrack = track;
+      this.lastError = null;
+
+      void currentDeck
+        .play()
+        .then(() => {
+          this.unlocked = true;
+          this.playing = true;
+          this.blocked = false;
+          this.lastError = null;
+          this.emit();
+        })
+        .catch((err) => {
+          this.playing = false;
+          this.handlePlayError(err);
+        });
+      return;
+    }
+
+    const oldIdx = this.activeDeckIdx;
+    const nextIdx: 0 | 1 = oldIdx === 0 ? 1 : 0;
+    const oldDeck = decks[oldIdx];
+    const nextDeck = decks[nextIdx];
+
+    if (nextDeck.src !== resolvedUrl) {
+      nextDeck.src = resolvedUrl;
+    }
+    nextDeck.loop = track !== "victory";
+    nextDeck.currentTime = 0;
+    nextDeck.volume = 0.02;
+
+    this.activeDeckIdx = nextIdx;
+    this.currentTrack = track;
+    this.lastError = null;
+
+    const oldStartVol = oldDeck.volume || this.volume;
+    const targetVol = this.volume;
+
+    void nextDeck
+      .play()
+      .then(() => {
+        this.unlocked = true;
+        this.playing = true;
+        this.blocked = false;
+        this.lastError = null;
+        this.emit();
+
+        // Crossfade suave (600ms) solo después de confirmar que nextDeck comenzó a sonar
+        const steps = 12;
+        const stepMs = 50;
+        let count = 0;
+
+        this.fadeTimer = window.setInterval(() => {
+          count += 1;
+          const t = Math.min(1, count / steps);
+          try {
+            oldDeck.volume = Math.max(0, oldStartVol * (1 - t));
+            nextDeck.volume = Math.min(targetVol, targetVol * t);
+          } catch {
+            // ignore
+          }
+          if (t >= 1) {
+            this.clearFade();
+            nextDeck.volume = targetVol;
+            try {
+              oldDeck.pause();
+            } catch {
+              // ignore
+            }
+          }
+        }, stepMs);
+      })
+      .catch((err) => {
+        // Fallback iOS Safari: si el deck secundario fue bloqueado por autoplay,
+        // reutilizar el deck primario que ya tiene permiso del gesto del usuario.
+        this.activeDeckIdx = oldIdx;
+        if (err && (err.name === "NotAllowedError" || String(err).includes("NotAllowed"))) {
+          if (oldDeck.src !== resolvedUrl) {
+            oldDeck.src = resolvedUrl;
+          }
+          oldDeck.loop = track !== "victory";
+          oldDeck.currentTime = 0;
+          oldDeck.volume = targetVol;
+          void oldDeck
+            .play()
+            .then(() => {
+              this.unlocked = true;
+              this.playing = true;
+              this.blocked = false;
+              this.lastError = null;
+              this.emit();
+            })
+            .catch((fallbackErr) => {
+              this.playing = false;
+              this.handlePlayError(fallbackErr);
+            });
+          return;
+        }
+        this.playing = false;
+        this.handlePlayError(err);
+      });
+  }
+
+  private handlePlayError(err: unknown): void {
+    const name = err && typeof err === "object" && "name" in err ? String((err as { name: unknown }).name) : "";
+    if (name === "NotAllowedError") {
+      this.blocked = true;
+      this.lastError = null;
+      if (!this.warnedAutoplay) {
+        this.warnedAutoplay = true;
+        console.warn("[ZeliosMusic] Autoplay bloqueado por el navegador hasta interacción del usuario.");
+      }
+    } else if (name === "AbortError") {
+      // Cambio rápido de pista: ignorar sin marcar error
+      return;
+    } else {
+      this.lastError = name || "No se pudo reproducir la pista";
+      console.warn("[ZeliosMusic] Fallo al reproducir:", err);
+    }
+    this.emit();
   }
 
   public stop(): void {
     this.desiredTrack = null;
     this.currentTrack = null;
     this.clearFade();
-    if (this.currentAudio) {
-      try {
-        this.currentAudio.pause();
-        this.currentAudio.src = "";
-      } catch {
-        // ignore
-      }
-      this.currentAudio = null;
-    }
+    this.pauseAllDecks();
+    this.playing = false;
+    this.blocked = false;
+    this.emit();
   }
 }
 

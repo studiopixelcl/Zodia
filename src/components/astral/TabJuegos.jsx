@@ -4,6 +4,7 @@ import { TabLudoAstral } from './TabLudoAstral';
 import { ChroniclesGame } from './rpg/ChroniclesGame';
 import { ZodiaArenaOverlay } from '../arena/ZodiaArenaOverlay';
 import { ZeliosOverlay } from '../zelios/ZeliosOverlay';
+import { zeliosMusic } from '../../zelios/audio';
 import { ElementIcon } from '../ui/ElementIcon';
 import {
   getOrCreateHeroProfile,
@@ -43,6 +44,9 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
   }, []);
 
   const handleSelectGame = (gameId) => {
+    if (gameId === 'zelios') {
+      zeliosMusic.unlock('menu');
+    }
     setActiveGame(gameId);
     if (onGameActiveChange) onGameActiveChange(!!gameId);
   };
