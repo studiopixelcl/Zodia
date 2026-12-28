@@ -440,10 +440,13 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   // =========================================================================
   if (!match) {
     return (
-      <div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-5 overflow-y-auto px-4 py-5 text-slate-100">
-        {/* Banner principal Zelios */}
-        <div className="relative overflow-hidden rounded-3xl border border-cyan-400/30 bg-gradient-to-br from-[#071a2d] via-[#091224] to-[#12091c] p-5 shadow-2xl sm:p-6">
-          <div className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full bg-cyan-500/15 blur-3xl" />
+      <div className="h-full w-full overflow-y-auto overscroll-contain text-slate-100">
+        <div className="mx-auto w-full max-w-6xl space-y-5 px-3.5 py-4 pb-12 sm:px-5 sm:py-5">
+        {/* Banner principal Zelios (sin overflow-hidden para evitar recortes en iPhone/Safari) */}
+        <div className="relative rounded-3xl border border-cyan-400/35 bg-gradient-to-br from-[#071a2d] via-[#091224] to-[#12091c] p-4 shadow-2xl sm:p-6">
+          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+            <div className="absolute -right-14 -top-14 h-52 w-52 rounded-full bg-cyan-500/15 blur-3xl" />
+          </div>
           <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
               <div
@@ -493,39 +496,39 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             </div>
 
             {/* Accesos directos grandes y cómodos: Taller de Dax + Habilidades + Mascotas */}
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
               <button
                 type="button"
                 onClick={() => setOpenModal("workshop-equip")}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/50 bg-cyan-500/20 px-4 py-2 text-xs font-extrabold text-cyan-100 transition hover:bg-cyan-500/30"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/60 bg-cyan-500/20 px-4 py-2.5 text-xs font-extrabold text-cyan-100 transition hover:bg-cyan-500/30 active:scale-[0.98]"
               >
-                <Backpack className="h-4 w-4 text-cyan-300" /> Equipo &amp; Mochila
+                <Backpack className="h-4 w-4 text-cyan-300" /> Inventario
               </button>
               <button
                 type="button"
                 onClick={() => setOpenModal("workshop-upgrade")}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-amber-400/50 bg-amber-500/20 px-4 py-2 text-xs font-extrabold text-amber-100 transition hover:bg-amber-500/30"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-amber-400/60 bg-amber-500/20 px-4 py-2.5 text-xs font-extrabold text-amber-100 transition hover:bg-amber-500/30 active:scale-[0.98]"
               >
-                <Hammer className="h-4 w-4 text-amber-300" /> Taller de Dax
+                <Hammer className="h-4 w-4 text-amber-300" /> Taller Dax
               </button>
               <button
                 type="button"
                 onClick={() => setOpenModal("skills")}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-sky-400/40 bg-sky-500/15 px-4 py-2 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-sky-400/50 bg-sky-500/15 px-4 py-2.5 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25 active:scale-[0.98]"
               >
                 <Sparkles className="h-4 w-4" /> Habilidades
               </button>
               <button
                 type="button"
                 onClick={() => setOpenModal("pets")}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-violet-400/40 bg-violet-500/15 px-4 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-violet-400/50 bg-violet-500/15 px-4 py-2.5 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25 active:scale-[0.98]"
               >
                 <PawPrint className="h-4 w-4" /> Mascotas
               </button>
               <button
                 type="button"
                 onClick={() => setOpenModal("sandbox")}
-                className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-fuchsia-400/45 bg-fuchsia-500/15 px-4 py-2 text-xs font-extrabold text-fuchsia-100 transition hover:bg-fuchsia-500/25 sm:col-span-1"
+                className="col-span-2 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-fuchsia-400/50 bg-fuchsia-500/15 px-4 py-2.5 text-xs font-extrabold text-fuchsia-100 transition hover:bg-fuchsia-500/25 active:scale-[0.98] sm:col-span-1"
               >
                 <FlaskConical className="h-4 w-4 text-fuchsia-300" /> Laboratorio
               </button>
@@ -669,6 +672,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           onClose={() => setOpenModal(null)}
           onLaunch={startSandbox}
         />
+        </div>
       </div>
     );
   }

@@ -468,7 +468,7 @@ export function SkillTreeModal({ isOpen, onClose, hero, onUpdateHero, isInline =
 
   return createPortal(
     <div 
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-xl animate-fadeIn select-none"
+      className="safe-modal fixed inset-0 z-[99999] flex items-center justify-center bg-black/85 backdrop-blur-xl animate-fadeIn select-none"
       style={{ margin: 0, top: 0, left: 0, right: 0, bottom: 0 }}
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {
