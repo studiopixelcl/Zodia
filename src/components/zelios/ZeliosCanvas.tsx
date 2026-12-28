@@ -2,14 +2,29 @@
 
 import React, { useEffect, useRef } from "react";
 import { isStraightLine, manhattan, posKey, samePos } from "@/src/game/utils";
-import { findMovePath, getLineOfSightBlocker, getTileEffect } from "@/src/zelios/engine";
+import { findMovePath, getElementalAdvantage, getLineOfSightBlocker, getTileEffect } from "@/src/zelios/engine";
 import type {
   BoardPos,
+  ZeliosElement,
   ZeliosInteractionMode,
   ZeliosMatchState,
   ZeliosPreview,
   ZeliosUnit,
 } from "@/src/zelios/types";
+
+const ELEMENT_ICON: Record<ZeliosElement, string> = {
+  Fuego: "🔥",
+  Tierra: "🌿",
+  Aire: "💨",
+  Agua: "💧",
+};
+
+const ELEMENT_COLOR: Record<ZeliosElement, string> = {
+  Fuego: "#fb923c",
+  Tierra: "#34d399",
+  Aire: "#38bdf8",
+  Agua: "#60a5fa",
+};
 
 interface ZeliosCanvasProps {
   state: ZeliosMatchState;
@@ -190,6 +205,7 @@ export function ZeliosCanvas({
   const wavesRef = useRef<Shockwave[]>([]);
   const projectilesRef = useRef<ProjectileFx[]>([]);
   const sparksRef = useRef<SparkParticle[]>([]);
+  const critFlashRef = useRef<number>(0);
   const lastFxSeqRef = useRef<number>(0);
 
   useEffect(() => {
@@ -220,65 +236,91 @@ export function ZeliosCanvas({
       if (ev.seq <= lastFxSeqRef.current) continue;
       lastFxSeqRef.current = ev.seq;
 
+      const elemColor = ev.element ? ELEMENT_COLOR[ev.element] : ev.color;
+      const fxColor = ev.kind === "crit" ? "#facc15" : ev.kind === "damage" ? elemColor : ev.color;
+
       fxRef.current.push({
         seq: ev.seq,
         pos: ev.pos,
         value: ev.value,
-        color: ev.color,
+        color: fxColor,
         startedAt: now,
-        duration: ev.kind === "ko" ? 1400 : 1020,
+        duration: ev.kind === "ko" ? 1400 : ev.kind === "crit" ? 1320 : 1020,
       });
 
-      if (
-        ev.kind === "crit" ||
+      if (ev.kind === "crit") {
+        critFlashRef.current = 0.55;
+        wavesRef.current.push({
+          pos: ev.pos,
+          color: "#facc15",
+          startedAt: now,
+          duration: 600,
+          maxRadius: 56,
+        });
+        wavesRef.current.push({
+          pos: ev.pos,
+          color: elemColor,
+          startedAt: now + 60,
+          duration: 460,
+          maxRadius: 38,
+        });
+      } else if (
         ev.kind === "damage" ||
         ev.kind === "ko" ||
         ev.kind === "pet" ||
         ev.kind === "resonance" ||
         ev.kind === "heal" ||
-        ev.kind === "shield"
+        ev.kind === "shield" ||
+        ev.kind === "tackle"
       ) {
         wavesRef.current.push({
           pos: ev.pos,
-          color: ev.color,
+          color: fxColor,
           startedAt: now,
           duration: ev.kind === "ko" ? 720 : 480,
-          maxRadius: ev.kind === "ko" ? 62 : ev.kind === "crit" ? 48 : 36,
+          maxRadius: ev.kind === "ko" ? 62 : 38,
         });
       }
 
-      // Chispas radiales de impacto / curación / crítico
+      // Chispas radiales diferenciadas por elemento / crítico
       const targetPt = gridToScreen(ev.pos.x, ev.pos.y, m);
       const count =
         ev.kind === "ko"
-          ? 18
+          ? 20
           : ev.kind === "crit"
-            ? 14
+            ? 18
             : ev.kind === "damage" || ev.kind === "pet"
-              ? 9
+              ? 12
               : 6;
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + Math.random() * 0.45;
-        const speed = ev.kind === "ko" ? 1.8 + Math.random() * 2.2 : 1.0 + Math.random() * 1.8;
+        const speed =
+          ev.kind === "crit" || ev.kind === "ko"
+            ? 1.9 + Math.random() * 2.4
+            : ev.element === "Fuego"
+              ? 1.4 + Math.random() * 1.9
+              : 1.0 + Math.random() * 1.6;
         sparksRef.current.push({
           x: targetPt.cx,
           y: targetPt.cy - 18,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 0.6,
-          color: ev.color,
-          size: ev.kind === "crit" || ev.kind === "ko" ? 3.2 : 2.3,
+          vy:
+            Math.sin(angle) * speed -
+            (ev.element === "Fuego" ? 1.15 : ev.element === "Tierra" ? 0.25 : 0.6),
+          color: ev.kind === "crit" && i % 2 === 0 ? "#fde047" : fxColor,
+          size: ev.kind === "crit" || ev.kind === "ko" ? 3.5 : 2.5,
           startedAt: now,
-          duration: 420 + Math.random() * 240,
+          duration: 420 + Math.random() * 260,
         });
       }
 
-      // Proyectil / estela energética y embestida (lunge) del atacante
+      // Proyectil / estela energética elemental y embestida (lunge)
       if (ev.fromPos) {
         const dist = manhattan(ev.fromPos, ev.pos);
         projectilesRef.current.push({
           fromPos: ev.fromPos,
           toPos: ev.pos,
-          color: ev.kind === "crit" ? "#facc15" : ev.color,
+          color: fxColor,
           startedAt: now,
           duration: dist <= 1 ? 260 : 340,
           isSlash: dist <= 1,
@@ -415,6 +457,9 @@ export function ZeliosCanvas({
         ctx.restore();
 
         const moveSet = new Set(moves.map(posKey));
+        const spawnSet = new Set(
+          st.phase === "setup" ? st.playerSpawnTiles.map(posKey) : []
+        );
         const rangeSet = new Set(footprint.map(posKey));
         const blockedSet = new Set(blockedLoS.map(posKey));
         const targetSet = new Set(targets.map(posKey));
@@ -488,6 +533,19 @@ export function ZeliosCanvas({
             ctx.strokeStyle = stroke;
             ctx.lineWidth = lw;
             ctx.stroke();
+
+            // 0) Casillas de posicionamiento inicial (fase setup)
+            if (st.phase === "setup" && spawnSet.has(key)) {
+              const pulse = 0.24 + 0.12 * Math.sin(now * 0.006 + x + y);
+              traceDiamond(ctx, cx, cy, m.tileW * 0.9, m.tileH * 0.9);
+              ctx.fillStyle = isHovered
+                ? "rgba(34, 211, 238, 0.45)"
+                : `rgba(56, 189, 248, ${pulse})`;
+              ctx.fill();
+              ctx.strokeStyle = "rgba(125, 211, 252, 0.95)";
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+            }
 
             // 1) Capa de alcance completo del ataque/habilidad (con distinción LdV estilo Dofus/Wakfu)
             if (isInRange && !isTarget && !isAffected) {
@@ -854,7 +912,7 @@ export function ZeliosCanvas({
             ctx.fillText(u.isBoss ? "♛" : "⚙", cx + radius * 0.72, unitY - radius * 0.68);
           }
 
-          // Barra compacta de HP + Escudo
+          // Barra compacta de HP + Escudo + ícono elemental
           const barW = Math.max(36, radius * 2.35);
           const barH = 5;
           const bx = cx - barW / 2;
@@ -870,11 +928,55 @@ export function ZeliosCanvas({
             ctx.fillRect(bx, by - 3, barW * shRatio, 2);
           }
 
+          // Ícono elemental notorio junto a la barra de vida
+          ctx.font = `${Math.max(10, Math.round(radius * 0.56))}px sans-serif`;
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.fillText(ELEMENT_ICON[u.element] || "✦", bx - 3, by + 2.5);
+
+          // Etiqueta directa de ventaja elemental sobre enemigos al apuntar
+          if (
+            st.phase === "active" &&
+            activeUnit &&
+            u.team !== activeUnit.team &&
+            !isAllySupportMode &&
+            (curMode === "attack" || curMode === "skill-0" || curMode === "skill-1" || curMode === "pet")
+          ) {
+            const adv = getElementalAdvantage(activeUnit.element, u.element);
+            if (adv !== "neutral") {
+              const badgeTxt = adv === "super" ? "▲ +35%" : "▼ -25%";
+              const bw = 46;
+              const pillX = cx - bw / 2;
+              const pillY = by - 19;
+              ctx.fillStyle =
+                adv === "super" ? "rgba(6, 78, 59, 0.92)" : "rgba(136, 19, 55, 0.92)";
+              ctx.strokeStyle = adv === "super" ? "#34d399" : "#fb7185";
+              ctx.lineWidth = 1;
+              drawRoundedRectPath(ctx, pillX, pillY, bw, 14, 5);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = adv === "super" ? "#a7f3d0" : "#fecdd3";
+              ctx.font = "800 9px sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(badgeTxt, cx, pillY + 7);
+            }
+          }
+
           ctx.fillStyle = "rgba(241, 245, 249, 0.92)";
           ctx.font = `600 ${Math.max(9, Math.round(m.tileW * 0.125))}px sans-serif`;
           ctx.textAlign = "center";
           ctx.fillText(u.name.split(" ")[0], cx, cy + m.tileH * 0.38);
           ctx.restore();
+        }
+
+        // Destello dorado suave de pantalla en Golpe Crítico (sin mover el tablero)
+        if (critFlashRef.current > 0.01) {
+          ctx.save();
+          ctx.fillStyle = `rgba(250, 204, 21, ${critFlashRef.current * 0.18})`;
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+          critFlashRef.current *= 0.86;
         }
 
         // Proyectiles energéticos y tajos (slash arcs)

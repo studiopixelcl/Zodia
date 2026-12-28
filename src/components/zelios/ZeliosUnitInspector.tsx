@@ -153,21 +153,25 @@ export function ZeliosUnitInspector({ unit, activeUnit, onClose }: ZeliosUnitIns
                 </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/5 p-2">
-                <div className="text-[9px] text-slate-400">DERIVA</div>
-                <div className="font-mono font-black text-emerald-300">{unit.maxDeriva}</div>
+                <div className="text-[9px] text-slate-400">PM</div>
+                <div className="font-mono font-black text-emerald-300">{unit.maxDeriva} PM</div>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/5 p-2">
-                <div className="text-[9px] text-slate-400">ATQ FÍS</div>
-                <div className="font-mono font-bold text-white">{unit.patk}</div>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-2">
-                <div className="text-[9px] text-slate-400">ATQ MÁG</div>
-                <div className="font-mono font-bold text-white">{unit.matk}</div>
+                <div className="text-[9px] text-slate-400">ATQ F/M</div>
+                <div className="font-mono font-bold text-white">
+                  {unit.patk}/{unit.matk}
+                </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/5 p-2">
                 <div className="text-[9px] text-slate-400">DEF F/M</div>
                 <div className="font-mono font-bold text-white">
                   {unit.pdef}/{unit.mdef}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/5 p-2">
+                <div className="text-[9px] text-slate-400">PLAC / HUIDA</div>
+                <div className="font-mono font-bold text-amber-200">
+                  {unit.tackle} / {unit.dodge}
                 </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/5 p-2">
@@ -208,11 +212,12 @@ export function ZeliosUnitInspector({ unit, activeUnit, onClose }: ZeliosUnitIns
                     0P · Alc. 1–{unit.basicAttackRange}
                   </span>
                 </div>
-                <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-300">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-300">
                   <span className="inline-flex items-center gap-1 text-cyan-300">
                     <Eye className="h-3 w-3" /> Requiere LdV
                   </span>
                   <span>· {unit.basicAttackType === "magical" ? "Mágico" : "Físico"}</span>
+                  {unit.weaponName && <span className="text-amber-200">· Arma: {unit.weaponName}</span>}
                 </div>
               </div>
 

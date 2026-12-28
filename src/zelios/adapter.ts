@@ -202,6 +202,34 @@ export function adaptHeroConsumables(hero: Record<string, unknown>): ZeliosConsu
   return slots.slice(0, 4);
 }
 
+function inferWeaponProfile(
+  hero: Record<string, unknown>,
+  fallbackType: "physical" | "magical"
+): { weaponName: string; range: number; damageType: "physical" | "magical" } {
+  const eq = (hero?.equipped as Record<string, Record<string, unknown> | null> | undefined)?.weapon;
+  if (!eq) {
+    return { weaponName: "Puños de Zodia", range: 2, damageType: fallbackType };
+  }
+  const name = String(eq.name || "Arma equipada");
+  const lower = name.toLowerCase();
+  const isMagic =
+    eq.damageType === "magical" ||
+    lower.includes("báculo") ||
+    lower.includes("varita") ||
+    lower.includes("cetro") ||
+    lower.includes("orbe") ||
+    lower.includes("grimorio") ||
+    lower.includes("arpa") ||
+    lower.includes("lira");
+  let range = 2;
+  if (lower.includes("arco") || lower.includes("ballesta") || lower.includes("estrella") || lower.includes("cometa")) {
+    range = 4;
+  } else if (isMagic || lower.includes("lanza") || lower.includes("tridente")) {
+    range = 3;
+  }
+  return { weaponName: name, range, damageType: isMagic ? "magical" : "physical" };
+}
+
 /**
  * Construye la unidad táctica del jugador en Zelios reutilizando 100% sus stats reales,
  * equipo forjado, gemas, conjunto activo, árbol de habilidades y mascota de Chronicles.
@@ -222,13 +250,13 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
     critRate: number;
   };
 
-  // Escalado táctico equilibrado para combates ágiles 7x7 (sin perder la ventaja del equipo/forja)
+  // Escalado táctico equilibrado (3 PM estándar, 4 PM solo con velocidad muy alta)
   const scaledMaxHp = Math.max(82, Math.round(totals.maxHp * 0.24));
   const scaledPatk = Math.max(14, Math.round(totals.patk * 0.34));
   const scaledMatk = Math.max(14, Math.round(totals.matk * 0.34));
   const scaledPdef = Math.max(6, Math.round(totals.pdef * 0.28));
   const scaledMdef = Math.max(6, Math.round(totals.mdef * 0.28));
-  const deriva = totals.spd >= 42 ? 4 : totals.spd >= 28 ? 3 : 2;
+  const deriva = totals.spd >= 48 ? 4 : 3;
 
   const equippedRaw = getEquippedSkills(hero as never) as Array<Record<string, unknown>>;
   const fallbackSkill0 = heroClass.skill as Record<string, unknown>;
@@ -237,7 +265,9 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
   const skill1 = adaptChroniclesSkill(equippedRaw[1] || fallbackSkill1, signName, 1);
 
   const basicRaw = heroClass.basicAttack as Record<string, unknown> | undefined;
-  const isMelee = MELEE_SIGNS.has(signName);
+  const fallbackType: "physical" | "magical" =
+    basicRaw?.damageType === "magical" ? "magical" : "physical";
+  const weapon = inferWeaponProfile(hero, fallbackType);
   const avatarUrl = String(hero?.avatarUrl || extractProfilePhoto(userProfile as never) || "");
 
   return {
@@ -262,6 +292,8 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
     mdef: scaledMdef,
     spd: totals.spd,
     critRate: Math.min(0.65, totals.critRate || 0.16),
+    tackle: Math.round(totals.spd * 0.45 + scaledPdef * 1.1),
+    dodge: Math.round(totals.spd * 0.68),
     pulso: 3,
     maxPulso: 5,
     deriva,
@@ -270,9 +302,10 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
     maxTension: 5,
     inertiaDir: null,
     inertiaSteps: 0,
-    basicAttackRange: isMelee ? 2 : 3,
-    basicAttackName: String(basicRaw?.name || "Pulso de Zodia"),
-    basicAttackType: basicRaw?.damageType === "magical" ? "magical" : "physical",
+    basicAttackRange: weapon.range,
+    basicAttackName: String(basicRaw?.name || weapon.weaponName),
+    basicAttackType: weapon.damageType,
+    weaponName: weapon.weaponName,
     basicAttackUsed: false,
     skills: [skill0, skill1],
     cooldowns: {},
@@ -322,6 +355,8 @@ export function buildDaxAllyUnit(playerLevel = 1): ZeliosUnit {
     mdef: Math.round(12 * scale),
     spd: 38,
     critRate: 0.18,
+    tackle: 24,
+    dodge: 29,
     pulso: 3,
     maxPulso: 5,
     deriva: 3,
@@ -330,9 +365,10 @@ export function buildDaxAllyUnit(playerLevel = 1): ZeliosUnit {
     maxTension: 5,
     inertiaDir: null,
     inertiaSteps: 0,
-    basicAttackRange: 3,
+    basicAttackRange: 2,
     basicAttackName: "Proyectil Rúnico",
     basicAttackType: "magical",
+    weaponName: "Guantes de Arquitecto",
     basicAttackUsed: false,
     skills: [
       {

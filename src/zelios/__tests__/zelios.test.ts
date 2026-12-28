@@ -9,6 +9,7 @@ import {
   getAvailableMoves,
   findMovePath,
   getBasicAttackTargets,
+  getMoveTacklePenalty,
   getRangeFootprintTiles,
   hasLineOfSight,
 } from "../engine";
@@ -53,7 +54,7 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
     const hero = makeMockHero("Libra");
 
     for (const chapter of ZELIOS_CHAPTERS) {
-      const state = createZeliosBattle(chapter, hero);
+      const state = createZeliosBattle(chapter, hero, undefined, { skipSetup: true });
       expect(state.phase).toBe("active");
       expect(state.units.some((u) => u.isPlayerHero)).toBe(true);
       expect(state.units.some((u) => u.isArchitect)).toBe(true);
@@ -66,7 +67,7 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
 
   it("permite moverse con inercia, usar ataque básico de 0 pulso y finalizar turno", () => {
     const hero = makeMockHero("Aries");
-    let state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero);
+    let state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero, undefined, { skipSetup: true });
 
     const active = getActiveUnit(state);
     expect(active).toBeDefined();
@@ -89,7 +90,7 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
 
   it("detecta victoria cuando cae el último enemigo y soporta uso de consumibles", () => {
     const hero = makeMockHero("Leo");
-    let state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero);
+    let state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero, undefined, { skipSetup: true });
 
     // Poner al jugador primero con un enemigo herido en rango
     const player = state.units.find((u) => u.isPlayerHero)!;
@@ -120,7 +121,7 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
 
   it("la IA elige una acción válida sin entrar en bucle", () => {
     const hero = makeMockHero("Acuario");
-    let state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero);
+    let state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero, undefined, { skipSetup: true });
 
     for (let i = 0; i < 6; i++) {
       if (state.phase !== "active") break;
@@ -148,7 +149,7 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
 
   it("bloquea movimiento y Línea de Visión (LdV) detrás de obstáculos estilo Dofus/Wakfu", () => {
     const hero = makeMockHero("Libra");
-    const state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero);
+    const state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero, undefined, { skipSetup: true });
     // Colocar un obstáculo justo entre (1,5) y (1,3) en (1,4)
     state.tiles.push({
       id: "test_wall",
@@ -175,5 +176,26 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
     const path = findMovePath(state, player, { x: 1, y: 3 });
     expect(path.length).toBe(4);
     expect(path.some((p) => p.x === 1 && p.y === 4)).toBe(false);
+  });
+
+  it("inicia en fase de posicionamiento (setup), aplica 3 PM y Placaje/Huida", () => {
+    const hero = makeMockHero("Libra");
+    let state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero);
+    expect(state.phase).toBe("setup");
+
+    const player = state.units.find((u) => u.isPlayerHero)!;
+    expect(player.maxDeriva).toBeGreaterThanOrEqual(3);
+    expect(player.basicAttackRange).toBeGreaterThanOrEqual(2);
+
+    // Iniciar combate
+    state = applyZeliosAction(state, { type: "start_battle" });
+    expect(state.phase).toBe("active");
+
+    // Colocar enemigo tanque pegado con placaje alto -> cuesta +1 PM salir
+    const enemy = state.units.find((u) => u.team === "imperio")!;
+    const p = state.units.find((u) => u.isPlayerHero)!;
+    enemy.pos = { x: p.pos.x + 1, y: p.pos.y };
+    enemy.tackle = p.dodge + 10;
+    expect(getMoveTacklePenalty(state, p)).toBe(1);
   });
 });

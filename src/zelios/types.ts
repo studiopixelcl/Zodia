@@ -119,6 +119,10 @@ export interface ZeliosUnit {
   mdef: number;
   spd: number;
   critRate: number;
+  /** Placaje (retiene enemigos adyacentes cuerpo a cuerpo). */
+  tackle: number;
+  /** Huida (permite zafarse de un enemigo adyacente sin penalización de PM). */
+  dodge: number;
   pulso: number;
   maxPulso: number;
   deriva: number;
@@ -130,6 +134,7 @@ export interface ZeliosUnit {
   basicAttackRange: number;
   basicAttackName: string;
   basicAttackType: "physical" | "magical";
+  weaponName?: string;
   basicAttackUsed: boolean;
   skills: [ZeliosSkill, ZeliosSkill];
   cooldowns: Record<string, number>;
@@ -156,9 +161,10 @@ export interface ZeliosTileEffect {
 
 export interface ZeliosFx {
   seq: number;
-  kind: "damage" | "crit" | "heal" | "shield" | "push" | "resonance" | "dot" | "pet" | "item" | "ko";
+  kind: "damage" | "crit" | "heal" | "shield" | "push" | "resonance" | "dot" | "pet" | "item" | "ko" | "tackle";
   pos: BoardPos;
   fromPos?: BoardPos;
+  element?: ZeliosElement;
   value: string;
   color: string;
 }
@@ -190,6 +196,8 @@ export interface ZeliosChapter {
   difficulty: "Normal" | "Desafío" | "Jefe" | "Élite";
   recommendedLevel: number;
   accent: string;
+  boardSize?: number;
+  playerSpawnTiles?: BoardPos[];
   enemies: Array<{
     id: string;
     name: string;
@@ -231,7 +239,10 @@ export interface ZeliosMatchState {
   chapterId: string;
   chapterTitle: string;
   boardSize: number;
-  phase: "active" | "victory" | "defeat";
+  phase: "setup" | "active" | "victory" | "defeat";
+  isSandbox?: boolean;
+  controlAllTeams?: boolean;
+  playerSpawnTiles: BoardPos[];
   turnNumber: number;
   roundNumber: number;
   turnOrder: string[];
@@ -258,9 +269,12 @@ export interface ZeliosPreview {
   estimatedShield?: number;
   resonanceBonus?: boolean;
   elementalAdvantage?: "super" | "resist" | "neutral";
+  tacklePenalty?: number;
 }
 
 export type ZeliosAction =
+  | { type: "set_spawn"; unitId: string; to: BoardPos }
+  | { type: "start_battle" }
   | { type: "move"; unitId: string; to: BoardPos }
   | { type: "attack"; unitId: string; target: BoardPos }
   | { type: "skill"; unitId: string; skillIndex: 0 | 1; target: BoardPos }

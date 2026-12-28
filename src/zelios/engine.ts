@@ -140,7 +140,8 @@ function pushFx(
   pos: BoardPos,
   value: string,
   color: string,
-  fromPos?: BoardPos
+  fromPos?: BoardPos,
+  element?: ZeliosElement
 ): void {
   state.seq += 1;
   state.fx.push({
@@ -148,10 +149,11 @@ function pushFx(
     kind,
     pos: { ...pos },
     fromPos: fromPos ? { ...fromPos } : undefined,
+    element,
     value,
     color,
   });
-  if (state.fx.length > 40) state.fx.splice(0, state.fx.length - 40);
+  if (state.fx.length > 48) state.fx.splice(0, state.fx.length - 48);
 }
 
 function checkOutcome(state: ZeliosMatchState): void {
@@ -166,13 +168,40 @@ function checkOutcome(state: ZeliosMatchState): void {
   }
 }
 
+export interface CreateBattleOptions {
+  skipSetup?: boolean;
+  includeDax?: boolean;
+  isSandbox?: boolean;
+  controlAllTeams?: boolean;
+}
+
 export function createZeliosBattle(
   chapter: ZeliosChapter,
   hero: Record<string, unknown>,
-  userProfile?: Record<string, unknown>
+  userProfile?: Record<string, unknown>,
+  options?: CreateBattleOptions
 ): ZeliosMatchState {
+  const boardSize = chapter.boardSize || BOARD_SIZE;
+  const defaultSpawns: BoardPos[] = [
+    { x: 1, y: boardSize - 2 },
+    { x: 2, y: boardSize - 2 },
+    { x: 0, y: boardSize - 2 },
+    { x: 1, y: boardSize - 1 },
+    { x: 2, y: boardSize - 1 },
+  ];
+  const playerSpawnTiles = (chapter.playerSpawnTiles?.length
+    ? chapter.playerSpawnTiles
+    : defaultSpawns
+  ).filter((p) => inBounds(p, boardSize));
+
   const playerUnit = buildPlayerZeliosUnit(hero, userProfile);
-  const daxUnit = buildDaxAllyUnit(Number(hero?.level || 1));
+  playerUnit.pos = { ...(playerSpawnTiles[0] || { x: 1, y: boardSize - 2 }) };
+
+  const includeDax = options?.includeDax !== false;
+  const daxUnit = includeDax ? buildDaxAllyUnit(Number(hero?.level || 1)) : null;
+  if (daxUnit) {
+    daxUnit.pos = { ...(playerSpawnTiles[1] || { x: 2, y: boardSize - 2 }) };
+  }
 
   const enemyUnits: ZeliosUnit[] = chapter.enemies.map((e) => ({
     id: e.id,
@@ -185,7 +214,10 @@ export function createZeliosBattle(
     isBoss: e.isBoss,
     isPillar: e.isPillar,
     accent: e.accent,
-    pos: { ...e.pos },
+    pos: {
+      x: clamp(e.pos.x, 0, boardSize - 1),
+      y: clamp(e.pos.y, 0, boardSize - 1),
+    },
     hp: e.hp,
     maxHp: e.hp,
     shield: e.isBoss ? 12 : 0,
@@ -196,10 +228,12 @@ export function createZeliosBattle(
     mdef: e.mdef,
     spd: e.spd,
     critRate: e.critRate,
+    tackle: Math.round(e.spd * 0.4 + e.pdef * 1.15 + (e.isBoss ? 6 : 0)),
+    dodge: Math.round(e.spd * 0.62),
     pulso: 3,
     maxPulso: 5,
-    deriva: e.isPillar ? 0 : 2,
-    maxDeriva: e.isPillar ? 0 : 2,
+    deriva: e.isPillar ? 0 : 3,
+    maxDeriva: e.isPillar ? 0 : 3,
     tension: 1,
     maxTension: 5,
     inertiaDir: null,
@@ -207,6 +241,7 @@ export function createZeliosBattle(
     basicAttackRange: e.range,
     basicAttackName: e.isPillar ? "Rayo Extractor" : "Golpe Imperial",
     basicAttackType: e.matk > e.patk ? "magical" : "physical",
+    weaponName: e.isPillar ? "Emisor Corrupto" : "Armamento Imperial",
     basicAttackUsed: false,
     skills: [e.skills[0], e.skills[1]],
     cooldowns: {},
@@ -224,7 +259,7 @@ export function createZeliosBattle(
     alive: true,
   }));
 
-  const units = [playerUnit, daxUnit, ...enemyUnits];
+  const units = daxUnit ? [playerUnit, daxUnit, ...enemyUnits] : [playerUnit, ...enemyUnits];
   const turnOrder = [...units]
     .sort((a, b) => {
       if (b.spd !== a.spd) return b.spd - a.spd;
@@ -234,22 +269,27 @@ export function createZeliosBattle(
     })
     .map((u) => u.id);
 
-  const tiles: ZeliosTileEffect[] = chapter.initialTiles.map((t, idx) => ({
-    id: `tile_${chapter.id}_${idx}`,
-    kind: t.kind,
-    pos: { ...t.pos },
-    intensity: t.intensity ?? (t.kind === "zodia_pure" ? 1 : 0),
-    turnsLeft: t.turnsLeft ?? (t.persistent ? -1 : 4),
-    persistent: Boolean(t.persistent),
-    label: t.label,
-  }));
+  const tiles: ZeliosTileEffect[] = chapter.initialTiles
+    .filter((t) => inBounds(t.pos, boardSize))
+    .map((t, idx) => ({
+      id: `tile_${chapter.id}_${idx}`,
+      kind: t.kind,
+      pos: { ...t.pos },
+      intensity: t.intensity ?? (t.kind === "zodia_pure" ? 1 : 0),
+      turnsLeft: t.turnsLeft ?? (t.persistent ? -1 : 4),
+      persistent: Boolean(t.persistent),
+      label: t.label,
+    }));
 
   const state: ZeliosMatchState = {
     id: `zelios_${chapter.id}_${Date.now()}`,
     chapterId: chapter.id,
     chapterTitle: chapter.title,
-    boardSize: BOARD_SIZE,
-    phase: "active",
+    boardSize,
+    phase: options?.skipSetup ? "active" : "setup",
+    isSandbox: options?.isSandbox,
+    controlAllTeams: options?.controlAllTeams,
+    playerSpawnTiles,
     turnNumber: 1,
     roundNumber: 1,
     turnOrder,
@@ -392,16 +432,37 @@ export function findMovePath(
   return [];
 }
 
+/**
+ * Placaje / Huida estilo Dofus / Wakfu:
+ * Si un enemigo vivo está pegado (manhattan === 1) y su Placaje supera la Huida de la unidad,
+ * salir del cuerpo a cuerpo cuesta +1 PM extra.
+ */
+export function getMoveTacklePenalty(state: ZeliosMatchState, unit: ZeliosUnit): number {
+  if (!unit.alive || unit.isPillar) return 0;
+  let penalty = 0;
+  for (const other of state.units) {
+    if (!other.alive || other.team === unit.team) continue;
+    if (manhattan(unit.pos, other.pos) === 1 && other.tackle > unit.dodge) {
+      penalty = 1;
+      break;
+    }
+  }
+  return penalty;
+}
+
 export function getMoveCost(unit: ZeliosUnit, to: BoardPos, state?: ZeliosMatchState): number {
   const pathLen = state ? findMovePath(state, unit, to).length : manhattan(unit.pos, to);
   if (pathLen <= 0) return 0;
-  if (unit.status.freeStepReady) return Math.max(0, pathLen - 1);
-  return pathLen;
+  const tacklePen = state ? getMoveTacklePenalty(state, unit) : 0;
+  const raw = pathLen + tacklePen;
+  if (unit.status.freeStepReady) return Math.max(0, raw - 1);
+  return raw;
 }
 
 export function getAvailableMoves(state: ZeliosMatchState, unit: ZeliosUnit): BoardPos[] {
   if (!unit.alive || unit.isPillar) return [];
-  const maxSteps = unit.deriva + (unit.status.freeStepReady ? 1 : 0);
+  const tacklePen = getMoveTacklePenalty(state, unit);
+  const maxSteps = unit.deriva + (unit.status.freeStepReady ? 1 : 0) - tacklePen;
   if (maxSteps <= 0) return [];
 
   const result: BoardPos[] = [];
@@ -642,7 +703,8 @@ function applyDamageToUnit(
   isCrit: boolean,
   sourceName: string,
   fxKind: ZeliosFx["kind"] = "damage",
-  fromPos?: BoardPos
+  fromPos?: BoardPos,
+  element?: ZeliosElement
 ): number {
   if (!target.alive) return 0;
   let dmg = Math.max(1, Math.round(rawDamage));
@@ -651,7 +713,7 @@ function applyDamageToUnit(
   if (target.status.evasionTurns > 0 && detRoll(state.seq + state.turnNumber * 17) < 0.5) {
     target.status.evasionTurns = Math.max(0, target.status.evasionTurns - 1);
     target.status.freeStepReady = true;
-    pushFx(state, "shield", target.pos, "ESQUIVA", "#38bdf8", fromPos);
+    pushFx(state, "shield", target.pos, "ESQUIVA", "#38bdf8", fromPos, element);
     pushLog(state, `${target.name} esquiva el impacto y gana paso táctico.`, "shield", target.name);
     return 0;
   }
@@ -667,14 +729,15 @@ function applyDamageToUnit(
   state.seq += 1;
   target.lastHitSeq = state.seq;
 
-  const label = isCrit ? `¡${rawDamage}!` : `-${rawDamage}`;
+  const label = isCrit ? `¡CRÍTICO! -${rawDamage}` : `-${rawDamage}`;
   pushFx(
     state,
     isCrit ? "crit" : fxKind,
     target.pos,
     label,
     isCrit ? "#facc15" : absorbed > 0 && dmg === 0 ? "#38bdf8" : "#fb7185",
-    fromPos
+    fromPos,
+    element
   );
 
   if (target.hp <= 0) {
@@ -868,7 +931,34 @@ export function applyZeliosAction(
   prevState: ZeliosMatchState,
   action: ZeliosAction
 ): ZeliosMatchState {
+  // Fase de Posicionamiento Inicial (antes del turno 1)
+  if (prevState.phase === "setup") {
+    if (action.type === "start_battle") {
+      const state = cloneState(prevState);
+      state.phase = "active";
+      pushLog(state, "¡Combate iniciado! Ordenado por Velocidad (VEL).", "astral");
+      return state;
+    }
+    if (action.type === "set_spawn") {
+      const state = cloneState(prevState);
+      const unit = getUnitById(state, action.unitId);
+      if (!unit || unit.team !== "zelios") return prevState;
+      const isAllowed = state.playerSpawnTiles.some((p) => samePos(p, action.to));
+      if (!isAllowed) return prevState;
+      const other = getUnitAt(state, action.to);
+      if (other && other.team === "zelios" && other.id !== unit.id) {
+        other.pos = { ...unit.pos };
+      } else if (other && other.id !== unit.id) {
+        return prevState;
+      }
+      unit.pos = { ...action.to };
+      return state;
+    }
+    return prevState;
+  }
+
   if (prevState.phase !== "active") return prevState;
+  if (action.type === "set_spawn" || action.type === "start_battle") return prevState;
   const state = cloneState(prevState);
   const unit = getUnitById(state, action.unitId);
   if (!unit || !unit.alive || unit.id !== state.activeUnitId) return prevState;
@@ -877,10 +967,16 @@ export function applyZeliosAction(
     const reachable = getAvailableMoves(state, unit);
     if (!reachable.some((p) => samePos(p, action.to))) return prevState;
 
+    const tacklePen = getMoveTacklePenalty(state, unit);
     const cost = getMoveCost(unit, action.to, state);
     const straight = isStraightLine(unit.pos, action.to);
     const dist = manhattan(unit.pos, action.to);
     const dir = stepToDirection(unit.pos, action.to);
+
+    if (tacklePen > 0) {
+      pushFx(state, "tackle", unit.pos, "¡PLACADO! -1 PM", "#f59e0b");
+      pushLog(state, `${unit.name} huye del placaje (-1 PM extra).`, "neutral", unit.name);
+    }
 
     if (straight && dist >= 2) {
       unit.inertiaDir = dir;
@@ -937,7 +1033,7 @@ export function applyZeliosAction(
     unit.basicAttackUsed = true;
     unit.tension = clamp(unit.tension + 1, 0, unit.maxTension);
 
-    applyDamageToUnit(state, target, finalDmg, isCrit, unit.name, "damage", unit.pos);
+    applyDamageToUnit(state, target, finalDmg, isCrit, unit.name, "damage", unit.pos, unit.element);
     pushLog(
       state,
       `${unit.name} usa ${unit.basicAttackName} contra ${target.name} (-${finalDmg} HP${
@@ -999,7 +1095,7 @@ export function applyZeliosAction(
         const isCrit = detRoll(state.seq + h * 7 + state.turnNumber * 19) < critChance;
         if (isCrit) anyCrit = true;
         const dmg = Math.round(est.dmg * (isCrit ? 1.45 : 1.0));
-        totalDealt += applyDamageToUnit(state, target, dmg, isCrit, unit.name, "damage", unit.pos);
+        totalDealt += applyDamageToUnit(state, target, dmg, isCrit, unit.name, "damage", unit.pos, unit.element);
       }
 
       if (skill.effect) {
@@ -1094,7 +1190,7 @@ export function applyZeliosAction(
       if (!target || target.team === unit.team) continue;
       const mult = getElementalMult(pet.element, target.element);
       const dmg = Math.round(pet.power * mult);
-      applyDamageToUnit(state, target, dmg, false, pet.name, "pet", unit.pos);
+      applyDamageToUnit(state, target, dmg, false, pet.name, "pet", unit.pos, pet.element);
     }
     pushFx(state, "pet", action.target, `${pet.emoji} ¡ASISTENCIA!`, "#a78bfa");
     pushLog(state, `${unit.name} invoca ${pet.emoji} ${pet.name}!`, "astral", unit.name);

@@ -53,6 +53,7 @@ import {
   getAvailableMoves,
   getBasicAttackTargets,
   getBlockedLoSTiles,
+  getMoveTacklePenalty,
   getPetTargets,
   getRangeFootprintTiles,
   getSkillTargets,
@@ -62,12 +63,28 @@ import {
 import type {
   BoardPos,
   ZeliosChapter,
+  ZeliosElement,
   ZeliosInteractionMode,
   ZeliosMatchState,
 } from "@/src/zelios/types";
 import { ZeliosCanvas } from "./ZeliosCanvas";
 import { ZeliosWorkshopModal } from "./ZeliosWorkshopModal";
 import { ZeliosUnitInspector } from "./ZeliosUnitInspector";
+import { ZeliosSandboxModal, type SandboxLaunchConfig } from "./ZeliosSandboxModal";
+
+const ELEMENT_ICON: Record<ZeliosElement, string> = {
+  Fuego: "🔥",
+  Tierra: "🌿",
+  Aire: "💨",
+  Agua: "💧",
+};
+
+const ELEMENT_BORDER: Record<ZeliosElement, string> = {
+  Fuego: "border-orange-400/50",
+  Tierra: "border-emerald-400/50",
+  Aire: "border-cyan-400/50",
+  Agua: "border-blue-400/50",
+};
 
 interface ZeliosGameProps {
   profile?: Record<string, unknown> | null;
@@ -97,9 +114,10 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [showItemBar, setShowItemBar] = useState(false);
   const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
   const [openModal, setOpenModal] = useState<
-    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | null
+    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | null
   >(null);
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
+  const [setupUnitId, setSetupUnitId] = useState<string>("zelios-player");
 
   const soundRef = useRef(soundEnabled);
   useEffect(() => {
@@ -160,15 +178,45 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     [profile, turnTimerSec]
   );
 
+  const startSandbox = useCallback(
+    (cfg: SandboxLaunchConfig) => {
+      setOpenModal(null);
+      setSelectedChapter(cfg.chapter);
+      setMatch(
+        createZeliosBattle(cfg.chapter, cfg.heroOverride, profile || undefined, {
+          includeDax: cfg.includeDax,
+          isSandbox: true,
+          controlAllTeams: cfg.controlAllTeams,
+        })
+      );
+      setSetupUnitId("zelios-player");
+      setMode("move");
+      setHoveredTile(null);
+      setRewardResult(null);
+      setShowItemBar(false);
+      setTimeLeft(turnTimerSec);
+      playArenaSfx("turn", soundRef.current);
+    },
+    [profile, turnTimerSec]
+  );
+
   const activeUnit = useMemo(() => (match ? getActiveUnit(match) : undefined), [match]);
   const isPlayerControlledTurn = Boolean(
-    match && match.phase === "active" && activeUnit && activeUnit.team === "zelios" && !autoPlay
+    match &&
+      match.phase === "active" &&
+      activeUnit &&
+      (match.controlAllTeams || activeUnit.team === "zelios") &&
+      !autoPlay
   );
 
   const executeAction = useCallback(
     (nextAction: Parameters<typeof applyZeliosAction>[1]) => {
       setMatch((prev) => {
-        if (!prev || prev.phase !== "active") return prev;
+        if (!prev) return prev;
+        if (prev.phase === "setup" && (nextAction.type === "set_spawn" || nextAction.type === "start_battle")) {
+          return applyZeliosAction(prev, nextAction);
+        }
+        if (prev.phase !== "active") return prev;
         const next = applyZeliosAction(prev, nextAction);
         if (next === prev) return prev;
 
@@ -190,9 +238,9 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     [turnTimerSec]
   );
 
-  // Al ganar un capítulo, otorgar recompensas reales en el héroe compartido de Chronicles
+  // Al ganar un capítulo real (NO sandbox), otorgar recompensas en Chronicles
   useEffect(() => {
-    if (!match || match.phase !== "victory" || !selectedChapter || rewardResult) return;
+    if (!match || match.phase !== "victory" || match.isSandbox || !selectedChapter || rewardResult) return;
 
     const rewards = calculateChapterRewards(selectedChapter, hero);
     setRewardResult(rewards);
@@ -230,10 +278,11 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     void persistHero(updatedHero);
   }, [match, selectedChapter, rewardResult, hero, persistHero]);
 
-  // Turno automático de IA (Imperio siempre; aliado/jugador si autoPlay está activo)
+  // Turno automático de IA (Imperio salvo control manual en Sandbox; aliado si autoPlay)
   useEffect(() => {
     if (!match || match.phase !== "active" || !activeUnit) return;
-    const shouldAiAct = activeUnit.team === "imperio" || autoPlay;
+    const shouldAiAct =
+      autoPlay || (activeUnit.team === "imperio" && !match.controlAllTeams);
     if (!shouldAiAct) return;
 
     const timer = window.setTimeout(() => {
@@ -262,12 +311,21 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     return () => window.clearInterval(interval);
   }, [turnTimerEnabled, isPlayerControlledTurn, match?.turnNumber, activeUnit, turnTimerSec, executeAction]);
 
-  // Atajos de teclado en batalla
+  // Atajos de teclado en batalla (incluye ESPACIO para iniciar combate / pasar turno)
   useEffect(() => {
-    if (!match || match.phase !== "active" || !isPlayerControlledTurn || !activeUnit) return;
+    if (!match) return;
     const onKey = (e: KeyboardEvent) => {
+      if (match.phase === "setup" && (e.code === "Space" || e.key === " ")) {
+        e.preventDefault();
+        executeAction({ type: "start_battle" });
+        return;
+      }
+      if (match.phase !== "active" || !isPlayerControlledTurn || !activeUnit) return;
       const key = e.key.toLowerCase();
-      if (key === "m") setMode("move");
+      if (e.code === "Space" || e.key === " ") {
+        e.preventDefault();
+        executeAction({ type: "end_turn", unitId: activeUnit.id });
+      } else if (key === "m") setMode("move");
       else if (key === "a") setMode("attack");
       else if (key === "1") setMode("skill-0");
       else if (key === "2") setMode("skill-1");
@@ -322,7 +380,14 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
 
   const handleSelectTile = useCallback(
     (pos: BoardPos) => {
-      if (!match || !activeUnit || !isPlayerControlledTurn) return;
+      if (!match) return;
+      if (match.phase === "setup") {
+        if (match.playerSpawnTiles.some((p) => p.x === pos.x && p.y === pos.y)) {
+          executeAction({ type: "set_spawn", unitId: setupUnitId, to: pos });
+        }
+        return;
+      }
+      if (!activeUnit || !isPlayerControlledTurn) return;
       if (mode === "move") {
         if (reachableMoves.some((p) => p.x === pos.x && p.y === pos.y)) {
           executeAction({ type: "move", unitId: activeUnit.id, to: pos });
@@ -345,7 +410,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         }
       }
     },
-    [match, activeUnit, isPlayerControlledTurn, mode, reachableMoves, targetTiles, executeAction]
+    [match, activeUnit, isPlayerControlledTurn, mode, reachableMoves, targetTiles, executeAction, setupUnitId]
   );
 
   // Datos visuales del héroe compartido para el Hub
@@ -456,6 +521,13 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-violet-400/40 bg-violet-500/15 px-4 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
               >
                 <PawPrint className="h-4 w-4" /> Mascotas
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenModal("sandbox")}
+                className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-fuchsia-400/45 bg-fuchsia-500/15 px-4 py-2 text-xs font-extrabold text-fuchsia-100 transition hover:bg-fuchsia-500/25 sm:col-span-1"
+              >
+                <FlaskConical className="h-4 w-4 text-fuchsia-300" /> Laboratorio
               </button>
             </div>
           </div>
@@ -591,6 +663,12 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             onUpdateHero={(h: Record<string, unknown>) => void persistHero(h)}
           />
         )}
+        <ZeliosSandboxModal
+          isOpen={openModal === "sandbox"}
+          baseHero={hero}
+          onClose={() => setOpenModal(null)}
+          onLaunch={startSandbox}
+        />
       </div>
     );
   }
@@ -702,19 +780,19 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         </div>
       </div>
 
-      {/* Orden de turnos (altura fija min-h-[68px]) */}
+      {/* Orden de turnos por Velocidad (altura fija min-h-[68px]) */}
       <div className="flex min-h-[68px] shrink-0 items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-[#050b16]/90 px-2.5 py-1.5">
-        {match.turnOrder.map((id) => {
+        {match.turnOrder.map((id, orderIdx) => {
           const u = match.units.find((x) => x.id === id);
           if (!u) return null;
-          const isAct = u.id === match.activeUnitId && u.alive;
+          const isAct = u.id === match.activeUnitId && u.alive && match.phase === "active";
           return (
             <button
               key={u.id}
               type="button"
               onClick={() => setInspectedUnitId(u.id)}
               title={`Inspeccionar a ${u.name} (debilidades y habilidades)`}
-              className={`flex min-w-[118px] shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition hover:brightness-110 ${
+              className={`flex min-w-[132px] shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition hover:brightness-110 ${
                 !u.alive
                   ? "border-white/5 bg-white/5 opacity-35"
                   : isAct
@@ -724,9 +802,14 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                     : "border-white/10 bg-white/5"
               }`}
             >
-              <span className="text-base">{u.glyph}</span>
+              <span className="text-base">{ELEMENT_ICON[u.element] || u.glyph}</span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[10px] font-bold text-white">{u.name}</div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate text-[10px] font-bold text-white">{u.name}</span>
+                  <span className="shrink-0 font-mono text-[8px] font-black text-amber-300">
+                    {orderIdx + 1}°
+                  </span>
+                </div>
                 <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
                   <div
                     className={`h-full ${u.team === "zelios" ? "bg-cyan-400" : "bg-rose-400"}`}
@@ -735,13 +818,48 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 </div>
                 <div className="mt-0.5 flex justify-between font-mono text-[9px] text-slate-300">
                   <span>{u.hp} HP</span>
-                  <span className="text-cyan-300">P:{u.pulso}</span>
+                  <span className="text-cyan-300">VEL:{u.spd}</span>
                 </div>
               </div>
             </button>
           );
         })}
       </div>
+
+      {/* Banner de Posicionamiento Inicial (antes del Turno 1) */}
+      {match.phase === "setup" && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-400/50 bg-gradient-to-r from-cyan-950/80 via-[#0b1830] to-violet-950/70 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-black uppercase tracking-wider text-cyan-200">
+              Posicionamiento Inicial
+            </span>
+            <span className="text-slate-300">Elige unidad y haz clic en una casilla cian:</span>
+            {match.units
+              .filter((u) => u.team === "zelios")
+              .map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => setSetupUnitId(u.id)}
+                  className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
+                    setupUnitId === u.id
+                      ? "border-cyan-300 bg-cyan-500/30 text-white"
+                      : "border-white/15 bg-white/5 text-slate-300"
+                  }`}
+                >
+                  {u.glyph} {u.name}
+                </button>
+              ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => executeAction({ type: "start_battle" })}
+            className="rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 px-4 py-2 text-xs font-black uppercase tracking-wider text-black hover:brightness-110"
+          >
+            ¡Iniciar Combate! [Espacio]
+          </button>
+        </div>
+      )}
 
       {/* Área principal: Tablero 7×7 + registro táctico lateral */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 lg:grid-cols-[1fr_240px]">
@@ -760,7 +878,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           />
 
           {/* Overlay de Victoria / Derrota */}
-          {match.phase !== "active" && (
+          {(match.phase === "victory" || match.phase === "defeat") && (
             <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#02060e]/85 p-4 backdrop-blur-sm">
               <div className="w-full max-w-md rounded-3xl border border-cyan-400/40 bg-[#081326] p-6 text-center shadow-2xl">
                 <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15">
@@ -897,7 +1015,9 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                       })()
                     : mode === "pet" && activeUnit.petSkill
                       ? `${activeUnit.petSkill.emoji} ${activeUnit.petSkill.name} · ${activeUnit.petSkill.description}`
-                      : `Turno de ${activeUnit.name} · Toca una ficha arriba para escanear debilidades [X]`
+                      : getMoveTacklePenalty(match, activeUnit) > 0
+                        ? `⚠ Placado en cuerpo a cuerpo (-1 PM extra al huir) · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso}`
+                        : `Turno de ${activeUnit.name} (${ELEMENT_ICON[activeUnit.element]} ${activeUnit.element}) · ${activeUnit.deriva} PM · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso}`
               : autoPlay
                 ? "Auto-Batalla activa…"
                 : "Turno del Imperio…"}
@@ -939,7 +1059,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           <Footprints className="h-4 w-4 text-cyan-300" />
           <span className="mt-1 text-[11px] font-bold">Mover</span>
           <span className="font-mono text-[9px] text-slate-400">
-            {activeUnit ? `${activeUnit.deriva} [M]` : "—"}
+            {activeUnit ? `${activeUnit.deriva} PM [M]` : "—"}
           </span>
         </button>
 
@@ -955,7 +1075,9 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         >
           <Sword className="h-4 w-4 text-rose-300" />
           <span className="mt-1 text-[11px] font-bold">Atacar</span>
-          <span className="font-mono text-[9px] text-slate-400">0P [A]</span>
+          <span className="font-mono text-[9px] text-slate-400">
+            {activeUnit ? `Alc.${activeUnit.basicAttackRange} [A]` : "0P [A]"}
+          </span>
         </button>
 
         <button
@@ -965,11 +1087,11 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
             mode === "skill-0"
               ? "border-sky-400 bg-sky-500/25 text-white"
-              : "border-white/10 bg-[#071120] text-slate-200 hover:border-sky-400/40"
+              : `${activeUnit ? ELEMENT_BORDER[activeUnit.element] : "border-white/10"} bg-[#071120] text-slate-200 hover:border-sky-400/60`
           }`}
         >
-          <Zap className="h-4 w-4 text-sky-300" />
-          <span className="mt-1 max-w-full truncate text-[11px] font-bold">
+          <span className="text-sm">{activeUnit ? ELEMENT_ICON[activeUnit.element] : "⚡"}</span>
+          <span className="mt-0.5 max-w-full truncate text-[11px] font-bold">
             {activeUnit?.skills[0]?.shortLabel || "Skill 1"}
           </span>
           <span className="font-mono text-[9px] text-slate-400">
@@ -984,11 +1106,11 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
             mode === "skill-1"
               ? "border-indigo-400 bg-indigo-500/25 text-white"
-              : "border-white/10 bg-[#071120] text-slate-200 hover:border-indigo-400/40"
+              : `${activeUnit ? ELEMENT_BORDER[activeUnit.element] : "border-white/10"} bg-[#071120] text-slate-200 hover:border-indigo-400/60`
           }`}
         >
-          <Swords className="h-4 w-4 text-indigo-300" />
-          <span className="mt-1 max-w-full truncate text-[11px] font-bold">
+          <span className="text-sm">{activeUnit ? ELEMENT_ICON[activeUnit.element] : "⚔"}</span>
+          <span className="mt-0.5 max-w-full truncate text-[11px] font-bold">
             {activeUnit?.skills[1]?.shortLabel || "Skill 2"}
           </span>
           <span className="font-mono text-[9px] text-slate-400">
@@ -1040,7 +1162,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         >
           <SkipForward className="h-4 w-4 text-amber-300" />
           <span className="mt-1 text-[11px] font-bold">Pasar</span>
-          <span className="font-mono text-[9px] text-amber-200/80">[E]</span>
+          <span className="font-mono text-[9px] text-amber-200/80">[Espacio]</span>
         </button>
       </div>
 
