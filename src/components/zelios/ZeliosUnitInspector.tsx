@@ -4,6 +4,7 @@ import React from "react";
 import { Eye, EyeOff, Shield, Sparkles, Sword, X, Zap } from "lucide-react";
 import { ViewportPortal } from "@/src/components/ui/ViewportPortal";
 import { getElementRelations, getElementalAdvantage } from "@/src/zelios/engine";
+import { ElementIcon } from "@/src/components/ui/ElementIcon";
 import type { ZeliosUnit } from "@/src/zelios/types";
 
 interface ZeliosUnitInspectorProps {
@@ -79,10 +80,11 @@ export function ZeliosUnitInspector({ unit, activeUnit, onClose }: ZeliosUnitIns
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
                   <span>{unit.title || unit.sign}</span>
                   <span
-                    className={`rounded-full border px-2 py-[1px] text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-[1px] text-[10px] font-bold ${
                       ELEM_BADGE[unit.element] || "border-white/20 text-slate-200"
                     }`}
                   >
+                    <ElementIcon element={unit.element} size={13} />
                     {unit.element}
                   </span>
                 </div>

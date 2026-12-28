@@ -340,6 +340,7 @@ export function buildDaxAllyUnit(playerLevel = 1): ZeliosUnit {
     title: "Arquitecto de Zodia",
     sign: "Acuario",
     glyph: "⚙",
+    avatarUrl: "/zodia/assets/zelios/dax.jpg",
     element: "Aire",
     team: "zelios",
     isArchitect: true,

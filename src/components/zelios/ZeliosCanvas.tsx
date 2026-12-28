@@ -20,6 +20,13 @@ const ELEMENT_ICON: Record<ZeliosElement, string> = {
   Agua: "💧",
 };
 
+const ELEMENT_IMG_URL: Record<ZeliosElement, string> = {
+  Fuego: "/zodia/assets/elements/fuego.jpg",
+  Tierra: "/zodia/assets/elements/tierra.jpg",
+  Aire: "/zodia/assets/elements/aire.jpg",
+  Agua: "/zodia/assets/elements/agua.jpg",
+};
+
 const ELEMENT_COLOR: Record<ZeliosElement, string> = {
   Fuego: "#fb923c",
   Tierra: "#34d399",
@@ -294,6 +301,7 @@ export function ZeliosCanvas({
   const deathAnimsRef = useRef<DeathAnim[]>([]);
   const critFlashRef = useRef<number>(0);
   const lastFxSeqRef = useRef<number>(0);
+  const lastMatchIdRef = useRef<string>("");
 
   useEffect(() => {
     propsRef.current = {
@@ -306,6 +314,28 @@ export function ZeliosCanvas({
       hoveredTile,
       preview,
     };
+
+    // Resetear FX al cambiar de combate o reintentar (evita que se salten animaciones por seq <= lastFxSeq)
+    if (lastMatchIdRef.current !== state.id) {
+      lastMatchIdRef.current = state.id;
+      lastFxSeqRef.current = 0;
+      fxRef.current = [];
+      wavesRef.current = [];
+      projectilesRef.current = [];
+      sparksRef.current = [];
+      deathAnimsRef.current = [];
+      animsRef.current.clear();
+      critFlashRef.current = 0;
+    }
+
+    // Precargar íconos elementales personalizados de Zodia
+    for (const url of Object.values(ELEMENT_IMG_URL)) {
+      if (!avatarCacheRef.current.has(url)) {
+        const img = new Image();
+        img.src = url;
+        avatarCacheRef.current.set(url, img);
+      }
+    }
 
     // Cargar retratos reales sin forzar CORS (evita bloqueo en imágenes externas/R2)
     for (const u of state.units) {
@@ -436,7 +466,7 @@ export function ZeliosCanvas({
         });
       }
 
-      // Proyectil / estela energética elemental y embestida (lunge)
+      // Proyectil / estela energética elemental y embestida (lunge) bien visibles
       if (ev.fromPos) {
         const dist = manhattan(ev.fromPos, ev.pos);
         projectilesRef.current.push({
@@ -444,7 +474,7 @@ export function ZeliosCanvas({
           toPos: ev.pos,
           color: fxColor,
           startedAt: now,
-          duration: dist <= 1 ? 260 : 340,
+          duration: dist <= 1 ? 420 : 520,
           isSlash: dist <= 1,
         });
 
@@ -472,8 +502,8 @@ export function ZeliosCanvas({
             };
             animsRef.current.set(attacker.id, aAnim);
           }
-          aAnim.lungeX = (dx / len) * 16;
-          aAnim.lungeY = (dy / len) * 10;
+          aAnim.lungeX = (dx / len) * 26;
+          aAnim.lungeY = (dy / len) * 16;
         }
 
         if (defender) {
@@ -491,8 +521,8 @@ export function ZeliosCanvas({
             };
             animsRef.current.set(defender.id, dAnim);
           }
-          dAnim.recoilX = (dx / len) * 11;
-          dAnim.recoilY = (dy / len) * 6;
+          dAnim.recoilX = (dx / len) * 16;
+          dAnim.recoilY = (dy / len) * 10;
         }
       }
     }
@@ -905,10 +935,10 @@ export function ZeliosCanvas({
           }
           anim.vx += (u.pos.x - anim.vx) * 0.22;
           anim.vy += (u.pos.y - anim.vy) * 0.22;
-          anim.recoilX *= 0.78;
-          anim.recoilY *= 0.78;
-          anim.lungeX *= 0.76;
-          anim.lungeY *= 0.76;
+          anim.recoilX *= 0.85;
+          anim.recoilY *= 0.85;
+          anim.lungeX *= 0.84;
+          anim.lungeY *= 0.84;
           if ((u.lastHitSeq || 0) > anim.lastHitSeq) {
             anim.lastHitSeq = u.lastHitSeq || 0;
             anim.hitFlash = 1;
@@ -1051,11 +1081,30 @@ export function ZeliosCanvas({
             ctx.fillRect(bx, by - 3, barW * shRatio, 2);
           }
 
-          // Ícono elemental notorio junto a la barra de vida
-          ctx.font = `${Math.max(10, Math.round(radius * 0.56))}px sans-serif`;
-          ctx.textAlign = "right";
-          ctx.textBaseline = "middle";
-          ctx.fillText(ELEMENT_ICON[u.element] || "✦", bx - 3, by + 2.5);
+          // Ícono elemental personalizado de Zodia junto a la barra de vida
+          const elUrl = ELEMENT_IMG_URL[u.element];
+          const elImg = elUrl ? avatarCacheRef.current.get(elUrl) : undefined;
+          const elSize = Math.max(12, Math.round(radius * 0.68));
+          const elCx = bx - elSize / 2 - 3;
+          const elCy = by + 2.5;
+          if (elImg && elImg.complete && elImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(elCx, elCy, elSize / 2, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(elImg, elCx - elSize / 2, elCy - elSize / 2, elSize, elSize);
+            ctx.restore();
+            ctx.strokeStyle = ELEMENT_COLOR[u.element] || "#38bdf8";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(elCx, elCy, elSize / 2, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.font = `${Math.max(10, Math.round(radius * 0.56))}px sans-serif`;
+            ctx.textAlign = "right";
+            ctx.textBaseline = "middle";
+            ctx.fillText(ELEMENT_ICON[u.element] || "✦", bx - 3, by + 2.5);
+          }
 
           // Etiqueta directa de ventaja elemental sobre enemigos al apuntar
           if (
@@ -1158,17 +1207,31 @@ export function ZeliosCanvas({
 
           ctx.save();
           if (p.isSlash) {
-            ctx.globalAlpha = Math.max(0, 1 - t);
+            ctx.globalAlpha = Math.max(0, 1 - t * 0.85);
+            // Halo exterior de tajo
             ctx.strokeStyle = p.color;
-            ctx.lineWidth = Math.max(1.5, 4.5 * (1 - t));
+            ctx.lineWidth = Math.max(2.5, 8.5 * (1 - t * 0.65));
             ctx.beginPath();
-            const startAng = -Math.PI * 0.8 + t * 0.4;
+            const startAng = -Math.PI * 0.9 + t * 0.55;
             ctx.arc(
               to.cx,
               to.cy - 18,
-              Math.max(8, m.tileW * 0.34),
+              Math.max(12, m.tileW * 0.39),
               startAng,
-              startAng + Math.PI * 0.95
+              startAng + Math.PI * 1.15
+            );
+            ctx.stroke();
+
+            // Núcleo blanco brillante del corte
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = Math.max(1.2, 3.2 * (1 - t * 0.7));
+            ctx.beginPath();
+            ctx.arc(
+              to.cx,
+              to.cy - 18,
+              Math.max(12, m.tileW * 0.39),
+              startAng + 0.15,
+              startAng + Math.PI * 0.9
             );
             ctx.stroke();
           } else {
@@ -1176,23 +1239,23 @@ export function ZeliosCanvas({
             grad.addColorStop(0, "rgba(255,255,255,0)");
             grad.addColorStop(1, p.color);
             ctx.strokeStyle = grad;
-            ctx.lineWidth = 3.5;
+            ctx.lineWidth = 5.5;
             ctx.beginPath();
             ctx.moveTo(
-              from.cx + (px - from.cx) * 0.35,
-              from.cy - 20 + (py - (from.cy - 20)) * 0.35
+              from.cx + (px - from.cx) * 0.2,
+              from.cy - 20 + (py - (from.cy - 20)) * 0.2
             );
             ctx.lineTo(px, py);
             ctx.stroke();
 
             ctx.fillStyle = "#ffffff";
             ctx.beginPath();
-            ctx.arc(px, py, 5, 0, Math.PI * 2);
+            ctx.arc(px, py, 6.5, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = p.color;
-            ctx.globalAlpha = 0.5;
+            ctx.globalAlpha = 0.55;
             ctx.beginPath();
-            ctx.arc(px, py, 10, 0, Math.PI * 2);
+            ctx.arc(px, py, 13, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();

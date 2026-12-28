@@ -72,6 +72,7 @@ import { ZeliosWorkshopModal } from "./ZeliosWorkshopModal";
 import { ZeliosUnitInspector } from "./ZeliosUnitInspector";
 import { ZeliosSandboxModal, type SandboxLaunchConfig } from "./ZeliosSandboxModal";
 import { ZeliosVictoryModal } from "./ZeliosVictoryModal";
+import { ElementIcon } from "@/src/components/ui/ElementIcon";
 
 const ELEMENT_ICON: Record<ZeliosElement, string> = {
   Fuego: "🔥",
@@ -828,7 +829,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                     : "border-white/10 bg-white/5"
               }`}
             >
-              <span className="text-base">{ELEMENT_ICON[u.element] || u.glyph}</span>
+              <ElementIcon element={u.element} size={22} className="border border-white/15" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <span className="truncate text-[10px] font-bold text-white">{u.name}</span>
@@ -1150,7 +1151,11 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               : `${activeUnit ? ELEMENT_BORDER[activeUnit.element] : "border-white/10"} bg-[#071120] text-slate-200 hover:border-sky-400/60`
           }`}
         >
-          <span className="text-sm">{activeUnit ? ELEMENT_ICON[activeUnit.element] : "⚡"}</span>
+          {activeUnit ? (
+            <ElementIcon element={activeUnit.element} size={18} />
+          ) : (
+            <span className="text-sm">⚡</span>
+          )}
           <span className="mt-0.5 max-w-full truncate text-[11px] font-bold">
             {activeUnit?.skills[0]?.shortLabel || "Skill 1"}
           </span>
@@ -1169,7 +1174,11 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               : `${activeUnit ? ELEMENT_BORDER[activeUnit.element] : "border-white/10"} bg-[#071120] text-slate-200 hover:border-indigo-400/60`
           }`}
         >
-          <span className="text-sm">{activeUnit ? ELEMENT_ICON[activeUnit.element] : "⚔"}</span>
+          {activeUnit ? (
+            <ElementIcon element={activeUnit.element} size={18} />
+          ) : (
+            <span className="text-sm">⚔</span>
+          )}
           <span className="mt-0.5 max-w-full truncate text-[11px] font-bold">
             {activeUnit?.skills[1]?.shortLabel || "Skill 2"}
           </span>

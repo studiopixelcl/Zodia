@@ -319,8 +319,12 @@ export function ZeliosWorkshopModal({
           {/* Cabecera con Dax, tu Arquitecto */}
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-cyan-500/20 bg-gradient-to-r from-[#0a1d33] via-[#081326] to-[#11102a] px-4 py-3.5 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-cyan-400/60 bg-cyan-500/15 text-2xl shadow-lg shadow-cyan-500/20">
-                ⚙
+              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl border-2 border-cyan-400/60 bg-cyan-500/15 shadow-lg shadow-cyan-500/20">
+                <img
+                  src="/zodia/assets/zelios/dax.jpg"
+                  alt="Dax"
+                  className="h-full w-full object-cover"
+                />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">

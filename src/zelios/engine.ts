@@ -203,12 +203,26 @@ export function createZeliosBattle(
     daxUnit.pos = { ...(playerSpawnTiles[1] || { x: 2, y: boardSize - 2 }) };
   }
 
+const ENEMY_AVATAR_MAP: Record<string, string> = {
+  kormin_sombra: "/zodia/assets/zelios/reina-kormin.jpg",
+  bestia_1: "/zodia/assets/zelios/bestia-cristalizada.jpg",
+};
+
+function resolveEnemyAvatar(id: string): string | undefined {
+  if (ENEMY_AVATAR_MAP[id]) return ENEMY_AVATAR_MAP[id];
+  for (const [key, url] of Object.entries(ENEMY_AVATAR_MAP)) {
+    if (id.includes(key)) return url;
+  }
+  return undefined;
+}
+
   const enemyUnits: ZeliosUnit[] = chapter.enemies.map((e) => ({
     id: e.id,
     name: e.name,
     title: e.title,
     sign: e.sign,
     glyph: e.glyph,
+    avatarUrl: resolveEnemyAvatar(e.id),
     element: e.element,
     team: "imperio",
     isBoss: e.isBoss,
