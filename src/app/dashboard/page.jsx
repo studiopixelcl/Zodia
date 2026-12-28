@@ -152,6 +152,7 @@ export default function Dashboard() {
   // Cambiar pestaña actualizando el historial para permitir retroceso suave
   const handleSwitchTab = (newTab) => {
     if (newTab === activeTab && !selectedUserId) return;
+    if (newTab !== 'juegos') setIsGameActive(false);
     setSelectedUserId(null);
     setActiveTab(newTab);
     if (typeof window !== 'undefined') {
@@ -161,6 +162,7 @@ export default function Dashboard() {
   };
 
   const handleSelectUser = (userId) => {
+    setIsGameActive(false);
     setSelectedUserId(userId);
     setActiveTab('vinculos');
     if (typeof window !== 'undefined') {
@@ -476,8 +478,8 @@ export default function Dashboard() {
         {activeTab === 'juegos'   && <TabJuegos profile={profile} onGameActiveChange={setIsGameActive} />}
       </main>
 
-      {/* Nav Inferior en su propio espacio (con safe-area para barra inicio iPhone) */}
-      {!isGameActive && (
+      {/* Nav Inferior en su propio espacio (siempre visible fuera de un juego activo) */}
+      {!(activeTab === 'juegos' && isGameActive) && (
         <footer className="safe-bottom safe-x shrink-0 w-full pt-1.5 z-30 bg-[#030308]/95 backdrop-blur-2xl border-t border-white/5">
           <BottomNav activeTab={activeTab} setActiveTab={handleSwitchTab} unreadMatchesCount={unreadMatchesCount} />
         </footer>

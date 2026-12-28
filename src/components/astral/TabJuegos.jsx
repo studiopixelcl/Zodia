@@ -35,6 +35,13 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
     setHero(getOrCreateHeroProfile(profile));
   }, [profile]);
 
+  useEffect(() => {
+    return () => {
+      if (onGameActiveChange) onGameActiveChange(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleSelectGame = (gameId) => {
     setActiveGame(gameId);
     if (onGameActiveChange) onGameActiveChange(!!gameId);
