@@ -1,7 +1,19 @@
 "use client";
 
 import React from "react";
-import { Eye, EyeOff, Layers, Play, Pause, RotateCcw, Sparkles, Swords } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Layers,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Swords,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import type { GameMode, MatchState } from "@/src/types/game";
 import { CLIMATE_META } from "@/src/game/signs";
 
@@ -9,9 +21,15 @@ interface MatchHudProps {
   state: MatchState;
   livePanelOpen: boolean;
   autoPlay: boolean;
+  autoSpeed: 1 | 2 | 3;
+  soundEnabled: boolean;
   transparentBg: boolean;
+  scores: { solaris: number; astral: number };
   onToggleLivePanel: () => void;
   onToggleAutoPlay: () => void;
+  onCycleAutoSpeed: () => void;
+  onToggleSound: () => void;
+  onOpenHelp: () => void;
   onToggleTransparent: () => void;
   onToggleMode: (mode: GameMode) => void;
   onReset: () => void;
@@ -21,9 +39,15 @@ export function MatchHud({
   state,
   livePanelOpen,
   autoPlay,
+  autoSpeed,
+  soundEnabled,
   transparentBg,
+  scores,
   onToggleLivePanel,
   onToggleAutoPlay,
+  onCycleAutoSpeed,
+  onToggleSound,
+  onOpenHelp,
   onToggleTransparent,
   onToggleMode,
   onReset,
@@ -51,6 +75,16 @@ export function MatchHud({
             <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium tracking-wider text-slate-300 uppercase tabular-nums">
               R{state.roundNumber} · T{state.turnNumber}
             </span>
+            {state.mode === "duo" && (scores.solaris > 0 || scores.astral > 0) && (
+              <span
+                className="rounded-full border border-white/10 bg-black/40 px-2 py-0.5 text-[10px] font-bold tracking-wide tabular-nums"
+                title="Victorias de esta sesión (Solar vs Astral)"
+              >
+                <span className="text-amber-300">{scores.solaris}</span>
+                <span className="mx-1 text-slate-500">-</span>
+                <span className="text-sky-300">{scores.astral}</span>
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 text-[11px] text-slate-400">
             <span
@@ -140,6 +174,39 @@ export function MatchHud({
         >
           {autoPlay ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           <span className="hidden sm:inline">{autoPlay ? "Auto ON" : "Auto"}</span>
+        </button>
+
+        {autoPlay && (
+          <button
+            type="button"
+            onClick={onCycleAutoSpeed}
+            title="Cambiar velocidad de Auto-Batalla IA (1x / 2x / 3x)"
+            className="inline-flex h-8 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-2 text-[11px] font-bold text-cyan-200 tabular-nums transition hover:bg-cyan-500/25"
+          >
+            {autoSpeed}x
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onToggleSound}
+          title={soundEnabled ? "Silenciar efectos de sonido" : "Activar efectos de sonido"}
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border transition ${
+            soundEnabled
+              ? "border-white/10 bg-white/5 text-cyan-300 hover:border-cyan-400/40 hover:bg-cyan-400/10"
+              : "border-white/10 bg-white/5 text-slate-500 hover:text-slate-300"
+          }`}
+        >
+          {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          title="Guía rápida de mecánicas y comandos"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition hover:border-cyan-400/40 hover:bg-cyan-400/10 hover:text-cyan-200"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
         </button>
 
         <button

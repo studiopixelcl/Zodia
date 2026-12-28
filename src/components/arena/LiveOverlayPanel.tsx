@@ -9,6 +9,7 @@ import { GIFT_META, SIGNS } from "@/src/game/signs";
 interface LiveOverlayPanelProps {
   state: MatchState;
   bridgeStatus: LiveBridgeSnapshot;
+  defaultSender?: string;
   onSimulateCommand: (raw: string, sender: string) => void;
   onSimulateGift: (gift: "rosa" | "corazon" | "galaxia", sender: string) => void;
   onClose: () => void;
@@ -39,6 +40,7 @@ const INITIAL_VISIBLE_PLAYS = 15;
 export function LiveOverlayPanel({
   state,
   bridgeStatus,
+  defaultSender,
   onSimulateCommand,
   onSimulateGift,
   onClose,
@@ -46,8 +48,26 @@ export function LiveOverlayPanel({
   const [tab, setTab] = useState<"live" | "log">("live");
   const [logMode, setLogMode] = useState<"detailed" | "narrator">("detailed");
   const [showAllPlays, setShowAllPlays] = useState(false);
-  const [sender, setSender] = useState("Luna_TikTok");
+  const [sender, setSender] = useState(defaultSender?.trim() || "Luna_TikTok");
   const [commandInput, setCommandInput] = useState("!leo");
+
+  const handleRunDemoBurst = () => {
+    const samples: Array<{ kind: "cmd" | "gift"; value: string; who: string }> = [
+      { kind: "cmd", value: "!leo", who: "Aitana_Live" },
+      { kind: "cmd", value: "!piscis", who: "MareaSur" },
+      { kind: "gift", value: "galaxia", who: "Astrolab" },
+      { kind: "cmd", value: "!capricornio", who: "Roca_99" },
+    ];
+    samples.forEach((item, idx) => {
+      window.setTimeout(() => {
+        if (item.kind === "cmd") {
+          onSimulateCommand(item.value, item.who);
+        } else {
+          onSimulateGift(item.value as "galaxia", item.who);
+        }
+      }, idx * 450);
+    });
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,7 +254,17 @@ export function LiveOverlayPanel({
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="mb-1.5 flex items-center justify-between text-[9px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
               <span>Cola reciente</span>
-              <span className="tabular-nums text-slate-500">{state.eventQueue.length}</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRunDemoBurst}
+                  className="rounded-md border border-violet-400/30 bg-violet-500/15 px-1.5 py-[1px] text-[9px] font-semibold text-violet-200 normal-case tracking-normal transition hover:bg-violet-500/25"
+                  title="Simular varios comandos y regalos seguidos para probar el overlay"
+                >
+                  Ráfaga demo
+                </button>
+                <span className="tabular-nums text-slate-500">{state.eventQueue.length}</span>
+              </div>
             </div>
             <div className="slim-scroll flex-1 space-y-1.5 overflow-y-auto pr-1">
               {state.eventQueue.length === 0 ? (

@@ -9,8 +9,8 @@ import {
   resolveSpriteFrame,
   type CharacterAnimState,
 } from "@/src/game/assets-manifest";
-import { getTileEffect, getTileTension } from "@/src/game/engine";
-import { posKey, samePos } from "@/src/game/utils";
+import { getMoveCost, getTileEffect, getTileTension } from "@/src/game/engine";
+import { isStraightLine, manhattan, posKey, samePos } from "@/src/game/utils";
 
 interface UnitVisualState {
   vx: number;
@@ -58,6 +58,14 @@ interface Particle {
   maxLife: number;
   size: number;
   color: string;
+}
+
+interface Shockwave {
+  pos: BoardPos;
+  color: string;
+  startedAt: number;
+  duration: number;
+  maxRadius: number;
 }
 
 interface IsoMetrics {
@@ -154,6 +162,8 @@ export function ArenaCanvas({
   const spriteCacheRef = useRef<ReturnType<typeof createSpriteSheetCache> | null>(null);
   const popupsRef = useRef<ActivePopup[]>([]);
   const particlesRef = useRef<Particle[]>([]);
+  const shockwavesRef = useRef<Shockwave[]>([]);
+  const shakeRef = useRef<{ amp: number; until: number }>({ amp: 0, until: 0 });
   const starsRef = useRef<Array<{ x: number; y: number; r: number; a: number; sp: number }>>([]);
 
   useEffect(() => {
@@ -255,6 +265,24 @@ export function ArenaCanvas({
         });
       }
       const p = gridToScreen(fx.pos.x, fx.pos.y, metrics);
+      const isHeavyFx =
+        fx.kind === "gift" ||
+        fx.kind === "resonance" ||
+        fx.kind === "decoy" ||
+        fx.kind === "push" ||
+        (fx.kind === "damage" && Math.abs(parseInt(fx.value || "0", 10)) >= 14);
+      if (isHeavyFx) {
+        shockwavesRef.current.push({
+          pos: fx.pos,
+          color: fx.color,
+          startedAt: now,
+          duration: fx.kind === "gift" || fx.kind === "resonance" ? 680 : 480,
+          maxRadius: fx.kind === "gift" || fx.kind === "resonance" ? 82 : 52,
+        });
+        if (fx.kind === "damage" || fx.kind === "decoy" || fx.kind === "resonance") {
+          shakeRef.current = { amp: fx.kind === "resonance" ? 4.5 : 3.2, until: now + 180 };
+        }
+      }
       const count = fx.kind === "gift" || fx.kind === "resonance" ? 18 : 10;
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (i % 2) * 0.2;
@@ -672,6 +700,17 @@ export function ArenaCanvas({
       const m = metricsRef.current;
       ctx.clearRect(0, 0, width, height);
 
+      // Optional micro-shake on heavy impacts
+      let boardShakeX = 0;
+      let boardShakeY = 0;
+      if (now < shakeRef.current.until) {
+        const remain = (shakeRef.current.until - now) / 180;
+        boardShakeX = Math.sin(now * 0.08) * shakeRef.current.amp * remain;
+        boardShakeY = Math.cos(now * 0.11) * shakeRef.current.amp * 0.65 * remain;
+      }
+      ctx.save();
+      ctx.translate(boardShakeX, boardShakeY);
+
       const climateMeta = CLIMATE_META[st.climate];
 
       // Ambient background (skipped in OBS transparent mode)
@@ -1006,6 +1045,48 @@ export function ArenaCanvas({
         }
       }
 
+      // Draw movement trajectory preview when hovering a reachable tile in move mode
+      if (activeMode === "move" && activeUnit && hover && moveSet.has(posKey(hover))) {
+        const a = gridToScreen(activeUnit.pos.x, activeUnit.pos.y, m);
+        const b = gridToScreen(hover.x, hover.y, m);
+        const dist = manhattan(activeUnit.pos, hover);
+        const grantsInertia = isStraightLine(activeUnit.pos, hover) && dist >= 2;
+        const moveCost = getMoveCost(st, activeUnit, hover);
+
+        ctx.save();
+        ctx.strokeStyle = grantsInertia ? "#fbbf24" : "#22d3ee";
+        ctx.lineWidth = grantsInertia ? 2.4 : 1.9;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(a.cx, a.cy - 6);
+        ctx.lineTo(b.cx, b.cy - 6);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = grantsInertia ? "#fbbf24" : "#22d3ee";
+        ctx.beginPath();
+        ctx.arc(b.cx, b.cy - 6, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        const label = grantsInertia ? `-${moveCost} DER · INERCIA` : `-${moveCost} DER`;
+        ctx.font = "700 9.5px Inter, sans-serif";
+        const tw = ctx.measureText(label).width;
+        const lx = b.cx - tw / 2 - 5;
+        const ly = b.cy - m.tileH * 0.9 - 14;
+        ctx.fillStyle = "rgba(5, 7, 11, 0.88)";
+        ctx.strokeStyle = grantsInertia ? "rgba(251, 191, 36, 0.65)" : "rgba(34, 211, 238, 0.55)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, tw + 10, 15, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = grantsInertia ? "#fde68a" : "#a5f3fc";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, b.cx, ly + 7.5);
+        ctx.restore();
+      }
+
       // Draw push/swap preview vector arrow if hovering a valid ability target
       if (preview?.valid && preview.pushPreview && hover) {
         const from = gridToScreen(preview.pushPreview.from.x, preview.pushPreview.from.y, m);
@@ -1039,6 +1120,26 @@ export function ArenaCanvas({
         ctx.stroke();
         ctx.restore();
       }
+
+      // Draw expanding shockwave rings
+      shockwavesRef.current = shockwavesRef.current.filter((sw) => {
+        const elapsed = now - sw.startedAt;
+        if (elapsed >= sw.duration) return false;
+        const prog = elapsed / sw.duration;
+        const ease = 1 - Math.pow(1 - prog, 3);
+        const pt = gridToScreen(sw.pos.x, sw.pos.y, m);
+        const rx = sw.maxRadius * ease;
+        const ry = rx * 0.52;
+        ctx.save();
+        ctx.globalAlpha = (1 - prog) * 0.78;
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 2.6 * (1 - prog * 0.65);
+        ctx.beginPath();
+        ctx.ellipse(pt.cx, pt.cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        return true;
+      });
 
       // Update & draw particles
       particlesRef.current = particlesRef.current.filter((pt) => {
@@ -1084,6 +1185,8 @@ export function ArenaCanvas({
         return true;
       });
 
+      ctx.restore(); // end board micro-shake transform
+
       rafId = requestAnimationFrame(render);
     };
 
@@ -1110,6 +1213,16 @@ export function ArenaCanvas({
     }
   };
 
+  // Inspect hovered tile for clean tactical tooltip
+  const hoveredUnit = hoveredTile
+    ? state.units.find((u) => u.alive && samePos(u.pos, hoveredTile))
+    : undefined;
+  const hoveredTension = hoveredTile ? getTileTension(state, hoveredTile) : 0;
+  const hoveredTide = hoveredTile ? getTileEffect(state, hoveredTile, "tide") : undefined;
+  const hoveredCover = hoveredTile ? getTileEffect(state, hoveredTile, "cover") : undefined;
+  const showTooltip =
+    hoveredTile && (hoveredUnit || hoveredTension > 0 || hoveredTide || hoveredCover);
+
   return (
     <div
       ref={containerRef}
@@ -1122,6 +1235,77 @@ export function ArenaCanvas({
         onPointerLeave={() => onHoverTile(null)}
         onClick={(e) => handlePointer(e.clientX, e.clientY, true)}
       />
+
+      {/* Tactical hover tooltip (unit stats & tile modifiers) */}
+      {showTooltip && hoveredTile && (
+        <div className="pointer-events-none absolute top-3 left-3 z-20 max-w-[215px] rounded-xl border border-white/15 bg-[#070b14]/90 px-2.5 py-2 text-[10.5px] shadow-xl backdrop-blur-md">
+          {hoveredUnit ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-white">
+                  {hoveredUnit.isDecoy ? "◇" : SIGNS[hoveredUnit.sign].glyph} {hoveredUnit.name}
+                </span>
+                <span className="text-[9px] text-slate-400 tabular-nums">
+                  ({hoveredTile.x + 1},{hoveredTile.y + 1})
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-[10px] tabular-nums">
+                <span className="text-slate-200">
+                  HP <strong>{hoveredUnit.hp}</strong>/{hoveredUnit.maxHp}
+                </span>
+                {hoveredUnit.shield > 0 && (
+                  <span className="text-emerald-300">+{hoveredUnit.shield} esc</span>
+                )}
+              </div>
+              {!hoveredUnit.isDecoy && (
+                <div className="flex items-center gap-2 text-[9.5px] text-slate-400 tabular-nums">
+                  <span className="text-cyan-300">{hoveredUnit.pulso} Pulso</span>
+                  <span className="text-sky-300">{hoveredUnit.deriva} Deriva</span>
+                </div>
+              )}
+              {(hoveredUnit.status.focusTurns > 0 ||
+                hoveredUnit.status.refluxTurns > 0 ||
+                hoveredUnit.inertiaSteps >= 1) && (
+                <div className="flex flex-wrap gap-1 pt-0.5 text-[9px] font-semibold uppercase">
+                  {hoveredUnit.status.focusTurns > 0 && (
+                    <span className="rounded bg-amber-400/20 px-1 text-amber-200">Foco</span>
+                  )}
+                  {hoveredUnit.status.refluxTurns > 0 && (
+                    <span className="rounded bg-sky-400/20 px-1 text-sky-200">Reflujo</span>
+                  )}
+                  {hoveredUnit.inertiaSteps >= 1 && (
+                    <span className="rounded bg-orange-500/20 px-1 text-orange-200">Inercia</span>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-[10px] font-semibold text-slate-200">
+              Casilla ({hoveredTile.x + 1},{hoveredTile.y + 1})
+            </div>
+          )}
+
+          {(hoveredTension > 0 || hoveredTide || hoveredCover) && (
+            <div className="mt-1 flex flex-wrap gap-1 border-t border-white/10 pt-1 text-[9px] font-semibold">
+              {hoveredTension > 0 && (
+                <span className="rounded bg-cyan-500/20 px-1.5 py-[1px] text-cyan-200">
+                  Tensión {hoveredTension}/3
+                </span>
+              )}
+              {hoveredTide && (
+                <span className="rounded bg-teal-500/20 px-1.5 py-[1px] text-teal-200">
+                  Marea ({hoveredTide.turnsLeft}r)
+                </span>
+              )}
+              {hoveredCover && (
+                <span className="rounded bg-emerald-500/20 px-1.5 py-[1px] text-emerald-200">
+                  Cobertura -35%
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Minimalist subtle corner legend */}
       <div className="pointer-events-none absolute bottom-2 left-3 hidden items-center gap-3 text-[10px] tracking-wider text-slate-400/85 uppercase sm:flex">

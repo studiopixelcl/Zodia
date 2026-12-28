@@ -38,7 +38,10 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
 
   if (activeGame === 'arena') {
     return (
-      <ZodiaArenaOverlay onBack={() => handleSelectGame(null)} />
+      <ZodiaArenaOverlay
+        playerName={profile?.nombre_actual || profile?.user_name || ''}
+        onBack={() => handleSelectGame(null)}
+      />
     );
   }
 

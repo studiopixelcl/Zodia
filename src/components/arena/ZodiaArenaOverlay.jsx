@@ -6,7 +6,7 @@ import { ViewportPortal } from "../ui/ViewportPortal";
 import { ZodiaArenaApp } from "./ZodiaArenaApp";
 import "@/src/styles/arena.css";
 
-export function ZodiaArenaOverlay({ onBack }) {
+export function ZodiaArenaOverlay({ onBack, playerName = "" }) {
   return (
     <ViewportPortal>
       <div className="arena-scope fixed inset-0 z-[99990] flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#05070b]">
@@ -40,7 +40,7 @@ export function ZodiaArenaOverlay({ onBack }) {
 
         {/* Lienzo táctico a pantalla completa */}
         <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
-          <ZodiaArenaApp embedded />
+          <ZodiaArenaApp embedded playerName={playerName} />
         </div>
       </div>
     </ViewportPortal>

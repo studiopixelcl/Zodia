@@ -24,16 +24,37 @@ import { ArenaCanvas, type InteractionMode } from "./ArenaCanvas";
 import { MatchHud } from "./MatchHud";
 import { UnitActionBar } from "./UnitActionBar";
 import { LiveOverlayPanel } from "./LiveOverlayPanel";
+import { ArenaHelpModal } from "./ArenaHelpModal";
+import { playArenaSfx } from "@/src/game/arena-sfx";
 
-export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {}) {
+export function ZodiaArenaApp({
+  embedded = false,
+  playerName,
+}: {
+  embedded?: boolean;
+  playerName?: string;
+} = {}) {
   const [match, setMatch] = useState<MatchState>(() => createInitialMatch({ mode: "duo" }));
   const [mode, setMode] = useState<InteractionMode>("move");
   const [hoveredTile, setHoveredTile] = useState<BoardPos | null>(null);
   const [livePanelOpen, setLivePanelOpen] = useState<boolean>(!embedded);
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
+  const [autoSpeed, setAutoSpeed] = useState<1 | 2 | 3>(1);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const soundEnabledRef = useRef<boolean>(true);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [scores, setScores] = useState<{ solaris: number; astral: number }>({
+    solaris: 0,
+    astral: 0,
+  });
+  const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
   const [transparentBg, setTransparentBg] = useState<boolean>(false);
   const [toastSeqVisible, setToastSeqVisible] = useState<number>(0);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const scoredMatchIdRef = useRef<string | null>(null);
 
   const bridgeRef = useRef<LiveBridgeAdapter | null>(null);
   const [bridgeStatus, setBridgeStatus] = useState<LiveBridgeSnapshot>({
@@ -77,6 +98,7 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
     const unsub = bridge.onEvent((event) => {
       setMatch((prev) => applyAction(prev, { type: "live_event", event }).state);
       setBridgeStatus(bridge.getStatus());
+      playArenaSfx("live", soundEnabledRef.current);
     });
 
     bridge.connect().then(() => {
@@ -141,10 +163,15 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
   const handleEndTurn = useCallback(() => {
     setMatch((prev) => {
       const result = applyAction(prev, { type: "end_turn", unitId: prev.activeUnitId });
+      if (result.ok) playArenaSfx("turn", soundEnabled);
       return result.ok ? result.state : prev;
     });
     setMode("move");
     setHoveredTile(null);
+  }, [soundEnabled]);
+
+  const handleSelectMode = useCallback((nextMode: InteractionMode) => {
+    setMode((curr) => (curr === nextMode && nextMode !== "move" ? "move" : nextMode));
   }, []);
 
   const handleSelectTile = useCallback(
@@ -154,6 +181,7 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
         const res = applyAction(match, { type: "move", unitId: activeUnit.id, to: pos });
         if (res.ok) {
           setMatch(res.state);
+          playArenaSfx("move", soundEnabled);
         } else if (res.error) {
           setFeedback(res.error);
         }
@@ -168,13 +196,30 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
         target: pos,
       });
       if (res.ok) {
+        const latestFx = res.state.fx.slice(match.fx.length);
+        const topLog = res.state.actionLog[0];
+        if (res.state.phase === "finished") {
+          playArenaSfx("victory", soundEnabled);
+        } else if (topLog?.tone === "ko") {
+          playArenaSfx("ko", soundEnabled);
+        } else if (latestFx.some((f) => f.kind === "resonance" || f.kind === "decoy")) {
+          playArenaSfx("heavy", soundEnabled);
+        } else if (latestFx.some((f) => f.kind === "damage")) {
+          playArenaSfx("hit", soundEnabled);
+        } else if (latestFx.some((f) => f.kind === "heal")) {
+          playArenaSfx("heal", soundEnabled);
+        } else if (latestFx.some((f) => f.kind === "shield" || f.kind === "cover")) {
+          playArenaSfx("shield", soundEnabled);
+        } else {
+          playArenaSfx("cast", soundEnabled);
+        }
         setMatch(res.state);
         setMode("move");
       } else if (res.error) {
         setFeedback(res.error);
       }
     },
-    [match, activeUnit, mode]
+    [match, activeUnit, mode, soundEnabled]
   );
 
   const handleSimulateCommand = useCallback((raw: string, sender: string) => {
@@ -193,18 +238,51 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
     }
   }, []);
 
+  // Record session win score & trigger victory fanfare once per finished match
+  useEffect(() => {
+    if (match.phase !== "finished" || scoredMatchIdRef.current === match.id) return;
+    scoredMatchIdRef.current = match.id;
+    playArenaSfx("victory", soundEnabled);
+    if (match.mode === "duo" && (match.winnerTeam === "solaris" || match.winnerTeam === "astral")) {
+      const winner = match.winnerTeam;
+      setScores((prev) => ({ ...prev, [winner]: prev[winner] + 1 }));
+    }
+  }, [match.phase, match.id, match.mode, match.winnerTeam, soundEnabled]);
+
+  // Auto-restart after 5s when Auto-Batalla is enabled (ideal for continuous TikTok Live streams)
+  useEffect(() => {
+    if (!autoPlay || match.phase !== "finished") {
+      setRestartCountdown(null);
+      return;
+    }
+    setRestartCountdown(5);
+    const interval = window.setInterval(() => {
+      setRestartCountdown((curr) => {
+        if (curr === null) return null;
+        if (curr <= 1) {
+          window.clearInterval(interval);
+          handleReset();
+          return null;
+        }
+        return curr - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [autoPlay, match.phase, handleReset]);
+
   // Optional deterministic Auto-Batalla loop for hands-free TikTok Live streams
   useEffect(() => {
     if (!autoPlay || match.phase !== "active") return;
+    const delayMs = autoSpeed === 3 ? 300 : autoSpeed === 2 ? 550 : 950;
     const timer = window.setTimeout(() => {
       setMatch((prev) => {
         const action = chooseAiAction(prev);
         if (!action) return prev;
         return applyAction(prev, action).state;
       });
-    }, 950);
+    }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [autoPlay, match]);
+  }, [autoPlay, autoSpeed, match]);
 
   // Keyboard shortcuts (ignored when typing inside inputs)
   useEffect(() => {
@@ -258,9 +336,15 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
         state={match}
         livePanelOpen={livePanelOpen}
         autoPlay={autoPlay}
+        autoSpeed={autoSpeed}
+        soundEnabled={soundEnabled}
         transparentBg={transparentBg}
+        scores={scores}
         onToggleLivePanel={() => setLivePanelOpen((v) => !v)}
         onToggleAutoPlay={() => setAutoPlay((v) => !v)}
+        onCycleAutoSpeed={() => setAutoSpeed((s) => (s === 1 ? 2 : s === 2 ? 3 : 1))}
+        onToggleSound={() => setSoundEnabled((v) => !v)}
+        onOpenHelp={() => setHelpOpen(true)}
         onToggleTransparent={() => setTransparentBg((v) => !v)}
         onToggleMode={(m) => handleReset(m)}
         onReset={() => handleReset()}
@@ -329,6 +413,26 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
                 <p className="mt-1 text-xs text-slate-400 tabular-nums">
                   {match.roundNumber} rondas · {match.turnNumber} turnos
                 </p>
+                {(() => {
+                  const survivor = match.units
+                    .filter((u) => u.alive && !u.isDecoy)
+                    .sort((a, b) => b.hp + b.shield - (a.hp + a.shield))[0];
+                  if (!survivor) return null;
+                  return (
+                    <div className="mt-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-slate-200">
+                      MVP:{" "}
+                      <strong style={{ color: SIGNS[survivor.sign].accent }}>
+                        {SIGNS[survivor.sign].glyph} {survivor.name}
+                      </strong>{" "}
+                      ({survivor.hp} HP{survivor.shield > 0 ? ` + ${survivor.shield} esc` : ""})
+                    </div>
+                  );
+                })()}
+                {restartCountdown !== null && (
+                  <p className="mt-2 text-[11px] font-medium text-cyan-300 tabular-nums">
+                    Auto-reinicio en {restartCountdown}s...
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => handleReset()}
@@ -346,7 +450,7 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
             activeUnit={activeUnit}
             mode={mode}
             selectedPreview={selectedPreview}
-            onSelectMode={setMode}
+            onSelectMode={handleSelectMode}
             onEndTurn={handleEndTurn}
           />
         </div>
@@ -357,6 +461,7 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
             <LiveOverlayPanel
               state={match}
               bridgeStatus={bridgeStatus}
+              defaultSender={playerName}
               onSimulateCommand={handleSimulateCommand}
               onSimulateGift={handleSimulateGift}
               onClose={() => setLivePanelOpen(false)}
@@ -364,6 +469,8 @@ export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {})
           </div>
         )}
       </div>
+
+      <ArenaHelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
     </main>
   );
 }
