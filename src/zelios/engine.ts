@@ -58,6 +58,17 @@ export function getElementalMult(atk: ZeliosElement, def: ZeliosElement): number
   return 1.0;
 }
 
+export function getElementRelations(el: ZeliosElement): {
+  strongAgainst: ZeliosElement;
+  weakAgainst: ZeliosElement;
+} {
+  const strongAgainst = ELEMENT_STRONG[el];
+  const weakAgainst = (Object.keys(ELEMENT_STRONG) as ZeliosElement[]).find(
+    (k) => ELEMENT_STRONG[k] === el
+  ) as ZeliosElement;
+  return { strongAgainst, weakAgainst };
+}
+
 export function getUnitById(state: ZeliosMatchState, id: string): ZeliosUnit | undefined {
   return state.units.find((u) => u.id === id);
 }
@@ -263,11 +274,129 @@ export function createZeliosBattle(
   return state;
 }
 
-export function getMoveCost(unit: ZeliosUnit, to: BoardPos): number {
-  const dist = manhattan(unit.pos, to);
-  if (dist <= 0) return 0;
-  if (unit.status.freeStepReady) return Math.max(0, dist - 1);
-  return dist;
+function isTileBlockingLoS(state: ZeliosMatchState, pos: BoardPos): boolean {
+  if (isCoverAt(state, pos)) return true;
+  if (getUnitAt(state, pos)) return true;
+  return false;
+}
+
+/**
+ * Línea de Visión (LdV / LoS) estilo Dofus / Wakfu.
+ * Traza un rayo centro-a-centro y devuelve la primera casilla intermedia que bloquea
+ * (obstáculo `cover` o unidad viva), o `null` si la línea de visión está despejada.
+ */
+export function getLineOfSightBlocker(
+  state: ZeliosMatchState,
+  from: BoardPos,
+  to: BoardPos
+): BoardPos | null {
+  if (samePos(from, to)) return null;
+  const dist = manhattan(from, to);
+  if (dist <= 1) return null;
+
+  const x0 = from.x + 0.5;
+  const y0 = from.y + 0.5;
+  const x1 = to.x + 0.5;
+  const y1 = to.y + 0.5;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy)) * 12;
+
+  const checked = new Set<string>();
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const fx = x0 + dx * t;
+    const fy = y0 + dy * t;
+    const gx = Math.floor(fx);
+    const gy = Math.floor(fy);
+
+    // Ignorar bordes ultra-finos en esquina exacta para diagonales justas
+    const fracX = fx - gx;
+    const fracY = fy - gy;
+    if ((fracX < 0.03 || fracX > 0.97) && (fracY < 0.03 || fracY > 0.97)) continue;
+
+    if ((gx === from.x && gy === from.y) || (gx === to.x && gy === to.y)) continue;
+    const key = `${gx},${gy}`;
+    if (checked.has(key)) continue;
+    checked.add(key);
+
+    if (!inBounds({ x: gx, y: gy }, state.boardSize)) continue;
+    if (isTileBlockingLoS(state, { x: gx, y: gy })) {
+      return { x: gx, y: gy };
+    }
+  }
+  return null;
+}
+
+export function hasLineOfSight(
+  state: ZeliosMatchState,
+  from: BoardPos,
+  to: BoardPos
+): boolean {
+  return getLineOfSightBlocker(state, from, to) === null;
+}
+
+const ORTHO_DIRS: ReadonlyArray<{ dx: number; dy: number }> = [
+  { dx: 1, dy: 0 },
+  { dx: -1, dy: 0 },
+  { dx: 0, dy: 1 },
+  { dx: 0, dy: -1 },
+];
+
+/**
+ * Encuentra el camino real rodeando obstáculos (`cover`) y unidades vivas (BFS estilo Dofus/Wakfu).
+ * Devuelve las casillas desde el primer paso hasta `to`, o `[]` si no es alcanzable.
+ */
+export function findMovePath(
+  state: ZeliosMatchState,
+  unit: ZeliosUnit,
+  to: BoardPos
+): BoardPos[] {
+  if (!unit.alive || unit.isPillar || samePos(unit.pos, to)) return [];
+  if (!inBounds(to, state.boardSize)) return [];
+  if (isCoverAt(state, to) || getUnitAt(state, to)) return [];
+
+  const maxSteps = unit.deriva + (unit.status.freeStepReady ? 1 : 0);
+  if (maxSteps <= 0) return [];
+
+  const startKey = `${unit.pos.x},${unit.pos.y}`;
+  const targetKey = `${to.x},${to.y}`;
+  const queue: Array<{ pos: BoardPos; dist: number }> = [{ pos: unit.pos, dist: 0 }];
+  const parent = new Map<string, BoardPos | null>([[startKey, null]]);
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (cur.dist >= maxSteps) continue;
+
+    for (const d of ORTHO_DIRS) {
+      const next: BoardPos = { x: cur.pos.x + d.dx, y: cur.pos.y + d.dy };
+      if (!inBounds(next, state.boardSize)) continue;
+      const nKey = `${next.x},${next.y}`;
+      if (parent.has(nKey)) continue;
+      if (isCoverAt(state, next)) continue;
+      if (getUnitAt(state, next)) continue;
+
+      parent.set(nKey, cur.pos);
+      if (nKey === targetKey) {
+        const path: BoardPos[] = [];
+        let node: BoardPos | null = next;
+        while (node && !samePos(node, unit.pos)) {
+          path.unshift(node);
+          node = parent.get(`${node.x},${node.y}`) || null;
+        }
+        return path;
+      }
+      queue.push({ pos: next, dist: cur.dist + 1 });
+    }
+  }
+  return [];
+}
+
+export function getMoveCost(unit: ZeliosUnit, to: BoardPos, state?: ZeliosMatchState): number {
+  const pathLen = state ? findMovePath(state, unit, to).length : manhattan(unit.pos, to);
+  if (pathLen <= 0) return 0;
+  if (unit.status.freeStepReady) return Math.max(0, pathLen - 1);
+  return pathLen;
 }
 
 export function getAvailableMoves(state: ZeliosMatchState, unit: ZeliosUnit): BoardPos[] {
@@ -276,16 +405,25 @@ export function getAvailableMoves(state: ZeliosMatchState, unit: ZeliosUnit): Bo
   if (maxSteps <= 0) return [];
 
   const result: BoardPos[] = [];
-  for (let y = 0; y < state.boardSize; y++) {
-    for (let x = 0; x < state.boardSize; x++) {
-      const pos = { x, y };
-      if (samePos(pos, unit.pos)) continue;
-      if (isCoverAt(state, pos)) continue;
-      if (getUnitAt(state, pos)) continue;
-      const d = manhattan(unit.pos, pos);
-      if (d > 0 && d <= maxSteps) {
-        result.push(pos);
-      }
+  const startKey = `${unit.pos.x},${unit.pos.y}`;
+  const queue: Array<{ pos: BoardPos; dist: number }> = [{ pos: unit.pos, dist: 0 }];
+  const visited = new Set<string>([startKey]);
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (cur.dist >= maxSteps) continue;
+
+    for (const d of ORTHO_DIRS) {
+      const next: BoardPos = { x: cur.pos.x + d.dx, y: cur.pos.y + d.dy };
+      if (!inBounds(next, state.boardSize)) continue;
+      const nKey = `${next.x},${next.y}`;
+      if (visited.has(nKey)) continue;
+      if (isCoverAt(state, next)) continue;
+      if (getUnitAt(state, next)) continue;
+
+      visited.add(nKey);
+      result.push(next);
+      queue.push({ pos: next, dist: cur.dist + 1 });
     }
   }
   return result;
@@ -297,7 +435,7 @@ export function getBasicAttackTargets(state: ZeliosMatchState, unit: ZeliosUnit)
   for (const other of state.units) {
     if (!other.alive || other.team === unit.team) continue;
     const dist = manhattan(unit.pos, other.pos);
-    if (dist >= 1 && dist <= unit.basicAttackRange) {
+    if (dist >= 1 && dist <= unit.basicAttackRange && hasLineOfSight(state, unit.pos, other.pos)) {
       targets.push({ ...other.pos });
     }
   }
@@ -322,6 +460,7 @@ export function getSkillTargets(
   const check = canUseSkill(unit, skillIndex);
   if (!check.ok) return [];
   const skill = unit.skills[skillIndex];
+  const needsLoS = skill.requiresLoS !== false;
   const targets: BoardPos[] = [];
 
   for (let y = 0; y < state.boardSize; y++) {
@@ -329,6 +468,7 @@ export function getSkillTargets(
       const pos = { x, y };
       const dist = manhattan(unit.pos, pos);
       if (dist < skill.minRange || dist > skill.maxRange) continue;
+      if (needsLoS && !hasLineOfSight(state, unit.pos, pos)) continue;
       if (skill.targetKind === "enemy") {
         const occ = getUnitAt(state, pos);
         if (skill.aoeShape === "cross") {
@@ -353,6 +493,49 @@ export function getSkillTargets(
     }
   }
   return targets;
+}
+
+/**
+ * Devuelve las casillas dentro del alcance nominal cuya Línea de Visión (LdV) está bloqueada
+ * por un obstáculo (`cover`) o por otra unidad viva.
+ */
+export function getBlockedLoSTiles(
+  state: ZeliosMatchState,
+  unit: ZeliosUnit,
+  mode: "move" | "attack" | "skill-0" | "skill-1" | "pet" | "item"
+): BoardPos[] {
+  if (!unit.alive || mode === "move" || mode === "item" || mode === "pet") return [];
+
+  let minRange = 1;
+  let maxRange = 0;
+  let needsLoS = true;
+
+  if (mode === "attack") {
+    minRange = 1;
+    maxRange = unit.basicAttackRange;
+  } else {
+    const idx: 0 | 1 = mode === "skill-0" ? 0 : 1;
+    const skill = unit.skills[idx];
+    if (!skill) return [];
+    minRange = skill.minRange;
+    maxRange = skill.maxRange;
+    needsLoS = skill.requiresLoS !== false;
+  }
+
+  if (!needsLoS) return [];
+
+  const blocked: BoardPos[] = [];
+  for (let y = 0; y < state.boardSize; y++) {
+    for (let x = 0; x < state.boardSize; x++) {
+      const pos = { x, y };
+      const dist = manhattan(unit.pos, pos);
+      if (dist < minRange || dist > maxRange) continue;
+      if (!hasLineOfSight(state, unit.pos, pos)) {
+        blocked.push(pos);
+      }
+    }
+  }
+  return blocked;
 }
 
 /**
@@ -694,7 +877,7 @@ export function applyZeliosAction(
     const reachable = getAvailableMoves(state, unit);
     if (!reachable.some((p) => samePos(p, action.to))) return prevState;
 
-    const cost = getMoveCost(unit, action.to);
+    const cost = getMoveCost(unit, action.to, state);
     const straight = isStraightLine(unit.pos, action.to);
     const dist = manhattan(unit.pos, action.to);
     const dir = stepToDirection(unit.pos, action.to);

@@ -363,6 +363,7 @@ export function buildDaxAllyUnit(playerLevel = 1): ZeliosUnit {
         damageType: "magical",
         targetKind: "ally",
         aoeShape: "single",
+        requiresLoS: false,
         effect: { type: "shield_heal", shield: 22, heal: 12 },
       },
     ],

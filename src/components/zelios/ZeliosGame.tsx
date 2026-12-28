@@ -14,6 +14,7 @@ import {
   Heart,
   PawPrint,
   RotateCcw,
+  ScanSearch,
   Shield,
   SkipForward,
   Sparkles,
@@ -51,6 +52,7 @@ import {
   getActiveUnit,
   getAvailableMoves,
   getBasicAttackTargets,
+  getBlockedLoSTiles,
   getPetTargets,
   getRangeFootprintTiles,
   getSkillTargets,
@@ -65,6 +67,7 @@ import type {
 } from "@/src/zelios/types";
 import { ZeliosCanvas } from "./ZeliosCanvas";
 import { ZeliosWorkshopModal } from "./ZeliosWorkshopModal";
+import { ZeliosUnitInspector } from "./ZeliosUnitInspector";
 
 interface ZeliosGameProps {
   profile?: Record<string, unknown> | null;
@@ -96,6 +99,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [openModal, setOpenModal] = useState<
     "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | null
   >(null);
+  const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
 
   const soundRef = useRef(soundEnabled);
   useEffect(() => {
@@ -269,7 +273,10 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
       else if (key === "2") setMode("skill-1");
       else if (key === "p") setMode("pet");
       else if (key === "i") setShowItemBar((v) => !v);
-      else if (key === "e") executeAction({ type: "end_turn", unitId: activeUnit.id });
+      else if (key === "x") {
+        const enemy = match.units.find((u) => u.alive && u.team === "imperio");
+        if (enemy) setInspectedUnitId(enemy.id);
+      } else if (key === "e") executeAction({ type: "end_turn", unitId: activeUnit.id });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -285,6 +292,17 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     if (mode === "move" || mode === "item") return [];
     return getRangeFootprintTiles(match, activeUnit, mode);
   }, [match, activeUnit, isPlayerControlledTurn, mode]);
+
+  const blockedLoSTiles = useMemo(() => {
+    if (!match || !activeUnit || !isPlayerControlledTurn) return [];
+    if (mode === "move" || mode === "item" || mode === "pet") return [];
+    return getBlockedLoSTiles(match, activeUnit, mode);
+  }, [match, activeUnit, isPlayerControlledTurn, mode]);
+
+  const inspectedUnit = useMemo(() => {
+    if (!match || !inspectedUnitId) return null;
+    return match.units.find((u) => u.id === inspectedUnitId) || null;
+  }, [match, inspectedUnitId]);
 
   const targetTiles = useMemo(() => {
     if (!match || !activeUnit || !isPlayerControlledTurn) return [];
@@ -615,6 +633,19 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
+            onClick={() => {
+              const firstEnemy = match.units.find((u) => u.alive && u.team === "imperio");
+              setInspectedUnitId(firstEnemy?.id || activeUnit?.id || null);
+            }}
+            className="inline-flex items-center gap-1 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+            title="Escáner de Dax: ver fortalezas, debilidades y habilidades [X]"
+          >
+            <ScanSearch className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Escáner</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAutoPlay((v) => !v)}
             className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
               autoPlay
@@ -678,9 +709,12 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           if (!u) return null;
           const isAct = u.id === match.activeUnitId && u.alive;
           return (
-            <div
+            <button
               key={u.id}
-              className={`flex min-w-[118px] shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition ${
+              type="button"
+              onClick={() => setInspectedUnitId(u.id)}
+              title={`Inspeccionar a ${u.name} (debilidades y habilidades)`}
+              className={`flex min-w-[118px] shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition hover:brightness-110 ${
                 !u.alive
                   ? "border-white/5 bg-white/5 opacity-35"
                   : isAct
@@ -704,7 +738,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                   <span className="text-cyan-300">P:{u.pulso}</span>
                 </div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -717,6 +751,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             mode={mode}
             reachableMoves={reachableMoves}
             rangeFootprint={rangeFootprint}
+            blockedLoSTiles={blockedLoSTiles}
             targetTiles={targetTiles}
             hoveredTile={hoveredTile}
             preview={preview}
@@ -846,22 +881,23 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         ) : (
           <span className="truncate text-slate-400">
             {isPlayerControlledTurn && activeUnit
-              ? mode === "attack"
-                ? `Ataque: ${activeUnit.basicAttackName} · Alcance 1–${activeUnit.basicAttackRange} casillas · 0 Pulso`
-                : mode === "skill-0" || mode === "skill-1"
-                  ? (() => {
-                      const sk = activeUnit.skills[mode === "skill-0" ? 0 : 1];
-                      return sk
-                        ? `${sk.name} · Alcance ${sk.minRange}–${sk.maxRange} · ${sk.pulsoCost} Pulso${
-                            sk.aoeShape === "cross" ? " · Cruz AoE" : ""
-                          }`
-                        : "";
-                    })()
-                  : mode === "pet" && activeUnit.petSkill
-                    ? `${activeUnit.petSkill.emoji} ${activeUnit.petSkill.name} · Alcance Global · ${
-                        targetTiles.length
-                      } objetivo(s)`
-                    : `Turno de ${activeUnit.name} · Deriva ${activeUnit.deriva} · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso} · Tensión ${activeUnit.tension}/${activeUnit.maxTension}`
+              ? hoveredTile &&
+                blockedLoSTiles.some((p) => p.x === hoveredTile.x && p.y === hoveredTile.y)
+                ? "✕ Sin línea de visión (un obstáculo o unidad bloquea el tiro)"
+                : mode === "attack"
+                  ? `${activeUnit.basicAttackName} · Alc. 1–${activeUnit.basicAttackRange} · 0P · Requiere LdV`
+                  : mode === "skill-0" || mode === "skill-1"
+                    ? (() => {
+                        const sk = activeUnit.skills[mode === "skill-0" ? 0 : 1];
+                        return sk
+                          ? `${sk.name} · Alc. ${sk.minRange}–${sk.maxRange} · ${sk.pulsoCost}P · ${
+                              sk.requiresLoS === false ? "Ignora LdV" : "Requiere LdV"
+                            } · ${sk.description}`
+                          : "";
+                      })()
+                    : mode === "pet" && activeUnit.petSkill
+                      ? `${activeUnit.petSkill.emoji} ${activeUnit.petSkill.name} · ${activeUnit.petSkill.description}`
+                      : `Turno de ${activeUnit.name} · Toca una ficha arriba para escanear debilidades [X]`
               : autoPlay
                 ? "Auto-Batalla activa…"
                 : "Turno del Imperio…"}
@@ -1007,6 +1043,13 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           <span className="font-mono text-[9px] text-amber-200/80">[E]</span>
         </button>
       </div>
+
+      {/* Inspector de unidad y Escáner de Dax */}
+      <ZeliosUnitInspector
+        unit={inspectedUnit}
+        activeUnit={activeUnit}
+        onClose={() => setInspectedUnitId(null)}
+      />
     </div>
   );
 }

@@ -7,8 +7,10 @@ import {
   createZeliosBattle,
   getActiveUnit,
   getAvailableMoves,
+  findMovePath,
   getBasicAttackTargets,
   getRangeFootprintTiles,
+  hasLineOfSight,
 } from "../engine";
 import { chooseZeliosAiAction } from "../ai";
 
@@ -142,5 +144,36 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
     expect(skillFootprint.length).toBeGreaterThan(0);
 
     expect(getRangeFootprintTiles(state, active, "move")).toEqual([]);
+  });
+
+  it("bloquea movimiento y Línea de Visión (LdV) detrás de obstáculos estilo Dofus/Wakfu", () => {
+    const hero = makeMockHero("Libra");
+    const state = createZeliosBattle(ZELIOS_CHAPTERS[0], hero);
+    // Colocar un obstáculo justo entre (1,5) y (1,3) en (1,4)
+    state.tiles.push({
+      id: "test_wall",
+      kind: "cover",
+      pos: { x: 1, y: 4 },
+      intensity: 0,
+      turnsLeft: -1,
+      persistent: true,
+    });
+    const player = state.units.find((u) => u.isPlayerHero)!;
+    player.pos = { x: 1, y: 5 };
+    player.deriva = 3;
+
+    // La línea de visión hacia (1,3) debe estar bloqueada por el muro en (1,4)
+    expect(hasLineOfSight(state, { x: 1, y: 5 }, { x: 1, y: 3 })).toBe(false);
+    // Hacia un costado despejado (0,4) sí debe haber LdV
+    expect(hasLineOfSight(state, { x: 1, y: 5 }, { x: 0, y: 4 })).toBe(true);
+
+    // Con deriva 3 no alcanza a rodear el muro (evita teletransportarse a través del obstáculo)
+    expect(findMovePath(state, player, { x: 1, y: 3 })).toEqual([]);
+
+    // Con deriva 4, el pathfinding BFS rodea el muro sin pasar por (1,4)
+    player.deriva = 4;
+    const path = findMovePath(state, player, { x: 1, y: 3 });
+    expect(path.length).toBe(4);
+    expect(path.some((p) => p.x === 1 && p.y === 4)).toBe(false);
   });
 });

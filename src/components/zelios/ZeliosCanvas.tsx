@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { isStraightLine, manhattan, posKey, samePos } from "@/src/game/utils";
-import { getTileEffect } from "@/src/zelios/engine";
+import { findMovePath, getLineOfSightBlocker, getTileEffect } from "@/src/zelios/engine";
 import type {
   BoardPos,
   ZeliosInteractionMode,
@@ -16,6 +16,7 @@ interface ZeliosCanvasProps {
   mode: ZeliosInteractionMode;
   reachableMoves: BoardPos[];
   rangeFootprint: BoardPos[];
+  blockedLoSTiles: BoardPos[];
   targetTiles: BoardPos[];
   hoveredTile: BoardPos | null;
   preview: ZeliosPreview | null;
@@ -156,6 +157,7 @@ export function ZeliosCanvas({
   mode,
   reachableMoves,
   rangeFootprint,
+  blockedLoSTiles,
   targetTiles,
   hoveredTile,
   preview,
@@ -177,6 +179,7 @@ export function ZeliosCanvas({
     mode,
     reachableMoves,
     rangeFootprint,
+    blockedLoSTiles,
     targetTiles,
     hoveredTile,
     preview,
@@ -195,6 +198,7 @@ export function ZeliosCanvas({
       mode,
       reachableMoves,
       rangeFootprint,
+      blockedLoSTiles,
       targetTiles,
       hoveredTile,
       preview,
@@ -328,7 +332,7 @@ export function ZeliosCanvas({
         }
       }
     }
-  }, [state, mode, reachableMoves, rangeFootprint, targetTiles, hoveredTile, preview]);
+  }, [state, mode, reachableMoves, rangeFootprint, blockedLoSTiles, targetTiles, hoveredTile, preview]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -366,6 +370,7 @@ export function ZeliosCanvas({
           mode: curMode,
           reachableMoves: moves,
           rangeFootprint: footprint,
+          blockedLoSTiles: blockedLoS,
           targetTiles: targets,
           hoveredTile: hover,
           preview: prev,
@@ -411,6 +416,7 @@ export function ZeliosCanvas({
 
         const moveSet = new Set(moves.map(posKey));
         const rangeSet = new Set(footprint.map(posKey));
+        const blockedSet = new Set(blockedLoS.map(posKey));
         const targetSet = new Set(targets.map(posKey));
         const affectedSet = new Set((prev?.affectedTiles || []).map(posKey));
         const activeUnit = st.units.find((u) => u.id === st.activeUnitId && u.alive);
@@ -433,6 +439,7 @@ export function ZeliosCanvas({
             const isHovered = hover && samePos(hover, pos);
             const isMove = curMode === "move" && moveSet.has(key);
             const isInRange = curMode !== "move" && curMode !== "item" && rangeSet.has(key);
+            const isBlockedLoS = curMode !== "move" && curMode !== "item" && blockedSet.has(key);
             const isTarget = curMode !== "move" && curMode !== "item" && targetSet.has(key);
             const isAffected = affectedSet.has(key);
 
@@ -482,26 +489,45 @@ export function ZeliosCanvas({
             ctx.lineWidth = lw;
             ctx.stroke();
 
-            // 1) Capa de alcance completo del ataque/habilidad (footprint)
+            // 1) Capa de alcance completo del ataque/habilidad (con distinción LdV estilo Dofus/Wakfu)
             if (isInRange && !isTarget && !isAffected) {
               traceDiamond(ctx, cx, cy, m.tileW * 0.92, m.tileH * 0.92);
-              ctx.fillStyle = isAllySupportMode
-                ? "rgba(52, 211, 153, 0.12)"
-                : curMode === "pet"
-                  ? "rgba(167, 139, 250, 0.13)"
-                  : curMode === "attack"
-                    ? "rgba(251, 146, 60, 0.14)"
-                    : "rgba(244, 63, 94, 0.13)";
-              ctx.fill();
-              ctx.strokeStyle = isAllySupportMode
-                ? "rgba(52, 211, 153, 0.45)"
-                : curMode === "pet"
-                  ? "rgba(167, 139, 250, 0.48)"
-                  : curMode === "attack"
-                    ? "rgba(251, 146, 60, 0.55)"
-                    : "rgba(251, 113, 133, 0.48)";
-              ctx.lineWidth = 1.2;
-              ctx.stroke();
+              if (isBlockedLoS) {
+                ctx.fillStyle = "rgba(15, 23, 42, 0.56)";
+                ctx.fill();
+                ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                // Pequeña cruz tenue indicando Sin Línea de Visión
+                ctx.save();
+                ctx.strokeStyle = "rgba(248, 113, 113, 0.42)";
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(cx - 5, cy - 3);
+                ctx.lineTo(cx + 5, cy + 3);
+                ctx.moveTo(cx + 5, cy - 3);
+                ctx.lineTo(cx - 5, cy + 3);
+                ctx.stroke();
+                ctx.restore();
+              } else {
+                ctx.fillStyle = isAllySupportMode
+                  ? "rgba(52, 211, 153, 0.12)"
+                  : curMode === "pet"
+                    ? "rgba(167, 139, 250, 0.13)"
+                    : curMode === "attack"
+                      ? "rgba(251, 146, 60, 0.14)"
+                      : "rgba(244, 63, 94, 0.13)";
+                ctx.fill();
+                ctx.strokeStyle = isAllySupportMode
+                  ? "rgba(52, 211, 153, 0.45)"
+                  : curMode === "pet"
+                    ? "rgba(167, 139, 250, 0.48)"
+                    : curMode === "attack"
+                      ? "rgba(251, 146, 60, 0.55)"
+                      : "rgba(251, 113, 133, 0.48)";
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+              }
             }
 
             // 2) Overlay de movimiento o blanco válido
@@ -584,21 +610,75 @@ export function ZeliosCanvas({
           }
         }
 
-        // Trayectoria de movimiento + indicador de Inercia
+        // Trayectoria real BFS de movimiento (rodeando obstáculos) + Inercia
         if (curMode === "move" && activeUnit && hover && moveSet.has(posKey(hover))) {
-          const from = gridToScreen(activeUnit.pos.x, activeUnit.pos.y, m);
-          const to = gridToScreen(hover.x, hover.y, m);
-          const inertia =
-            isStraightLine(activeUnit.pos, hover) && manhattan(activeUnit.pos, hover) >= 2;
-          ctx.save();
-          ctx.beginPath();
-          ctx.setLineDash([5, 5]);
-          ctx.moveTo(from.cx, from.cy - 4);
-          ctx.lineTo(to.cx, to.cy - 4);
-          ctx.strokeStyle = inertia ? "#38bdf8" : "rgba(226, 232, 240, 0.7)";
-          ctx.lineWidth = inertia ? 2.5 : 1.8;
-          ctx.stroke();
-          ctx.restore();
+          const path = findMovePath(st, activeUnit, hover);
+          if (path.length > 0) {
+            const inertia =
+              isStraightLine(activeUnit.pos, hover) &&
+              path.length === manhattan(activeUnit.pos, hover) &&
+              path.length >= 2;
+            ctx.save();
+            ctx.beginPath();
+            const start = gridToScreen(activeUnit.pos.x, activeUnit.pos.y, m);
+            ctx.moveTo(start.cx, start.cy - 4);
+            for (const step of path) {
+              const pt = gridToScreen(step.x, step.y, m);
+              ctx.lineTo(pt.cx, pt.cy - 4);
+            }
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = inertia ? "#38bdf8" : "#e2e8f0";
+            ctx.lineWidth = inertia ? 2.8 : 2.2;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            for (const step of path) {
+              const pt = gridToScreen(step.x, step.y, m);
+              ctx.fillStyle = inertia ? "#38bdf8" : "#f8fafc";
+              ctx.beginPath();
+              ctx.arc(pt.cx, pt.cy - 4, 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+
+        // Rayo visual de Línea de Visión bloqueada (estilo Dofus/Wakfu)
+        if (
+          curMode !== "move" &&
+          curMode !== "item" &&
+          curMode !== "pet" &&
+          activeUnit &&
+          hover &&
+          blockedSet.has(posKey(hover))
+        ) {
+          const blocker = getLineOfSightBlocker(st, activeUnit.pos, hover);
+          if (blocker) {
+            const from = gridToScreen(activeUnit.pos.x, activeUnit.pos.y, m);
+            const mid = gridToScreen(blocker.x, blocker.y, m);
+            const to = gridToScreen(hover.x, hover.y, m);
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(from.cx, from.cy - 10);
+            ctx.lineTo(mid.cx, mid.cy - 10);
+            ctx.strokeStyle = "rgba(251, 146, 60, 0.8)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.moveTo(mid.cx, mid.cy - 10);
+            ctx.lineTo(to.cx, to.cy - 10);
+            ctx.strokeStyle = "rgba(248, 113, 113, 0.65)";
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = "#ef4444";
+            ctx.font = "900 13px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("✕", mid.cx, mid.cy - 20);
+            ctx.restore();
+          }
         }
 
         // Ondas de impacto (shockwaves) — con protección anti-radio negativo

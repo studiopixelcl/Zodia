@@ -30,6 +30,8 @@ export interface ZeliosSkill {
   damageType: "physical" | "magical";
   targetKind: "enemy" | "ally" | "any_tile";
   aoeShape: "single" | "cross";
+  /** Estilo Dofus/Wakfu: si false, el ataque/hechizo ignora la Línea de Visión (por defecto true). */
+  requiresLoS?: boolean;
   hits?: number;
   critBonus?: number;
   effect?: {
