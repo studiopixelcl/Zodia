@@ -119,6 +119,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [openModal, setOpenModal] = useState<
     "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | null
   >(null);
+  const [hubView, setHubView] = useState<"menu" | "campana">("menu");
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
   const [setupUnitId, setSetupUnitId] = useState<string>("zelios-player");
 
@@ -459,196 +460,308 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     : [];
 
   // =========================================================================
-  // VISTA 1: HUB DE CAPÍTULOS + EQUIPO COMPARTIDO DE CHRONICLES
+  // VISTA 1: MENÚ PRINCIPAL ESTILO SMASH BROS ULTIMATE + SUBMENÚ CAMPAÑA
   // =========================================================================
   if (!match) {
+    const nextPendingChapter =
+      ZELIOS_CHAPTERS.find((c) => !clearedIds.includes(c.id)) || ZELIOS_CHAPTERS[0];
+
     return (
       <div className="h-full w-full overflow-y-auto overscroll-contain text-slate-100">
-        <div className="mx-auto w-full max-w-6xl space-y-5 px-3.5 py-4 pb-12 sm:px-5 sm:py-5">
-        {/* Banner principal Zelios (sin overflow-hidden para evitar recortes en iPhone/Safari) */}
-        <div className="relative rounded-3xl border border-cyan-400/35 bg-gradient-to-br from-[#071a2d] via-[#091224] to-[#12091c] p-4 shadow-2xl sm:p-6">
-          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
-            <div className="absolute -right-14 -top-14 h-52 w-52 rounded-full bg-cyan-500/15 blur-3xl" />
-          </div>
-          <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
-              <div
-                className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border-2 bg-black/70 p-1 ${elemMeta.border}`}
-              >
-                {isValidImageUrl(String(hero?.avatarUrl || "")) ? (
-                  <img
-                    src={String(hero.avatarUrl)}
-                    alt=""
-                    className="h-full w-full rounded-xl object-cover"
-                  />
-                ) : (
-                  <img
-                    src={getZodiacIcon(heroSign)}
-                    alt=""
-                    className="h-full w-full object-contain p-1.5"
-                  />
-                )}
-                <span className="absolute -bottom-1 -right-1 rounded-md bg-cyan-400 px-1.5 py-[1px] font-mono text-[9px] font-black text-black">
-                  Lv.{Number(hero?.level || 1)}
-                </span>
-              </div>
-
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-cyan-200">
-                    Zelios · Fase 1
-                  </span>
-                  <span className={`text-xs font-semibold ${elemMeta.text}`}>
-                    {heroSign} · {heroElem}
+        <div className="mx-auto w-full max-w-5xl space-y-5 px-3.5 py-4 pb-12 sm:px-5 sm:py-5">
+          {/* Cinta compacta del Héroe (Sintonizador Astral) */}
+          <div className="relative rounded-3xl border border-cyan-400/35 bg-gradient-to-r from-[#071a2d] via-[#091224] to-[#130a24] p-4 shadow-2xl sm:px-6 sm:py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <div
+                  className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl border-2 bg-black/70 p-0.5 ${elemMeta.border}`}
+                >
+                  {isValidImageUrl(String(hero?.avatarUrl || "")) ? (
+                    <img
+                      src={String(hero.avatarUrl)}
+                      alt=""
+                      className="h-full w-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={getZodiacIcon(heroSign)}
+                      alt=""
+                      className="h-full w-full object-contain p-1"
+                    />
+                  )}
+                  <span className="absolute -bottom-0.5 -right-0.5 rounded-md bg-cyan-400 px-1.5 py-[1px] font-mono text-[9px] font-black text-black">
+                    Nv.{Number(hero?.level || 1)}
                   </span>
                 </div>
-                <h1 className="mt-1 text-xl font-bold tracking-wide text-white sm:text-2xl">
-                  {String(hero?.name || "Zelio Elegido")}
-                </h1>
-                <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
-                  <span className="inline-flex items-center gap-1">
-                    <Coins className="h-3.5 w-3.5 text-amber-400" />
-                    {Number(hero?.polvoEstelar || 0)} Polvo
-                  </span>
-                  <span>HP {totals.maxHp}</span>
-                  <span>ATQ {Math.max(totals.patk, totals.matk)}</span>
-                  <span>DEF {totals.pdef}</span>
-                  <span>VEL {totals.spd}</span>
+
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ElementIcon element={heroElem} size={18} className="border border-white/20" />
+                    <span className={`text-xs font-bold ${elemMeta.text}`}>
+                      {heroSign} · {heroElem}
+                    </span>
+                  </div>
+                  <h1 className="text-lg font-black tracking-wide text-white sm:text-xl">
+                    {String(hero?.name || "Zelio Elegido")}
+                  </h1>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[11px] font-medium text-slate-300">
+                    <span>HP {totals.maxHp}</span>
+                    <span>ATQ {Math.max(totals.patk, totals.matk)}</span>
+                    <span>DEF {totals.pdef}</span>
+                    <span>VEL {totals.spd}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 font-mono text-sm font-black text-amber-300">
+                  <Coins className="h-4 w-4" />
+                  {Number(hero?.polvoEstelar || 0)}
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Accesos directos grandes y cómodos: Taller de Dax + Habilidades + Mascotas */}
-            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
+          {hubView === "menu" ? (
+            /* GRID ASIMÉTRICO ESTILO SMASH BROS ULTIMATE */
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-12">
+              {/* PANEL GIGANTE PRINCIPAL: CAMPAÑA */}
               <button
                 type="button"
-                onClick={() => setOpenModal("workshop-equip")}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/60 bg-cyan-500/20 px-4 py-2.5 text-xs font-extrabold text-cyan-100 transition hover:bg-cyan-500/30 active:scale-[0.98]"
+                onClick={() => setHubView("campana")}
+                className="group relative flex min-h-[195px] flex-col justify-between overflow-hidden rounded-3xl border-2 border-cyan-300/70 bg-gradient-to-br from-[#072c4a] via-[#0c1d3d] to-[#1a0d36] p-6 text-left shadow-2xl shadow-cyan-500/15 transition-all hover:scale-[1.01] hover:border-cyan-200 active:scale-[0.99] md:col-span-7 md:row-span-2 md:min-h-[300px]"
               >
-                <Backpack className="h-4 w-4 text-cyan-300" /> Inventario
+                <img
+                  src="/zodia/assets/zelios/reina-kormin.jpg"
+                  alt=""
+                  className="pointer-events-none absolute -bottom-8 -right-8 h-52 w-52 rounded-full object-cover opacity-20 mix-blend-lighten transition-transform duration-500 group-hover:scale-110"
+                />
+                <div className="relative z-10 flex items-center justify-between">
+                  <span className="rounded-full border border-cyan-300/50 bg-cyan-400/20 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-cyan-100">
+                    Historia Principal
+                  </span>
+                  <span className="font-mono text-xs font-black text-amber-300">
+                    {clearedIds.length} / {ZELIOS_CHAPTERS.length} Capítulos
+                  </span>
+                </div>
+
+                <div className="relative z-10 mt-6">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-400/25 text-cyan-200">
+                      <Swords className="h-6 w-6" />
+                    </div>
+                    <h2 className="text-3xl font-black uppercase tracking-wider text-white sm:text-4xl">
+                      Campaña
+                    </h2>
+                  </div>
+                  <p className="mt-2 max-w-md text-xs leading-relaxed text-cyan-100/85 sm:text-sm">
+                    Combate táctico por turnos inspirado en <em>Crónicas de Zodia</em>. Siguiente misión:{" "}
+                    <strong className="text-white">{nextPendingChapter.title}</strong>.
+                  </p>
+                  <div className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 px-4 py-2 text-xs font-black uppercase tracking-wider text-black">
+                    Entrar a Misiones <ChevronRight className="h-4 w-4" />
+                  </div>
+                </div>
               </button>
+
+              {/* PANEL SECUNDARIO: TALLER DE DAX */}
               <button
                 type="button"
                 onClick={() => setOpenModal("workshop-upgrade")}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-amber-400/60 bg-amber-500/20 px-4 py-2.5 text-xs font-extrabold text-amber-100 transition hover:bg-amber-500/30 active:scale-[0.98]"
+                className="group relative flex min-h-[140px] flex-col justify-between overflow-hidden rounded-3xl border-2 border-amber-400/55 bg-gradient-to-br from-[#2a1b08] via-[#1c1512] to-[#0a1122] p-5 text-left transition-all hover:scale-[1.01] hover:border-amber-300 active:scale-[0.99] md:col-span-5"
               >
-                <Hammer className="h-4 w-4 text-amber-300" /> Taller Dax
+                <img
+                  src="/zodia/assets/zelios/dax.jpg"
+                  alt=""
+                  className="pointer-events-none absolute -bottom-4 -right-4 h-32 w-32 rounded-full object-cover opacity-25 transition-transform duration-500 group-hover:scale-110"
+                />
+                <div className="relative z-10 flex items-center gap-2 text-amber-300">
+                  <Hammer className="h-5 w-5" />
+                  <span className="text-[10px] font-black uppercase tracking-widest">Arquitecto</span>
+                </div>
+                <div className="relative z-10">
+                  <h3 className="text-2xl font-black uppercase tracking-wide text-white">
+                    Taller de Dax
+                  </h3>
+                  <p className="mt-1 text-xs text-amber-100/80">
+                    Fabrica planos, mejora armas (+1 a +10) y forja reliquias.
+                  </p>
+                </div>
               </button>
+
+              {/* PANEL SECUNDARIO: INVENTARIO */}
+              <button
+                type="button"
+                onClick={() => setOpenModal("workshop-equip")}
+                className="group relative flex min-h-[140px] flex-col justify-between overflow-hidden rounded-3xl border-2 border-sky-400/50 bg-gradient-to-br from-[#082438] via-[#0b162a] to-[#050c19] p-5 text-left transition-all hover:scale-[1.01] hover:border-sky-300 active:scale-[0.99] md:col-span-5"
+              >
+                <div className="flex items-center justify-between text-sky-300">
+                  <span className="inline-flex items-center gap-2">
+                    <Backpack className="h-5 w-5" />
+                    <span className="text-[10px] font-black uppercase tracking-widest">Equipo</span>
+                  </span>
+                  <span className="rounded-lg bg-sky-500/20 px-2 py-0.5 font-mono text-[11px] font-bold">
+                    {Array.isArray(hero?.inventory) ? hero.inventory.length : 0} piezas
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-2xl font-black uppercase tracking-wide text-white">
+                    Inventario
+                  </h3>
+                  <p className="mt-1 text-xs text-sky-100/80">
+                    Equipa y compara tu arma, armadura y reliquia compartida.
+                  </p>
+                </div>
+              </button>
+
+              {/* FILA INFERIOR: 3 SUBMENÚS LIMPIOS */}
               <button
                 type="button"
                 onClick={() => setOpenModal("skills")}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-sky-400/50 bg-sky-500/15 px-4 py-2.5 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25 active:scale-[0.98]"
+                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-indigo-400/45 bg-gradient-to-br from-indigo-950/75 to-[#081020] p-4 text-left transition hover:border-indigo-300 active:scale-[0.99] md:col-span-4"
               >
-                <Sparkles className="h-4 w-4" /> Habilidades
+                <div className="flex items-center justify-between text-indigo-300">
+                  <Sparkles className="h-5 w-5" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider">
+                    {equippedSkills.length} activas
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-black uppercase tracking-wide text-white">
+                    Habilidades
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-indigo-100/75">
+                    Configura hechizos y técnicas de tu signo.
+                  </p>
+                </div>
               </button>
+
               <button
                 type="button"
                 onClick={() => setOpenModal("pets")}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-violet-400/50 bg-violet-500/15 px-4 py-2.5 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25 active:scale-[0.98]"
+                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-violet-400/45 bg-gradient-to-br from-violet-950/75 to-[#081020] p-4 text-left transition hover:border-violet-300 active:scale-[0.99] md:col-span-4"
               >
-                <PawPrint className="h-4 w-4" /> Mascotas
+                <div className="flex items-center justify-between text-violet-300">
+                  <PawPrint className="h-5 w-5" />
+                  {activePet && (
+                    <span className="truncate text-[10px] font-bold">
+                      {String(activePet.emoji || "🐾")} {String(activePet.name)}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-lg font-black uppercase tracking-wide text-white">
+                    Mascotas
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-violet-100/75">
+                    Compañeros astrales y alquimia de pociones.
+                  </p>
+                </div>
               </button>
+
               <button
                 type="button"
                 onClick={() => setOpenModal("sandbox")}
-                className="col-span-2 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-fuchsia-400/50 bg-fuchsia-500/15 px-4 py-2.5 text-xs font-extrabold text-fuchsia-100 transition hover:bg-fuchsia-500/25 active:scale-[0.98] sm:col-span-1"
+                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-fuchsia-400/45 bg-gradient-to-br from-fuchsia-950/65 to-[#081020] p-4 text-left transition hover:border-fuchsia-300 active:scale-[0.99] md:col-span-4"
               >
-                <FlaskConical className="h-4 w-4 text-fuchsia-300" /> Laboratorio
+                <div className="flex items-center justify-between text-fuchsia-300">
+                  <FlaskConical className="h-5 w-5" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider">7×7 · 8×8 · 9×9</span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-black uppercase tracking-wide text-white">
+                    Laboratorio
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-fuchsia-100/75">
+                    Entorno libre para probar builds y enemigos.
+                  </p>
+                </div>
               </button>
             </div>
-          </div>
-
-          <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-[11px] text-slate-300">
-            <span className="font-semibold text-cyan-300">Equipo sincronizado con Crónicas:</span>
-            {equippedSkills.slice(0, 2).map((sk, i) => (
-              <span
-                key={i}
-                className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-slate-200"
-              >
-                ✦ {String(sk?.name || `Técnica ${i + 1}`)}
-              </span>
-            ))}
-            {activePet && (
-              <span className="rounded-lg border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-200">
-                {String(activePet.emoji || "🐾")} {String(activePet.name)}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Capítulos de la Historia (Crónicas de Zodia) */}
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-widest text-cyan-200">
-              Campaña · Crónicas de Zodia
-            </h2>
-            <span className="text-xs text-slate-400">
-              {clearedIds.length} / {ZELIOS_CHAPTERS.length} completados
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-            {ZELIOS_CHAPTERS.map((chapter) => {
-              const cleared = clearedIds.includes(chapter.id);
-              return (
-                <div
-                  key={chapter.id}
-                  className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#070f1d]/90 p-4 transition hover:border-cyan-400/50 hover:bg-[#0a162b]"
+          ) : (
+            /* SUBMENÚ: CAMPAÑA · CAPÍTULOS DE LA HISTORIA */
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHubView("menu")}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:border-cyan-400/50 hover:bg-cyan-500/15"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                        Capítulo {chapter.number} · Nv.{chapter.recommendedLevel}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${DIFF_COLORS[chapter.difficulty]}`}
-                      >
-                        {chapter.difficulty}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-2 flex items-center gap-2 text-base font-bold text-white group-hover:text-cyan-200">
-                      <span>{chapter.title}</span>
-                      {cleared && (
-                        <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
-                      )}
-                    </h3>
-                    <p className="text-[11px] font-medium text-cyan-300/80">{chapter.location}</p>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-300">{chapter.excerpt}</p>
-
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {chapter.enemies.map((e) => (
-                        <span
-                          key={e.id}
-                          className="rounded-md border border-rose-400/25 bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-200"
-                        >
-                          {e.isBoss ? "♛ " : ""}
-                          {e.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-                    <div className="text-[10px] text-slate-300">
-                      <span className="font-bold text-cyan-300">+{chapter.rewards.exp} EXP</span> ·{" "}
-                      <span className="font-bold text-amber-300">
-                        +{chapter.rewards.polvoEstelar} ✦
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => startChapter(chapter)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-3.5 py-2 text-xs font-extrabold uppercase tracking-wider text-black transition hover:brightness-110"
-                    >
-                      Desplegar <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <ArrowLeft className="h-4 w-4" /> Menú Zelios
+                </button>
+                <div className="text-right">
+                  <h2 className="text-sm font-black uppercase tracking-widest text-cyan-200">
+                    Campaña · Crónicas de Zodia
+                  </h2>
+                  <span className="text-xs text-slate-400">
+                    {clearedIds.length} / {ZELIOS_CHAPTERS.length} completados
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+                {ZELIOS_CHAPTERS.map((chapter) => {
+                  const cleared = clearedIds.includes(chapter.id);
+                  return (
+                    <div
+                      key={chapter.id}
+                      className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#070f1d]/90 p-4 transition hover:border-cyan-400/50 hover:bg-[#0a162b]"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                            Capítulo {chapter.number} · Nv.{chapter.recommendedLevel}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${DIFF_COLORS[chapter.difficulty]}`}
+                          >
+                            {chapter.difficulty}
+                          </span>
+                        </div>
+
+                        <h3 className="mt-2 flex items-center gap-2 text-base font-bold text-white group-hover:text-cyan-200">
+                          <span>{chapter.title}</span>
+                          {cleared && (
+                            <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
+                          )}
+                        </h3>
+                        <p className="text-[11px] font-medium text-cyan-300/80">{chapter.location}</p>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-300">{chapter.excerpt}</p>
+
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {chapter.enemies.map((e) => (
+                            <span
+                              key={e.id}
+                              className="rounded-md border border-rose-400/25 bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-200"
+                            >
+                              {e.isBoss ? "♛ " : ""}
+                              {e.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
+                        <div className="text-[10px] text-slate-300">
+                          <span className="font-bold text-cyan-300">+{chapter.rewards.exp} EXP</span> ·{" "}
+                          <span className="font-bold text-amber-300">
+                            +{chapter.rewards.polvoEstelar} ✦
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => startChapter(chapter)}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-3.5 py-2 text-xs font-extrabold uppercase tracking-wider text-black transition hover:brightness-110"
+                        >
+                          Desplegar <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
         {/* Taller de Dax (Equipo, Mejora y Fabricación) + Modales compartidos de Chronicles */}
         {(openModal === "workshop-equip" ||

@@ -221,8 +221,17 @@ export function ZeliosVictoryModal({
         </div>
 
         <div className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-cyan-300/40 bg-gradient-to-b from-[#0b1b33] via-[#070f1e] to-[#040812] text-slate-100 shadow-2xl">
-          {/* Header triunfal */}
+          {/* Header triunfal con botón directo para cerrar y volver al menú */}
           <div className="relative shrink-0 border-b border-white/10 px-5 pb-4 pt-5 text-center">
+            <button
+              type="button"
+              onClick={onCloseToChapters}
+              className="absolute right-3.5 top-3.5 flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-slate-200 transition hover:border-cyan-400/50 hover:bg-cyan-500/20 hover:text-white"
+              title="Volver al menú"
+              aria-label="Volver al menú"
+            >
+              <X className="h-5 w-5" />
+            </button>
             <div
               className={`mx-auto mb-2.5 flex h-16 w-16 items-center justify-center rounded-3xl border-2 ${
                 hasLegendary
@@ -423,12 +432,19 @@ export function ZeliosVictoryModal({
             })()}
           </div>
 
-          {/* Botonera inferior */}
-          <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-white/10 bg-[#050b16] p-4 sm:flex sm:flex-wrap sm:justify-between">
+          {/* Botonera inferior: siempre incluye Menú */}
+          <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-white/10 bg-[#050b16] p-4 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+            <button
+              type="button"
+              onClick={onCloseToChapters}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/15"
+            >
+              <X className="h-3.5 w-3.5" /> Menú
+            </button>
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/15"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/15"
             >
               <RotateCcw className="h-3.5 w-3.5" /> Reintentar
             </button>
@@ -439,21 +455,13 @@ export function ZeliosVictoryModal({
             >
               <Hammer className="h-3.5 w-3.5" /> Taller Dax
             </button>
-            {nextChapterTitle && onNextChapter ? (
+            {nextChapterTitle && onNextChapter && (
               <button
                 type="button"
                 onClick={onNextChapter}
                 className="col-span-2 inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 px-4 py-2 text-xs font-black uppercase tracking-wider text-black hover:brightness-110 sm:col-span-1"
               >
                 Siguiente Capítulo <ChevronRight className="h-4 w-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onCloseToChapters}
-                className="col-span-2 inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 px-4 py-2 text-xs font-black uppercase tracking-wider text-black hover:brightness-110 sm:col-span-1"
-              >
-                Capítulos <ChevronRight className="h-4 w-4" />
               </button>
             )}
           </div>
