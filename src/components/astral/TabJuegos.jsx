@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { TabLudoAstral } from './TabLudoAstral';
 import { ChroniclesGame } from './rpg/ChroniclesGame';
 import { ZodiaArenaOverlay } from '../arena/ZodiaArenaOverlay';
+import { ZeliosOverlay } from '../zelios/ZeliosOverlay';
 import { getOrCreateHeroProfile, ZODIAC_HERO_CLASSES, ELEMENTAL_AFFINITIES, getZodiacIcon, isValidImageUrl } from './rpg/rpg-data';
 import { Dices, Sparkles, Gamepad2, Trophy, Star, Sword, Shield, ChevronRight, Zap, Coins, Swords, ExternalLink } from 'lucide-react';
 
@@ -41,6 +42,19 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
       <ZodiaArenaOverlay
         playerName={profile?.nombre_actual || profile?.user_name || ''}
         onBack={() => handleSelectGame(null)}
+      />
+    );
+  }
+
+  if (activeGame === 'zelios') {
+    return (
+      <ZeliosOverlay
+        profile={profile}
+        onHeroUpdated={() => setHero(getOrCreateHeroProfile(profile))}
+        onBack={() => {
+          handleSelectGame(null);
+          setHero(getOrCreateHeroProfile(profile));
+        }}
       />
     );
   }
@@ -198,10 +212,56 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
       <div>
         <h3 className="mystic-font text-lg text-white mb-4 pl-2 flex items-center justify-between">
           <span>Selecciona un Desafío</span>
-          <span className="text-xs text-cyan-400 font-normal">3 Disponibles</span>
+          <span className="text-xs text-cyan-400 font-normal">4 Disponibles</span>
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* -1. ZELIOS · Crónicas Tácticas (FUSIÓN ARENA + CHRONICLES) */}
+          <div className="glass-panel p-6 border-2 border-cyan-300/70 hover:border-cyan-200 transition-all group relative overflow-hidden bg-gradient-to-br from-[#062238] via-[#0b132b] to-[#1a0b2e] flex flex-col justify-between shadow-xl shadow-cyan-500/20 sm:col-span-2">
+            <div className="absolute -right-14 -top-14 w-52 h-52 bg-cyan-400/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -left-12 -bottom-12 w-44 h-44 bg-violet-500/15 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute top-3 right-3 bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-300 text-black text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-widest shadow-md">
+              NUEVO · FASE 1
+            </div>
+
+            <div className="relative z-10">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-violet-500/25 border border-cyan-300/50 flex items-center justify-center mb-3.5 text-cyan-200 group-hover:scale-105 transition-transform shadow-lg shadow-cyan-500/25">
+                <Sparkles size={24} />
+              </div>
+              <h4 className="mystic-font text-xl text-white font-bold mb-1.5 group-hover:text-cyan-200 transition-colors">
+                ZELIOS · CRÓNICAS TÁCTICAS
+              </h4>
+              <p className="text-xs text-gray-200 font-light leading-relaxed mb-4">
+                El tablero táctico 7×7 de Zodia Arena fusionado con tu héroe, inventario, forja, habilidades y mascota de Chronicles. Lucha junto a Dax contra la Reina Kormin y el Zodia Corrupto en 5 capítulos inspirados en Crónicas de Zodia.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-1.5 mb-4 text-[10px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-200 border border-cyan-400/30">Tablero 7×7</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/30">Inventario Compartido</span>
+                <span className="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-200 border border-violet-400/30">Dax + Mascota</span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-200 border border-rose-400/30">5 Capítulos</span>
+              </div>
+            </div>
+
+            <div className="relative z-10 flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectGame('zelios')}
+                className="flex-1 py-3 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:brightness-110 transition-all"
+              >
+                <Sparkles size={16} /> JUGAR ZELIOS
+              </button>
+              <a
+                href="/zodia/zelios"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sm:w-auto px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-cyan-300/30 text-cyan-200 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all"
+                title="Abrir Zelios en pantalla completa"
+              >
+                <ExternalLink size={14} /> Pantalla completa
+              </a>
+            </div>
+          </div>
           {/* 0. Zodia Arena — Trama Astral (NUEVO TÁCTICO 7x7 / LIVE) */}
           <div className="glass-panel p-6 border-2 border-cyan-400/60 hover:border-cyan-300 transition-all group relative overflow-hidden bg-gradient-to-br from-[#071525] via-[#0a1020] to-black/95 flex flex-col justify-between shadow-xl shadow-cyan-500/15 sm:col-span-2">
             <div className="absolute -right-12 -top-12 w-44 h-44 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />

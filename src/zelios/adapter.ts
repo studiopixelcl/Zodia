@@ -1,0 +1,383 @@
+import {
+  ALCHEMY_CONSUMABLES_CATALOG,
+  ELEMENTAL_AFFINITIES,
+  ZODIAC_HERO_CLASSES,
+  extractProfilePhoto,
+  getEquippedSkills,
+  getHeroActivePet,
+} from "@/src/components/astral/rpg/rpg-data";
+import { calculateHeroTotalStats } from "@/src/components/astral/rpg/rpg-engine";
+import type {
+  ZeliosConsumableSlot,
+  ZeliosElement,
+  ZeliosPetSkill,
+  ZeliosSkill,
+  ZeliosUnit,
+} from "./types";
+
+const MELEE_SIGNS = new Set(["Aries", "Tauro", "Leo", "Escorpio", "Capricornio"]);
+
+function toValidElement(el?: string): ZeliosElement {
+  if (el === "Fuego" || el === "Tierra" || el === "Aire" || el === "Agua") return el;
+  return "Aire";
+}
+
+function shortenLabel(name: string): string {
+  const words = name.trim().split(/\s+/);
+  if (words[0].length >= 4 && words[0].length <= 11) return words[0];
+  return name.slice(0, 11);
+}
+
+/**
+ * Convierte cualquier habilidad del árbol de Chronicles of the Zodia
+ * en una habilidad táctica compatible con el tablero 7x7 de Zelios.
+ */
+export function adaptChroniclesSkill(raw: Record<string, unknown>, signName: string, index: number): ZeliosSkill {
+  const name = String(raw?.name || `Técnica ${index + 1}`);
+  const desc = String(raw?.desc || "Canaliza energía Zodia contra el objetivo.");
+  const damageType: "physical" | "magical" = raw?.damageType === "magical" ? "magical" : "physical";
+  const multiplier = typeof raw?.multiplier === "number" ? raw.multiplier : 1.35;
+  const eff = (raw?.effect && typeof raw.effect === "object")
+    ? (raw.effect as Record<string, unknown>)
+    : null;
+  const effType = String(eff?.type || "");
+
+  const isMelee = MELEE_SIGNS.has(signName);
+  const isSupportOnly = effType === "shield_heal" || effType === "shield" && multiplier <= 1.15;
+  const isAoe =
+    effType === "burn" ||
+    effType === "poison_burst" ||
+    effType === "crowd_control" ||
+    index === 1 && !isSupportOnly;
+
+  const pulsoCost = Math.max(1, Math.min(3, Number(raw?.etherCost || 2)));
+  const maxRange = isSupportOnly ? 3 : isMelee ? 2 : 4;
+
+  let mappedEffect: ZeliosSkill["effect"] | undefined;
+  if (effType === "burn" || effType === "lifesteal_burn") {
+    mappedEffect = { type: "burn", turns: 2, dot: Math.max(4, Math.round(Number(eff?.dot || 18) * 0.28)) };
+  } else if (effType === "poison" || effType === "poison_burst" || effType === "crowd_control") {
+    mappedEffect = { type: "poison", turns: 2, dot: Math.max(4, Math.round(Number(eff?.dot || 18) * 0.28)) };
+  } else if (effType === "shield_heal") {
+    mappedEffect = {
+      type: "shield_heal",
+      heal: Math.max(14, Math.round(Number(eff?.heal || 100) * 0.22)),
+      shield: Math.max(10, Math.round(Number(eff?.shield || 80) * 0.18)),
+    };
+  } else if (effType === "shield") {
+    mappedEffect = {
+      type: "shield",
+      shield: Math.max(12, Math.round(Number(eff?.value || 120) * 0.16)),
+      heal: eff?.heal ? Math.max(8, Math.round(Number(eff.heal) * 0.2)) : 0,
+    };
+  } else if (effType === "lifesteal") {
+    mappedEffect = { type: "lifesteal", ratio: typeof eff?.ratio === "number" ? eff.ratio : 0.45 };
+  } else if (effType === "debuff_def") {
+    mappedEffect = { type: "debuff_def", turns: 2 };
+  } else if (effType === "slow_atk") {
+    mappedEffect = { type: "slow_atk", turns: 2 };
+  } else if (effType === "stun") {
+    mappedEffect = { type: "stun", chance: typeof eff?.chance === "number" ? eff.chance : 0.45 };
+  } else if (effType === "evasion") {
+    mappedEffect = { type: "evasion", turns: 2 };
+  } else if (effType === "buff_atk") {
+    mappedEffect = { type: "buff_atk", turns: 2 };
+  } else if (isMelee && index === 0) {
+    mappedEffect = { type: "push" };
+  } else {
+    mappedEffect = { type: "overcharge", turns: 2 };
+  }
+
+  return {
+    id: String(raw?.id || `skill_${signName}_${index}`),
+    name,
+    shortLabel: shortenLabel(name),
+    description: desc,
+    pulsoCost,
+    minRange: isSupportOnly ? 0 : 1,
+    maxRange,
+    cooldown: index === 0 ? 1 : 2,
+    multiplier,
+    damageType,
+    targetKind: isSupportOnly ? "ally" : "enemy",
+    aoeShape: isAoe && !isSupportOnly ? "cross" : "single",
+    hits: typeof raw?.hits === "number" ? raw.hits : 1,
+    critBonus: typeof raw?.critBonus === "number" ? raw.critBonus : 0,
+    effect: mappedEffect,
+  };
+}
+
+/**
+ * Construye la habilidad táctica de Mascota a partir del compañero equipado en Chronicles.
+ */
+function adaptPetSkill(hero: Record<string, unknown>): ZeliosPetSkill | null {
+  const pet = getHeroActivePet(hero as never) as Record<string, unknown> | null;
+  if (!pet) return null;
+
+  const petElem = toValidElement(String(pet.element || hero.element || "Aire"));
+  const petLevel = Number(pet.level || 1);
+  const name = String(pet.name || "Compañero Astral");
+  const emoji = String(pet.emoji || "🐾");
+  const skillName = String(pet.skillName || `Eco de ${name}`);
+  const desc = String(pet.skillDesc || `Asistencia elemental de ${name} sobre el tablero.`);
+  const isSupport =
+    petElem === "Agua" ||
+    petElem === "Tierra" ||
+    name.toLowerCase().includes("medusa") ||
+    name.toLowerCase().includes("luna");
+
+  return {
+    id: String(pet.id || "pet_assist"),
+    name: skillName,
+    emoji,
+    description: desc,
+    targetKind: isSupport ? "ally" : "enemy",
+    element: petElem,
+    power: Math.round(18 + petLevel * 3),
+    aoeShape: isSupport ? "single" : "cross",
+    healAmount: isSupport ? Math.round(18 + petLevel * 3) : 0,
+    shieldAmount: isSupport ? Math.round(10 + petLevel * 2) : 0,
+    tensionCost: 3,
+  };
+}
+
+/**
+ * Convierte el inventario de consumibles de Chronicles en ranuras listas para Zelios.
+ */
+export function adaptHeroConsumables(hero: Record<string, unknown>): ZeliosConsumableSlot[] {
+  const rawInv = (hero?.consumables && typeof hero.consumables === "object")
+    ? (hero.consumables as Record<string, number>)
+    : {};
+
+  const slots: ZeliosConsumableSlot[] = [];
+
+  for (const item of ALCHEMY_CONSUMABLES_CATALOG as Array<Record<string, unknown>>) {
+    const id = String(item.id);
+    const qty = Number(rawInv[id] || 0);
+    if (qty <= 0) continue;
+
+    const itemName = String(item.name || "Elixir");
+    const lower = itemName.toLowerCase();
+    let effect: ZeliosConsumableSlot["effect"] = "heal";
+    let value = 32;
+
+    if (lower.includes("éter") || lower.includes("ether") || lower.includes("pulso") || lower.includes("maná")) {
+      effect = "pulso";
+      value = 2;
+    } else if (lower.includes("escudo") || lower.includes("aegis") || lower.includes("titan")) {
+      effect = "shield";
+      value = 24;
+    } else if (lower.includes("purif") || lower.includes("loto") || lower.includes("antídoto")) {
+      effect = "purify";
+      value = 18;
+    } else {
+      effect = "heal";
+      value = lower.includes("mayor") || lower.includes("suprem") ? 48 : 30;
+    }
+
+    slots.push({
+      id,
+      name: itemName,
+      emoji: String(item.emoji || "🧪"),
+      effect,
+      value,
+      qty,
+      desc: String(item.description || item.desc || "Consumible de alquimia"),
+    });
+  }
+
+  // Si el héroe todavía no ha comprado pociones, dar 1 Frasco de Zodia Puro táctico para probar el sistema
+  if (slots.length === 0) {
+    slots.push({
+      id: "zelios_starter_vial",
+      name: "Vial de Zodia Puro",
+      emoji: "💠",
+      effect: "heal",
+      value: 28,
+      qty: 1,
+      desc: "Suministro táctico de Dax: restaura 28 HP y limpia corrupción.",
+    });
+  }
+
+  return slots.slice(0, 4);
+}
+
+/**
+ * Construye la unidad táctica del jugador en Zelios reutilizando 100% sus stats reales,
+ * equipo forjado, gemas, conjunto activo, árbol de habilidades y mascota de Chronicles.
+ */
+export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile?: Record<string, unknown>): ZeliosUnit {
+  const signName = String(hero?.sign || userProfile?.sign || "Aries");
+  const heroClass = (ZODIAC_HERO_CLASSES as Record<string, Record<string, unknown>>)[signName] || ZODIAC_HERO_CLASSES.Aries;
+  const element = toValidElement(String(hero?.element || heroClass.element || "Fuego"));
+  const elemMeta = (ELEMENTAL_AFFINITIES as Record<string, { color: string }>)[element] || ELEMENTAL_AFFINITIES.Fuego;
+
+  const totals = calculateHeroTotalStats(hero as never) as {
+    maxHp: number;
+    patk: number;
+    matk: number;
+    pdef: number;
+    mdef: number;
+    spd: number;
+    critRate: number;
+  };
+
+  // Escalado táctico equilibrado para combates ágiles 7x7 (sin perder la ventaja del equipo/forja)
+  const scaledMaxHp = Math.max(82, Math.round(totals.maxHp * 0.24));
+  const scaledPatk = Math.max(14, Math.round(totals.patk * 0.34));
+  const scaledMatk = Math.max(14, Math.round(totals.matk * 0.34));
+  const scaledPdef = Math.max(6, Math.round(totals.pdef * 0.28));
+  const scaledMdef = Math.max(6, Math.round(totals.mdef * 0.28));
+  const deriva = totals.spd >= 42 ? 4 : totals.spd >= 28 ? 3 : 2;
+
+  const equippedRaw = getEquippedSkills(hero as never) as Array<Record<string, unknown>>;
+  const fallbackSkill0 = heroClass.skill as Record<string, unknown>;
+  const fallbackSkill1 = heroClass.ultimate as Record<string, unknown>;
+  const skill0 = adaptChroniclesSkill(equippedRaw[0] || fallbackSkill0, signName, 0);
+  const skill1 = adaptChroniclesSkill(equippedRaw[1] || fallbackSkill1, signName, 1);
+
+  const basicRaw = heroClass.basicAttack as Record<string, unknown> | undefined;
+  const isMelee = MELEE_SIGNS.has(signName);
+  const avatarUrl = String(hero?.avatarUrl || extractProfilePhoto(userProfile as never) || "");
+
+  return {
+    id: "zelios-player",
+    name: String(hero?.name || userProfile?.nombre_actual || "Mave"),
+    title: String(heroClass.title || "Zelio Elegido"),
+    sign: signName,
+    glyph: String(heroClass.symbol || "✦"),
+    avatarUrl: avatarUrl || undefined,
+    element,
+    team: "zelios",
+    isPlayerHero: true,
+    accent: elemMeta.color || "#22d3ee",
+    pos: { x: 1, y: 5 },
+    hp: scaledMaxHp,
+    maxHp: scaledMaxHp,
+    shield: (hero?.equipped as Record<string, unknown> | undefined)?.armor ? 10 : 0,
+    maxShield: Math.round(scaledMaxHp * 0.45),
+    patk: scaledPatk,
+    matk: scaledMatk,
+    pdef: scaledPdef,
+    mdef: scaledMdef,
+    spd: totals.spd,
+    critRate: Math.min(0.65, totals.critRate || 0.16),
+    pulso: 3,
+    maxPulso: 5,
+    deriva,
+    maxDeriva: deriva,
+    tension: 1,
+    maxTension: 5,
+    inertiaDir: null,
+    inertiaSteps: 0,
+    basicAttackRange: isMelee ? 2 : 3,
+    basicAttackName: String(basicRaw?.name || "Pulso de Zodia"),
+    basicAttackType: basicRaw?.damageType === "magical" ? "magical" : "physical",
+    basicAttackUsed: false,
+    skills: [skill0, skill1],
+    cooldowns: {},
+    petSkill: adaptPetSkill(hero),
+    petUsedThisBattle: false,
+    status: {
+      overloadTurns: 0,
+      defBreakTurns: 0,
+      slowTurns: 0,
+      atkBuffTurns: 0,
+      evasionTurns: 0,
+      dotTurns: 0,
+      dotDamage: 0,
+      stunned: false,
+      freeStepReady: false,
+    },
+    alive: true,
+  };
+}
+
+/**
+ * Construye al aliado icónico de la historia: Dax, maestro Arquitecto.
+ * Despliega barreras de Zodia plateado y discos electromagnéticos tácticos.
+ */
+export function buildDaxAllyUnit(playerLevel = 1): ZeliosUnit {
+  const scale = 1 + (playerLevel - 1) * 0.06;
+  const maxHp = Math.round(92 * scale);
+
+  return {
+    id: "zelios-dax",
+    name: "Dax",
+    title: "Arquitecto de Zodia",
+    sign: "Acuario",
+    glyph: "⚙",
+    element: "Aire",
+    team: "zelios",
+    isArchitect: true,
+    accent: "#38bdf8",
+    pos: { x: 2, y: 5 },
+    hp: maxHp,
+    maxHp,
+    shield: 8,
+    maxShield: 40,
+    patk: Math.round(16 * scale),
+    matk: Math.round(20 * scale),
+    pdef: Math.round(11 * scale),
+    mdef: Math.round(12 * scale),
+    spd: 38,
+    critRate: 0.18,
+    pulso: 3,
+    maxPulso: 5,
+    deriva: 3,
+    maxDeriva: 3,
+    tension: 1,
+    maxTension: 5,
+    inertiaDir: null,
+    inertiaSteps: 0,
+    basicAttackRange: 3,
+    basicAttackName: "Proyectil Rúnico",
+    basicAttackType: "magical",
+    basicAttackUsed: false,
+    skills: [
+      {
+        id: "dax_discos",
+        name: "Discos Magnéticos",
+        shortLabel: "Discos EM",
+        description: "Ralentiza al enemigo (-1 deriva), marca Sobrecarga (+25% daño) y hace daño mágico.",
+        pulsoCost: 2,
+        minRange: 1,
+        maxRange: 4,
+        cooldown: 1,
+        multiplier: 1.2,
+        damageType: "magical",
+        targetKind: "enemy",
+        aoeShape: "cross",
+        effect: { type: "slow_atk", turns: 2 },
+      },
+      {
+        id: "dax_barrera",
+        name: "Barrera de Zodia",
+        shortLabel: "Barrera",
+        description: "Despliega un escudo de artefacto sobre un aliado (+22 escudo) y restaura +12 HP.",
+        pulsoCost: 2,
+        minRange: 0,
+        maxRange: 4,
+        cooldown: 2,
+        multiplier: 1.0,
+        damageType: "magical",
+        targetKind: "ally",
+        aoeShape: "single",
+        effect: { type: "shield_heal", shield: 22, heal: 12 },
+      },
+    ],
+    cooldowns: {},
+    status: {
+      overloadTurns: 0,
+      defBreakTurns: 0,
+      slowTurns: 0,
+      atkBuffTurns: 0,
+      evasionTurns: 0,
+      dotTurns: 0,
+      dotDamage: 0,
+      stunned: false,
+      freeStepReady: false,
+    },
+    alive: true,
+  };
+}

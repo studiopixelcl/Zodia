@@ -1,0 +1,975 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Backpack,
+  Bot,
+  ChevronRight,
+  Clock,
+  Coins,
+  FlaskConical,
+  Footprints,
+  Hammer,
+  Heart,
+  PawPrint,
+  RotateCcw,
+  Shield,
+  SkipForward,
+  Sparkles,
+  Sword,
+  Swords,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Zap,
+} from "lucide-react";
+import { playArenaSfx } from "@/src/game/arena-sfx";
+import { apiFetch } from "@/src/lib/api";
+import {
+  ELEMENTAL_AFFINITIES,
+  ZODIAC_HERO_CLASSES,
+  getEquippedSkills,
+  getHeroActivePet,
+  getOrCreateHeroProfile,
+  getZodiacIcon,
+  isValidImageUrl,
+  saveHeroProfile,
+} from "@/src/components/astral/rpg/rpg-data";
+import { calculateHeroTotalStats } from "@/src/components/astral/rpg/rpg-engine";
+import { LootInventoryModal } from "@/src/components/astral/rpg/LootInventoryModal";
+import { SkillTreeModal } from "@/src/components/astral/rpg/SkillTreeModal";
+import { CosmicForgeModal } from "@/src/components/astral/rpg/CosmicForgeModal";
+import PetSanctuaryModal from "@/src/components/astral/rpg/PetSanctuaryModal";
+import { ZELIOS_CHAPTERS } from "@/src/zelios/chapters";
+import { chooseZeliosAiAction } from "@/src/zelios/ai";
+import {
+  applyZeliosAction,
+  calculateChapterRewards,
+  canUsePet,
+  canUseSkill,
+  createZeliosBattle,
+  getActiveUnit,
+  getAvailableMoves,
+  getBasicAttackTargets,
+  getPetTargets,
+  getSkillTargets,
+  previewZeliosAction,
+  type ChapterRewardResult,
+} from "@/src/zelios/engine";
+import type {
+  BoardPos,
+  ZeliosChapter,
+  ZeliosInteractionMode,
+  ZeliosMatchState,
+} from "@/src/zelios/types";
+import { ZeliosCanvas } from "./ZeliosCanvas";
+
+interface ZeliosGameProps {
+  profile?: Record<string, unknown> | null;
+  onHeroUpdated?: () => void;
+}
+
+const DIFF_COLORS: Record<ZeliosChapter["difficulty"], string> = {
+  Normal: "border-cyan-400/40 bg-cyan-500/15 text-cyan-200",
+  Desafío: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200",
+  Jefe: "border-rose-400/40 bg-rose-500/15 text-rose-200",
+  Élite: "border-amber-400/40 bg-amber-500/15 text-amber-200",
+};
+
+export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
+  const [hero, setHero] = useState<Record<string, unknown>>(() =>
+    getOrCreateHeroProfile(profile as never)
+  );
+  const [selectedChapter, setSelectedChapter] = useState<ZeliosChapter | null>(null);
+  const [match, setMatch] = useState<ZeliosMatchState | null>(null);
+  const [mode, setMode] = useState<ZeliosInteractionMode>("move");
+  const [hoveredTile, setHoveredTile] = useState<BoardPos | null>(null);
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [turnTimerEnabled, setTurnTimerEnabled] = useState(false);
+  const [turnTimerSec, setTurnTimerSec] = useState(30);
+  const [timeLeft, setTimeLeft] = useState(30);
+  const [showItemBar, setShowItemBar] = useState(false);
+  const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
+  const [openModal, setOpenModal] = useState<"inventory" | "skills" | "forge" | "pets" | null>(null);
+
+  const soundRef = useRef(soundEnabled);
+  useEffect(() => {
+    soundRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  // Refrescar héroe si cambia el profile externo
+  useEffect(() => {
+    if (profile) {
+      setHero(getOrCreateHeroProfile(profile as never));
+    }
+  }, [profile]);
+
+  const persistHero = useCallback(
+    async (updatedHero: Record<string, unknown>) => {
+      setHero(updatedHero);
+      saveHeroProfile(updatedHero as never);
+      if (onHeroUpdated) onHeroUpdated();
+      try {
+        await apiFetch("/api/rpg/profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            level: updatedHero.level,
+            exp: updatedHero.exp,
+            exp_next: updatedHero.expNext,
+            polvo_estelar: updatedHero.polvoEstelar,
+            sign: updatedHero.sign,
+            element: updatedHero.element,
+            max_house_cleared: updatedHero.maxHouseCleared || 0,
+            pvp_rank: updatedHero.pvpRank || "Bronce",
+            equipped_weapon: (updatedHero.equipped as Record<string, unknown> | undefined)?.weapon || null,
+            equipped_armor: (updatedHero.equipped as Record<string, unknown> | undefined)?.armor || null,
+            equipped_relic: (updatedHero.equipped as Record<string, unknown> | undefined)?.relic || null,
+            inventory: updatedHero.inventory || [],
+          }),
+        });
+      } catch {
+        // Offline / localStorage fallback
+      }
+    },
+    [onHeroUpdated]
+  );
+
+  const startChapter = useCallback(
+    (chapter: ZeliosChapter) => {
+      const freshHero = getOrCreateHeroProfile(profile as never);
+      setHero(freshHero);
+      setSelectedChapter(chapter);
+      setMatch(createZeliosBattle(chapter, freshHero, profile || undefined));
+      setMode("move");
+      setHoveredTile(null);
+      setRewardResult(null);
+      setShowItemBar(false);
+      setTimeLeft(turnTimerSec);
+      playArenaSfx("turn", soundRef.current);
+    },
+    [profile, turnTimerSec]
+  );
+
+  const activeUnit = useMemo(() => (match ? getActiveUnit(match) : undefined), [match]);
+  const isPlayerControlledTurn = Boolean(
+    match && match.phase === "active" && activeUnit && activeUnit.team === "zelios" && !autoPlay
+  );
+
+  const executeAction = useCallback(
+    (nextAction: Parameters<typeof applyZeliosAction>[1]) => {
+      setMatch((prev) => {
+        if (!prev || prev.phase !== "active") return prev;
+        const next = applyZeliosAction(prev, nextAction);
+        if (next === prev) return prev;
+
+        if (nextAction.type === "move") playArenaSfx("move", soundRef.current);
+        else if (nextAction.type === "attack") playArenaSfx("hit", soundRef.current);
+        else if (nextAction.type === "skill") playArenaSfx("cast", soundRef.current);
+        else if (nextAction.type === "pet") playArenaSfx("live", soundRef.current);
+        else if (nextAction.type === "item") playArenaSfx("heal", soundRef.current);
+        else if (nextAction.type === "end_turn") playArenaSfx("turn", soundRef.current);
+
+        if (next.phase === "victory") playArenaSfx("victory", soundRef.current);
+        else if (next.phase === "defeat") playArenaSfx("ko", soundRef.current);
+
+        return next;
+      });
+      setShowItemBar(false);
+      setTimeLeft(turnTimerSec);
+    },
+    [turnTimerSec]
+  );
+
+  // Al ganar un capítulo, otorgar recompensas reales en el héroe compartido de Chronicles
+  useEffect(() => {
+    if (!match || match.phase !== "victory" || !selectedChapter || rewardResult) return;
+
+    const rewards = calculateChapterRewards(selectedChapter, hero);
+    setRewardResult(rewards);
+
+    const prevInv = Array.isArray(hero.inventory) ? [...hero.inventory] : [];
+    const nextInv = rewards.droppedItem ? [...prevInv, rewards.droppedItem] : prevInv;
+
+    // Descontar consumibles reales usados en el combate (ignorar el vial inicial gratuito)
+    const nextConsumables: Record<string, number> = {
+      ...((hero.consumables as Record<string, number>) || {}),
+    };
+    for (const slot of match.consumables) {
+      if (slot.id === "zelios_starter_vial") continue;
+      if (slot.id in nextConsumables) {
+        nextConsumables[slot.id] = Math.max(0, slot.qty);
+      }
+    }
+
+    const updatedHero = {
+      ...hero,
+      level: rewards.newLevel,
+      exp: rewards.newExp,
+      expNext: rewards.newExpNext,
+      polvoEstelar: Number(hero.polvoEstelar || 0) + rewards.polvoGained,
+      inventory: nextInv,
+      consumables: nextConsumables,
+      zeliosClearedChapters: Array.from(
+        new Set([
+          ...(Array.isArray(hero.zeliosClearedChapters) ? hero.zeliosClearedChapters : []),
+          selectedChapter.id,
+        ])
+      ),
+    };
+
+    void persistHero(updatedHero);
+  }, [match, selectedChapter, rewardResult, hero, persistHero]);
+
+  // Turno automático de IA (Imperio siempre; aliado/jugador si autoPlay está activo)
+  useEffect(() => {
+    if (!match || match.phase !== "active" || !activeUnit) return;
+    const shouldAiAct = activeUnit.team === "imperio" || autoPlay;
+    if (!shouldAiAct) return;
+
+    const timer = window.setTimeout(() => {
+      const action = chooseZeliosAiAction(match);
+      if (action) executeAction(action);
+    }, 620);
+
+    return () => window.clearTimeout(timer);
+  }, [match, activeUnit, autoPlay, executeAction]);
+
+  // Temporizador opcional de turno para el jugador
+  useEffect(() => {
+    if (!turnTimerEnabled || !isPlayerControlledTurn || !match) return;
+    setTimeLeft(turnTimerSec);
+    const interval = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          if (activeUnit) {
+            executeAction({ type: "end_turn", unitId: activeUnit.id });
+          }
+          return turnTimerSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [turnTimerEnabled, isPlayerControlledTurn, match?.turnNumber, activeUnit, turnTimerSec, executeAction]);
+
+  // Atajos de teclado en batalla
+  useEffect(() => {
+    if (!match || match.phase !== "active" || !isPlayerControlledTurn || !activeUnit) return;
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (key === "m") setMode("move");
+      else if (key === "a") setMode("attack");
+      else if (key === "1") setMode("skill-0");
+      else if (key === "2") setMode("skill-1");
+      else if (key === "p") setMode("pet");
+      else if (key === "i") setShowItemBar((v) => !v);
+      else if (key === "e") executeAction({ type: "end_turn", unitId: activeUnit.id });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [match, isPlayerControlledTurn, activeUnit, executeAction]);
+
+  const reachableMoves = useMemo(() => {
+    if (!match || !activeUnit || !isPlayerControlledTurn || mode !== "move") return [];
+    return getAvailableMoves(match, activeUnit);
+  }, [match, activeUnit, isPlayerControlledTurn, mode]);
+
+  const targetTiles = useMemo(() => {
+    if (!match || !activeUnit || !isPlayerControlledTurn) return [];
+    if (mode === "attack") return getBasicAttackTargets(match, activeUnit);
+    if (mode === "skill-0") return getSkillTargets(match, activeUnit, 0);
+    if (mode === "skill-1") return getSkillTargets(match, activeUnit, 1);
+    if (mode === "pet") return getPetTargets(match, activeUnit);
+    return [];
+  }, [match, activeUnit, isPlayerControlledTurn, mode]);
+
+  const preview = useMemo(() => {
+    if (!match || !activeUnit || !hoveredTile || !isPlayerControlledTurn || mode === "item") {
+      return null;
+    }
+    return previewZeliosAction(match, mode, activeUnit, hoveredTile);
+  }, [match, activeUnit, hoveredTile, isPlayerControlledTurn, mode]);
+
+  const handleSelectTile = useCallback(
+    (pos: BoardPos) => {
+      if (!match || !activeUnit || !isPlayerControlledTurn) return;
+      if (mode === "move") {
+        if (reachableMoves.some((p) => p.x === pos.x && p.y === pos.y)) {
+          executeAction({ type: "move", unitId: activeUnit.id, to: pos });
+        }
+      } else if (mode === "attack") {
+        if (targetTiles.some((p) => p.x === pos.x && p.y === pos.y)) {
+          executeAction({ type: "attack", unitId: activeUnit.id, target: pos });
+          setMode("move");
+        }
+      } else if (mode === "skill-0" || mode === "skill-1") {
+        const idx: 0 | 1 = mode === "skill-0" ? 0 : 1;
+        if (targetTiles.some((p) => p.x === pos.x && p.y === pos.y)) {
+          executeAction({ type: "skill", unitId: activeUnit.id, skillIndex: idx, target: pos });
+          setMode("move");
+        }
+      } else if (mode === "pet") {
+        if (targetTiles.some((p) => p.x === pos.x && p.y === pos.y)) {
+          executeAction({ type: "pet", unitId: activeUnit.id, target: pos });
+          setMode("move");
+        }
+      }
+    },
+    [match, activeUnit, isPlayerControlledTurn, mode, reachableMoves, targetTiles, executeAction]
+  );
+
+  // Datos visuales del héroe compartido para el Hub
+  const heroSign = String(hero?.sign || profile?.sign || "Aries");
+  const heroClass =
+    (ZODIAC_HERO_CLASSES as Record<string, Record<string, unknown>>)[heroSign] ||
+    ZODIAC_HERO_CLASSES.Aries;
+  const heroElem = String(hero?.element || heroClass.element || "Fuego");
+  const elemMeta =
+    (ELEMENTAL_AFFINITIES as Record<string, { border: string; text: string }>)[heroElem] ||
+    ELEMENTAL_AFFINITIES.Fuego;
+  const totals = calculateHeroTotalStats(hero as never) as {
+    maxHp: number;
+    patk: number;
+    matk: number;
+    pdef: number;
+    spd: number;
+  };
+  const equippedSkills = getEquippedSkills(hero as never) as Array<Record<string, unknown>>;
+  const activePet = getHeroActivePet(hero as never) as Record<string, unknown> | null;
+  const clearedIds = Array.isArray(hero?.zeliosClearedChapters)
+    ? (hero.zeliosClearedChapters as string[])
+    : [];
+
+  // =========================================================================
+  // VISTA 1: HUB DE CAPÍTULOS + EQUIPO COMPARTIDO DE CHRONICLES
+  // =========================================================================
+  if (!match) {
+    return (
+      <div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-5 overflow-y-auto px-4 py-5 text-slate-100">
+        {/* Banner principal Zelios */}
+        <div className="relative overflow-hidden rounded-3xl border border-cyan-400/30 bg-gradient-to-br from-[#071a2d] via-[#091224] to-[#12091c] p-5 shadow-2xl sm:p-6">
+          <div className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full bg-cyan-500/15 blur-3xl" />
+          <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4">
+              <div
+                className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border-2 bg-black/70 p-1 ${elemMeta.border}`}
+              >
+                {isValidImageUrl(String(hero?.avatarUrl || "")) ? (
+                  <img
+                    src={String(hero.avatarUrl)}
+                    alt=""
+                    className="h-full w-full rounded-xl object-cover"
+                  />
+                ) : (
+                  <img
+                    src={getZodiacIcon(heroSign)}
+                    alt=""
+                    className="h-full w-full object-contain p-1.5"
+                  />
+                )}
+                <span className="absolute -bottom-1 -right-1 rounded-md bg-cyan-400 px-1.5 py-[1px] font-mono text-[9px] font-black text-black">
+                  Lv.{Number(hero?.level || 1)}
+                </span>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-cyan-200">
+                    Zelios · Fase 1
+                  </span>
+                  <span className={`text-xs font-semibold ${elemMeta.text}`}>
+                    {heroSign} · {heroElem}
+                  </span>
+                </div>
+                <h1 className="mt-1 text-xl font-bold tracking-wide text-white sm:text-2xl">
+                  {String(hero?.name || "Zelio Elegido")}
+                </h1>
+                <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+                  <span className="inline-flex items-center gap-1">
+                    <Coins className="h-3.5 w-3.5 text-amber-400" />
+                    {Number(hero?.polvoEstelar || 0)} Polvo
+                  </span>
+                  <span>HP {totals.maxHp}</span>
+                  <span>ATQ {Math.max(totals.patk, totals.matk)}</span>
+                  <span>DEF {totals.pdef}</span>
+                  <span>VEL {totals.spd}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Accesos directos a los modales compartidos de Chronicles */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <button
+                type="button"
+                onClick={() => setOpenModal("inventory")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                <Backpack className="h-3.5 w-3.5" /> Inventario
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenModal("skills")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Habilidades
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenModal("forge")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-400/40 bg-orange-500/15 px-3 py-2 text-xs font-bold text-orange-200 transition hover:bg-orange-500/25"
+              >
+                <Hammer className="h-3.5 w-3.5" /> Forja
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenModal("pets")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
+              >
+                <PawPrint className="h-3.5 w-3.5" /> Mascotas
+              </button>
+            </div>
+          </div>
+
+          <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-[11px] text-slate-300">
+            <span className="font-semibold text-cyan-300">Equipo sincronizado con Crónicas:</span>
+            {equippedSkills.slice(0, 2).map((sk, i) => (
+              <span
+                key={i}
+                className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-slate-200"
+              >
+                ✦ {String(sk?.name || `Técnica ${i + 1}`)}
+              </span>
+            ))}
+            {activePet && (
+              <span className="rounded-lg border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-200">
+                {String(activePet.emoji || "🐾")} {String(activePet.name)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Capítulos de la Historia (Crónicas de Zodia) */}
+        <div>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold uppercase tracking-widest text-cyan-200">
+              Campaña · Crónicas de Zodia
+            </h2>
+            <span className="text-xs text-slate-400">
+              {clearedIds.length} / {ZELIOS_CHAPTERS.length} completados
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            {ZELIOS_CHAPTERS.map((chapter) => {
+              const cleared = clearedIds.includes(chapter.id);
+              return (
+                <div
+                  key={chapter.id}
+                  className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#070f1d]/90 p-4 transition hover:border-cyan-400/50 hover:bg-[#0a162b]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                        Capítulo {chapter.number} · Nv.{chapter.recommendedLevel}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${DIFF_COLORS[chapter.difficulty]}`}
+                      >
+                        {chapter.difficulty}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2 flex items-center gap-2 text-base font-bold text-white group-hover:text-cyan-200">
+                      <span>{chapter.title}</span>
+                      {cleared && (
+                        <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
+                      )}
+                    </h3>
+                    <p className="text-[11px] font-medium text-cyan-300/80">{chapter.location}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-300">{chapter.excerpt}</p>
+
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {chapter.enemies.map((e) => (
+                        <span
+                          key={e.id}
+                          className="rounded-md border border-rose-400/25 bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-200"
+                        >
+                          {e.isBoss ? "♛ " : ""}
+                          {e.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
+                    <div className="text-[10px] text-slate-300">
+                      <span className="font-bold text-cyan-300">+{chapter.rewards.exp} EXP</span> ·{" "}
+                      <span className="font-bold text-amber-300">
+                        +{chapter.rewards.polvoEstelar} ✦
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => startChapter(chapter)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-3.5 py-2 text-xs font-extrabold uppercase tracking-wider text-black transition hover:brightness-110"
+                    >
+                      Desplegar <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Modales compartidos de Chronicles */}
+        <LootInventoryModal
+          isOpen={openModal === "inventory"}
+          onClose={() => setOpenModal(null)}
+          hero={hero}
+          onUpdateHero={(h: Record<string, unknown>) => void persistHero(h)}
+          onOpenForge={() => setOpenModal("forge")}
+        />
+        <SkillTreeModal
+          isOpen={openModal === "skills"}
+          onClose={() => setOpenModal(null)}
+          hero={hero}
+          onUpdateHero={(h: Record<string, unknown>) => void persistHero(h)}
+        />
+        <CosmicForgeModal
+          isOpen={openModal === "forge"}
+          onClose={() => setOpenModal(null)}
+          hero={hero}
+          onUpdateHero={(h: Record<string, unknown>) => void persistHero(h)}
+        />
+        {openModal === "pets" && (
+          <PetSanctuaryModal
+            hero={hero}
+            onClose={() => setOpenModal(null)}
+            onUpdateHero={(h: Record<string, unknown>) => void persistHero(h)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // VISTA 2: COMBATE TÁCTICO 7×7 (TABLERO ESTABLE SIN SALTOS)
+  // =========================================================================
+  const petCheck = activeUnit ? canUsePet(activeUnit) : { ok: false };
+  const skill0Check = activeUnit ? canUseSkill(activeUnit, 0) : { ok: false };
+  const skill1Check = activeUnit ? canUseSkill(activeUnit, 1) : { ok: false };
+  const itemsAvailable = match.consumables.some((c) => c.qty > 0) && match.itemsUsedCount < match.maxItemsPerBattle;
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden px-3 py-2 text-slate-100">
+      {/* HUD superior de altura fija (evita saltos del tablero) */}
+      <div className="flex min-h-[54px] shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-500/25 bg-[#071020]/95 px-3 py-2 lg:flex-nowrap">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMatch(null);
+              setSelectedChapter(null);
+              setRewardResult(null);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-400/40"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Capítulos
+          </button>
+          <div className="min-w-0">
+            <div className="truncate text-xs font-bold text-white sm:text-sm">
+              {match.chapterTitle}
+            </div>
+            <div className="text-[10px] text-cyan-300">
+              Ronda {match.roundNumber} · Turno {match.turnNumber} ·{" "}
+              {activeUnit ? activeUnit.name : "—"}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAutoPlay((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
+              autoPlay
+                ? "border-cyan-400 bg-cyan-500/25 text-cyan-200"
+                : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+            }`}
+            title="Activar/desactivar IA automática para aliados"
+          >
+            <Bot className="h-3.5 w-3.5" /> Auto {autoPlay ? "ON" : "OFF"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTurnTimerEnabled((v) => !v);
+              setTimeLeft(turnTimerSec);
+            }}
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
+              turnTimerEnabled
+                ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+            }`}
+            title="Temporizador opcional de turno"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            {turnTimerEnabled ? `${timeLeft}s` : "Timer"}
+          </button>
+
+          {turnTimerEnabled && (
+            <select
+              value={turnTimerSec}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setTurnTimerSec(v);
+                setTimeLeft(v);
+              }}
+              className="rounded-lg border border-white/10 bg-[#0b162a] px-1.5 py-1 text-[10px] text-slate-200"
+            >
+              <option value={15}>15s</option>
+              <option value={30}>30s</option>
+              <option value={45}>45s</option>
+              <option value={60}>60s</option>
+            </select>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((v) => !v)}
+            className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-slate-200 hover:bg-white/10"
+            title="Sonido"
+          >
+            {soundEnabled ? <Volume2 className="h-4 w-4 text-cyan-300" /> : <VolumeX className="h-4 w-4 text-slate-400" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Orden de turnos (altura fija min-h-[68px]) */}
+      <div className="flex min-h-[68px] shrink-0 items-center gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-[#050b16]/90 px-2.5 py-1.5">
+        {match.turnOrder.map((id) => {
+          const u = match.units.find((x) => x.id === id);
+          if (!u) return null;
+          const isAct = u.id === match.activeUnitId && u.alive;
+          return (
+            <div
+              key={u.id}
+              className={`flex min-w-[118px] shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition ${
+                !u.alive
+                  ? "border-white/5 bg-white/5 opacity-35"
+                  : isAct
+                    ? u.team === "zelios"
+                      ? "border-cyan-400 bg-cyan-500/20 shadow-[0_0_12px_rgba(34,211,238,0.25)]"
+                      : "border-rose-400 bg-rose-500/20"
+                    : "border-white/10 bg-white/5"
+              }`}
+            >
+              <span className="text-base">{u.glyph}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[10px] font-bold text-white">{u.name}</div>
+                <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+                  <div
+                    className={`h-full ${u.team === "zelios" ? "bg-cyan-400" : "bg-rose-400"}`}
+                    style={{ width: `${Math.max(0, Math.round((u.hp / u.maxHp) * 100))}%` }}
+                  />
+                </div>
+                <div className="mt-0.5 flex justify-between font-mono text-[9px] text-slate-300">
+                  <span>{u.hp} HP</span>
+                  <span className="text-cyan-300">P:{u.pulso}</span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Área principal: Tablero 7×7 + registro táctico lateral */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 lg:grid-cols-[1fr_240px]">
+        <div className="relative min-h-[290px]">
+          <ZeliosCanvas
+            state={match}
+            mode={mode}
+            reachableMoves={reachableMoves}
+            targetTiles={targetTiles}
+            hoveredTile={hoveredTile}
+            preview={preview}
+            onHoverTile={setHoveredTile}
+            onSelectTile={handleSelectTile}
+          />
+
+          {/* Overlay de Victoria / Derrota */}
+          {match.phase !== "active" && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#02060e]/85 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-3xl border border-cyan-400/40 bg-[#081326] p-6 text-center shadow-2xl">
+                <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15">
+                  {match.phase === "victory" ? (
+                    <Trophy className="h-7 w-7 text-amber-300" />
+                  ) : (
+                    <Shield className="h-7 w-7 text-rose-400" />
+                  )}
+                </div>
+                <h3 className="text-2xl font-black uppercase tracking-wide text-white">
+                  {match.phase === "victory" ? "¡Victoria Zelio!" : "Derrota Táctica"}
+                </h3>
+                <p className="mt-1 text-xs text-slate-300">
+                  {match.phase === "victory"
+                    ? `Has completado "${match.chapterTitle}". Tus recompensas se guardaron en Crónicas.`
+                    : "El escuadrón ha sido superado. Ajusta tu equipo o estrategia e inténtalo de nuevo."}
+                </p>
+
+                {match.phase === "victory" && rewardResult && (
+                  <div className="mt-4 space-y-2 rounded-2xl border border-white/10 bg-black/40 p-3 text-xs">
+                    <div className="flex justify-center gap-4 font-bold">
+                      <span className="text-cyan-300">+{rewardResult.expGained} EXP</span>
+                      <span className="text-amber-300">+{rewardResult.polvoGained} Polvo ✦</span>
+                    </div>
+                    {rewardResult.leveledUp && (
+                      <div className="font-bold text-emerald-300">
+                        ¡Subiste a Nivel {rewardResult.newLevel}!
+                      </div>
+                    )}
+                    {rewardResult.droppedItem && (
+                      <div className="text-violet-300">
+                        Botín obtenido: {String(rewardResult.droppedItem.name)}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {selectedChapter && (
+                    <button
+                      type="button"
+                      onClick={() => startChapter(selectedChapter)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/15"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Reintentar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMatch(null);
+                      setSelectedChapter(null);
+                      setRewardResult(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-4 py-2.5 text-xs font-extrabold text-black hover:brightness-110"
+                  >
+                    Capítulos <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Bitácora compacta (oculta en móvil muy pequeño) */}
+        <div className="hidden flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#050b16]/90 p-2.5 lg:flex">
+          <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-cyan-300">
+            <span>Registro Táctico</span>
+            <span className="text-slate-400">Ítems {match.itemsUsedCount}/{match.maxItemsPerBattle}</span>
+          </div>
+          <div className="slim-scroll flex-1 space-y-1.5 overflow-y-auto pr-1 text-[11px]">
+            {match.log.map((entry) => (
+              <div
+                key={entry.seq}
+                className={`rounded-lg border px-2 py-1 leading-snug ${
+                  entry.tone === "damage"
+                    ? "border-rose-500/25 bg-rose-500/10 text-rose-100"
+                    : entry.tone === "heal"
+                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-100"
+                      : entry.tone === "shield"
+                        ? "border-sky-500/25 bg-sky-500/10 text-sky-100"
+                        : entry.tone === "astral"
+                          ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-100"
+                          : entry.tone === "ko"
+                            ? "border-amber-500/40 bg-amber-500/15 text-amber-100"
+                            : "border-white/5 bg-white/5 text-slate-300"
+                }`}
+              >
+                <span className="mr-1 font-mono text-[9px] text-slate-400">T{entry.turn}</span>
+                {entry.message}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Barra fija de previsualización (evita cualquier salto al pasar el mouse) */}
+      <div className="flex h-6 shrink-0 items-center justify-center rounded-xl border border-white/5 bg-[#050b16]/90 px-3 text-[11px] font-semibold text-slate-200">
+        {preview ? (
+          <span className="flex items-center gap-2 truncate">
+            {preview.estimatedDamage !== undefined && (
+              <span className="text-rose-300">Daño est.: ~{preview.estimatedDamage}</span>
+            )}
+            {preview.estimatedHeal ? (
+              <span className="text-emerald-300">Cura: +{preview.estimatedHeal} HP</span>
+            ) : null}
+            {preview.estimatedShield ? (
+              <span className="text-sky-300">Escudo: +{preview.estimatedShield}</span>
+            ) : null}
+            {preview.resonanceBonus && <span className="text-cyan-300">· Resonancia Zodia</span>}
+            {preview.elementalAdvantage === "super" && (
+              <span className="text-amber-300">· ¡Ventaja Elemental!</span>
+            )}
+            {preview.elementalAdvantage === "resist" && (
+              <span className="text-slate-400">· Resistido</span>
+            )}
+          </span>
+        ) : (
+          <span className="truncate text-slate-400">
+            {isPlayerControlledTurn && activeUnit
+              ? `Turno de ${activeUnit.name} · Deriva ${activeUnit.deriva} · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso} · Tensión ${activeUnit.tension}/${activeUnit.maxTension}`
+              : autoPlay
+                ? "Auto-Batalla activa…"
+                : "Turno del Imperio…"}
+          </span>
+        )}
+      </div>
+
+      {/* Cajón rápido de consumibles compartidos de Chronicles */}
+      {showItemBar && isPlayerControlledTurn && activeUnit && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-2xl border border-emerald-400/30 bg-[#071521] p-2">
+          {match.consumables.map((slot) => (
+            <button
+              key={slot.id}
+              type="button"
+              disabled={slot.qty <= 0 || match.itemsUsedCount >= match.maxItemsPerBattle}
+              onClick={() => executeAction({ type: "item", unitId: activeUnit.id, itemId: slot.id })}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-100 disabled:opacity-40"
+            >
+              <span>{slot.emoji}</span>
+              <span>{slot.name}</span>
+              <span className="font-mono text-[10px] text-emerald-300">x{slot.qty}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Botonera táctica grande y cómoda (estilo Arena mejorado) */}
+      <div className="grid shrink-0 grid-cols-4 gap-1.5 sm:grid-cols-7">
+        <button
+          type="button"
+          disabled={!isPlayerControlledTurn || !activeUnit || activeUnit.deriva <= 0}
+          onClick={() => setMode("move")}
+          className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+            mode === "move"
+              ? "border-cyan-400 bg-cyan-500/25 text-white"
+              : "border-white/10 bg-[#071120] text-slate-200 hover:border-cyan-400/40"
+          }`}
+        >
+          <Footprints className="h-4 w-4 text-cyan-300" />
+          <span className="mt-1 text-[11px] font-bold">Mover</span>
+          <span className="font-mono text-[9px] text-slate-400">
+            {activeUnit ? `${activeUnit.deriva} [M]` : "—"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!isPlayerControlledTurn || !activeUnit || activeUnit.basicAttackUsed}
+          onClick={() => setMode("attack")}
+          className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+            mode === "attack"
+              ? "border-rose-400 bg-rose-500/25 text-white"
+              : "border-white/10 bg-[#071120] text-slate-200 hover:border-rose-400/40"
+          }`}
+        >
+          <Sword className="h-4 w-4 text-rose-300" />
+          <span className="mt-1 text-[11px] font-bold">Atacar</span>
+          <span className="font-mono text-[9px] text-slate-400">0P [A]</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!isPlayerControlledTurn || !skill0Check.ok}
+          onClick={() => setMode("skill-0")}
+          className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+            mode === "skill-0"
+              ? "border-sky-400 bg-sky-500/25 text-white"
+              : "border-white/10 bg-[#071120] text-slate-200 hover:border-sky-400/40"
+          }`}
+        >
+          <Zap className="h-4 w-4 text-sky-300" />
+          <span className="mt-1 max-w-full truncate text-[11px] font-bold">
+            {activeUnit?.skills[0]?.shortLabel || "Skill 1"}
+          </span>
+          <span className="font-mono text-[9px] text-slate-400">
+            {activeUnit?.skills[0]?.pulsoCost || 0}P [1]
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!isPlayerControlledTurn || !skill1Check.ok}
+          onClick={() => setMode("skill-1")}
+          className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+            mode === "skill-1"
+              ? "border-indigo-400 bg-indigo-500/25 text-white"
+              : "border-white/10 bg-[#071120] text-slate-200 hover:border-indigo-400/40"
+          }`}
+        >
+          <Swords className="h-4 w-4 text-indigo-300" />
+          <span className="mt-1 max-w-full truncate text-[11px] font-bold">
+            {activeUnit?.skills[1]?.shortLabel || "Skill 2"}
+          </span>
+          <span className="font-mono text-[9px] text-slate-400">
+            {activeUnit?.skills[1]?.pulsoCost || 0}P [2]
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!isPlayerControlledTurn || !petCheck.ok}
+          onClick={() => setMode("pet")}
+          className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+            mode === "pet"
+              ? "border-violet-400 bg-violet-500/25 text-white"
+              : "border-white/10 bg-[#071120] text-slate-200 hover:border-violet-400/40"
+          }`}
+        >
+          <PawPrint className="h-4 w-4 text-violet-300" />
+          <span className="mt-1 text-[11px] font-bold">Mascota</span>
+          <span className="font-mono text-[9px] text-slate-400">
+            {activeUnit?.petSkill ? `T:${activeUnit.petSkill.tensionCost} [P]` : "—"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!isPlayerControlledTurn || !itemsAvailable}
+          onClick={() => setShowItemBar((v) => !v)}
+          className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+            showItemBar
+              ? "border-emerald-400 bg-emerald-500/25 text-white"
+              : "border-white/10 bg-[#071120] text-slate-200 hover:border-emerald-400/40"
+          }`}
+        >
+          <FlaskConical className="h-4 w-4 text-emerald-300" />
+          <span className="mt-1 text-[11px] font-bold">Ítem</span>
+          <span className="font-mono text-[9px] text-slate-400">
+            {match.maxItemsPerBattle - match.itemsUsedCount} [I]
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!isPlayerControlledTurn || !activeUnit}
+          onClick={() =>
+            activeUnit && executeAction({ type: "end_turn", unitId: activeUnit.id })
+          }
+          className="col-span-2 flex min-h-[64px] flex-col items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15 px-2 text-center text-amber-100 transition hover:bg-amber-500/25 disabled:opacity-40 sm:col-span-1 sm:min-h-[72px]"
+        >
+          <SkipForward className="h-4 w-4 text-amber-300" />
+          <span className="mt-1 text-[11px] font-bold">Pasar</span>
+          <span className="font-mono text-[9px] text-amber-200/80">[E]</span>
+        </button>
+      </div>
+    </div>
+  );
+}
