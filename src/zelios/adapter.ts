@@ -222,7 +222,9 @@ function inferWeaponProfile(
     lower.includes("arpa") ||
     lower.includes("lira");
   let range = 2;
-  if (lower.includes("arco") || lower.includes("ballesta") || lower.includes("estrella") || lower.includes("cometa")) {
+  if (typeof eq.weaponRange === "number" && eq.weaponRange >= 1) {
+    range = eq.weaponRange;
+  } else if (lower.includes("arco") || lower.includes("ballesta") || lower.includes("estrella") || lower.includes("cometa") || lower.includes("orbe")) {
     range = 4;
   } else if (isMagic || lower.includes("lanza") || lower.includes("tridente")) {
     range = 3;

@@ -28,6 +28,8 @@ import {
 } from "@/src/components/astral/rpg/rpg-data";
 import { getItemEffectiveStats } from "@/src/components/astral/rpg/rpg-engine";
 import { playArenaSfx } from "@/src/game/arena-sfx";
+import { ZELIOS_ARSENAL_CATALOG } from "@/src/zelios/arsenal";
+import { getItemImageUrl } from "@/src/zelios/item-art";
 
 type WorkshopTab = "equip" | "upgrade" | "craft";
 type SlotFilter = "all" | "weapon" | "armor" | "relic";
@@ -277,16 +279,23 @@ export function ZeliosWorkshopModal({
     setFeedback(null);
 
     window.setTimeout(() => {
-      const catalog = (EQUIPMENT_CATALOG as GearItem[]) || [];
+      const catalog = [
+        ...(ZELIOS_ARSENAL_CATALOG as unknown as GearItem[]),
+        ...((EQUIPMENT_CATALOG as GearItem[]) || []),
+      ];
       const roll = Math.random();
       let rarity = "raro";
       if (bpId === "bundle") {
-        rarity = roll < 0.3 ? "legendario" : "epico";
+        rarity = roll < 0.35 ? "legendario" : "epico";
       } else {
-        rarity = roll < 0.15 ? "legendario" : roll < 0.5 ? "epico" : "raro";
+        rarity = roll < 0.18 ? "legendario" : roll < 0.55 ? "epico" : "raro";
       }
 
       let pool = catalog.filter((c) => (bpId === "bundle" ? true : c.type === bpId) && c.rarity === rarity);
+      const zeliosPool = pool.filter((c) => String(c.id || "").startsWith("zel_"));
+      if (zeliosPool.length > 0 && Math.random() < 0.7) {
+        pool = zeliosPool;
+      }
       if (pool.length === 0) {
         pool = catalog.filter((c) => (bpId === "bundle" ? true : c.type === bpId));
       }
@@ -562,8 +571,16 @@ export function ZeliosWorkshopModal({
                             <div>
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-center gap-2.5">
-                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40">
-                                    {slotIcon(item.type)}
+                                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-black/50">
+                                    {getItemImageUrl(item) ? (
+                                      <img
+                                        src={getItemImageUrl(item)!}
+                                        alt=""
+                                        className="h-full w-full object-cover"
+                                      />
+                                    ) : (
+                                      slotIcon(item.type)
+                                    )}
                                   </div>
                                   <div>
                                     <div className="flex items-center gap-1.5">
@@ -797,8 +814,16 @@ export function ZeliosWorkshopModal({
                 {craftedItem && (
                   <div className="flex flex-col items-center justify-between gap-3 rounded-3xl border-2 border-cyan-300/60 bg-gradient-to-r from-cyan-950/60 via-[#0e1c36] to-violet-950/60 p-4 sm:flex-row">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-300/60 bg-cyan-500/20">
-                        <Sparkles className="h-6 w-6 text-cyan-200" />
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-cyan-300/60 bg-black/50">
+                        {getItemImageUrl(craftedItem) ? (
+                          <img
+                            src={getItemImageUrl(craftedItem)!}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <Sparkles className="h-6 w-6 text-cyan-200" />
+                        )}
                       </div>
                       <div>
                         <div className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">

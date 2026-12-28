@@ -12,9 +12,10 @@ import {
 import { EQUIPMENT_CATALOG } from "@/src/components/astral/rpg/rpg-data";
 import {
   adaptHeroConsumables,
-  buildDaxAllyUnit,
   buildPlayerZeliosUnit,
 } from "./adapter";
+import { buildActiveCompanionUnit } from "./companions";
+import { ZELIOS_ARSENAL_CATALOG } from "./arsenal";
 import type {
   BoardPos,
   ZeliosAction,
@@ -198,7 +199,7 @@ export function createZeliosBattle(
   playerUnit.pos = { ...(playerSpawnTiles[0] || { x: 1, y: boardSize - 2 }) };
 
   const includeDax = options?.includeDax !== false;
-  const daxUnit = includeDax ? buildDaxAllyUnit(Number(hero?.level || 1)) : null;
+  const daxUnit = includeDax ? buildActiveCompanionUnit(hero) : null;
   if (daxUnit) {
     daxUnit.pos = { ...(playerSpawnTiles[1] || { x: 2, y: boardSize - 2 }) };
   }
@@ -1327,15 +1328,22 @@ function rollRarityForChapter(chapter: ZeliosChapter): "comun" | "raro" | "epico
 }
 
 function pickLootItem(chapter: ZeliosChapter, idx: number): Record<string, unknown> | null {
-  if (!Array.isArray(EQUIPMENT_CATALOG) || EQUIPMENT_CATALOG.length === 0) return null;
+  const combined = [
+    ...ZELIOS_ARSENAL_CATALOG,
+    ...(Array.isArray(EQUIPMENT_CATALOG) ? (EQUIPMENT_CATALOG as Array<Record<string, unknown>>) : []),
+  ];
+  if (combined.length === 0) return null;
   const rarity = rollRarityForChapter(chapter);
-  let pool = (EQUIPMENT_CATALOG as Array<Record<string, unknown>>).filter(
+  let pool = combined.filter(
     (item) => String(item.rarity || "comun") === rarity
   );
   if (pool.length === 0) {
-    pool = EQUIPMENT_CATALOG as Array<Record<string, unknown>>;
+    pool = combined;
   }
-  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  // Dar prioridad (65%) a piezas exclusivas del arsenal Zelios cuando existan en esa rareza
+  const zeliosPool = pool.filter((item) => String(item.id || "").startsWith("zel_"));
+  const chosenPool = zeliosPool.length > 0 && Math.random() < 0.65 ? zeliosPool : pool;
+  const chosen = chosenPool[Math.floor(Math.random() * chosenPool.length)];
   const uniqueSuffix = `${Date.now().toString(36)}_${idx}_${Math.floor(Math.random() * 999)}`;
   return {
     ...chosen,

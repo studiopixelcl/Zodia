@@ -24,6 +24,7 @@ import {
 import { getItemEffectiveStats } from "@/src/components/astral/rpg/rpg-engine";
 import { playArenaSfx } from "@/src/game/arena-sfx";
 import type { ChapterRewardResult } from "@/src/zelios/engine";
+import { getItemImageUrl } from "@/src/zelios/item-art";
 
 interface GearItem extends Record<string, unknown> {
   id: string;
@@ -335,8 +336,16 @@ export function ZeliosVictoryModal({
                       )}
 
                       <div className="relative z-10 flex items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-black/45">
-                          {slotIcon(item.type)}
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-black/50">
+                          {getItemImageUrl(item) ? (
+                            <img
+                              src={getItemImageUrl(item)!}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            slotIcon(item.type)
+                          )}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">

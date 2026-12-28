@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ZODIAC_HERO_CLASSES } from "@/src/components/astral/rpg/rpg-data";
 import { buildPlayerZeliosUnit } from "../adapter";
 import { ZELIOS_CHAPTERS } from "../chapters";
+import { ZELIOS_ARSENAL_CATALOG } from "../arsenal";
+import { GACHA_COST_SINGLE, rollCompanionGacha } from "../companions";
 import {
   applyZeliosAction,
   createZeliosBattle,
@@ -197,5 +199,18 @@ describe("Zelios — Motor táctico e integración con Chronicles", () => {
     enemy.pos = { x: p.pos.x + 1, y: p.pos.y };
     enemy.tackle = p.dodge + 10;
     expect(getMoveTacklePenalty(state, p)).toBe(1);
+  });
+
+  it("soporta el arsenal Zelios y el Gacha de compañeros con estrellas", () => {
+    expect(ZELIOS_ARSENAL_CATALOG.length).toBeGreaterThanOrEqual(12);
+    const hero = makeMockHero("Leo");
+    hero.polvoEstelar = 500;
+
+    const pull1 = rollCompanionGacha(hero, 1);
+    expect(pull1.results.length).toBe(1);
+    expect(Number(pull1.hero.polvoEstelar)).toBe(500 - GACHA_COST_SINGLE);
+
+    const pull5 = rollCompanionGacha(pull1.hero, 5);
+    expect(pull5.results.length).toBe(5);
   });
 });

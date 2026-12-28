@@ -72,6 +72,7 @@ import { ZeliosWorkshopModal } from "./ZeliosWorkshopModal";
 import { ZeliosUnitInspector } from "./ZeliosUnitInspector";
 import { ZeliosSandboxModal, type SandboxLaunchConfig } from "./ZeliosSandboxModal";
 import { ZeliosVictoryModal } from "./ZeliosVictoryModal";
+import { ZeliosCompanionModal } from "./ZeliosCompanionModal";
 import { ElementIcon } from "@/src/components/ui/ElementIcon";
 
 const ELEMENT_ICON: Record<ZeliosElement, string> = {
@@ -117,7 +118,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
   const [showOutcomeModal, setShowOutcomeModal] = useState(false);
   const [openModal, setOpenModal] = useState<
-    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | null
+    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | null
   >(null);
   const [hubView, setHubView] = useState<"menu" | "campana">("menu");
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
@@ -614,11 +615,32 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 </div>
               </button>
 
-              {/* FILA INFERIOR: 3 SUBMENÚS LIMPIOS */}
+              {/* FILA INFERIOR: 4 SUBMENÚS LIMPIOS */}
+              <button
+                type="button"
+                onClick={() => setOpenModal("companions")}
+                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border-2 border-amber-400/50 bg-gradient-to-br from-amber-950/60 via-violet-950/40 to-[#081020] p-4 text-left transition hover:border-amber-300 active:scale-[0.99] md:col-span-3"
+              >
+                <div className="flex items-center justify-between text-amber-300">
+                  <Sparkles className="h-5 w-5" />
+                  <span className="rounded bg-amber-400 px-1.5 py-[1px] text-[9px] font-black uppercase text-black">
+                    Gacha
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-black uppercase tracking-wide text-white">
+                    Compañeros
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-amber-100/75">
+                    Invoca aliados y equípalos con armas.
+                  </p>
+                </div>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setOpenModal("skills")}
-                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-indigo-400/45 bg-gradient-to-br from-indigo-950/75 to-[#081020] p-4 text-left transition hover:border-indigo-300 active:scale-[0.99] md:col-span-4"
+                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-indigo-400/45 bg-gradient-to-br from-indigo-950/75 to-[#081020] p-4 text-left transition hover:border-indigo-300 active:scale-[0.99] md:col-span-3"
               >
                 <div className="flex items-center justify-between text-indigo-300">
                   <Sparkles className="h-5 w-5" />
@@ -639,7 +661,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               <button
                 type="button"
                 onClick={() => setOpenModal("pets")}
-                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-violet-400/45 bg-gradient-to-br from-violet-950/75 to-[#081020] p-4 text-left transition hover:border-violet-300 active:scale-[0.99] md:col-span-4"
+                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-violet-400/45 bg-gradient-to-br from-violet-950/75 to-[#081020] p-4 text-left transition hover:border-violet-300 active:scale-[0.99] md:col-span-3"
               >
                 <div className="flex items-center justify-between text-violet-300">
                   <PawPrint className="h-5 w-5" />
@@ -654,7 +676,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                     Mascotas
                   </h3>
                   <p className="mt-0.5 text-[11px] text-violet-100/75">
-                    Compañeros astrales y alquimia de pociones.
+                    Compañeros astrales y alquimia.
                   </p>
                 </div>
               </button>
@@ -662,18 +684,18 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               <button
                 type="button"
                 onClick={() => setOpenModal("sandbox")}
-                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-fuchsia-400/45 bg-gradient-to-br from-fuchsia-950/65 to-[#081020] p-4 text-left transition hover:border-fuchsia-300 active:scale-[0.99] md:col-span-4"
+                className="group flex min-h-[118px] flex-col justify-between rounded-3xl border border-fuchsia-400/45 bg-gradient-to-br from-fuchsia-950/65 to-[#081020] p-4 text-left transition hover:border-fuchsia-300 active:scale-[0.99] md:col-span-3"
               >
                 <div className="flex items-center justify-between text-fuchsia-300">
                   <FlaskConical className="h-5 w-5" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">7×7 · 8×8 · 9×9</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider">7–9</span>
                 </div>
                 <div>
                   <h3 className="text-lg font-black uppercase tracking-wide text-white">
                     Laboratorio
                   </h3>
                   <p className="mt-0.5 text-[11px] text-fuchsia-100/75">
-                    Entorno libre para probar builds y enemigos.
+                    Pruebas libres de builds y mapas.
                   </p>
                 </div>
               </button>
@@ -802,6 +824,12 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             onUpdateHero={(h: Record<string, unknown>) => void persistHero(h)}
           />
         )}
+        <ZeliosCompanionModal
+          isOpen={openModal === "companions"}
+          hero={hero}
+          onClose={() => setOpenModal(null)}
+          onUpdateHero={(h) => void persistHero(h)}
+        />
         <ZeliosSandboxModal
           isOpen={openModal === "sandbox"}
           baseHero={hero}
