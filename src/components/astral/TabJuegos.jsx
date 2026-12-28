@@ -2,8 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import { TabLudoAstral } from './TabLudoAstral';
 import { ChroniclesGame } from './rpg/ChroniclesGame';
+import { ZodiaArenaOverlay } from '../arena/ZodiaArenaOverlay';
 import { getOrCreateHeroProfile, ZODIAC_HERO_CLASSES, ELEMENTAL_AFFINITIES, getZodiacIcon, isValidImageUrl } from './rpg/rpg-data';
-import { Dices, Sparkles, Gamepad2, Trophy, Star, Sword, Shield, ChevronRight, Zap, Coins } from 'lucide-react';
+import { Dices, Sparkles, Gamepad2, Trophy, Star, Sword, Shield, ChevronRight, Zap, Coins, Swords, ExternalLink } from 'lucide-react';
 
 export const TabJuegos = ({ profile, onGameActiveChange }) => {
   const [activeGame, setActiveGame] = useState(null);
@@ -32,6 +33,12 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
           setHero(getOrCreateHeroProfile(profile));
         }} 
       />
+    );
+  }
+
+  if (activeGame === 'arena') {
+    return (
+      <ZodiaArenaOverlay onBack={() => handleSelectGame(null)} />
     );
   }
 
@@ -188,10 +195,56 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
       <div>
         <h3 className="mystic-font text-lg text-white mb-4 pl-2 flex items-center justify-between">
           <span>Selecciona un Desafío</span>
-          <span className="text-xs text-cyan-400 font-normal">2 Disponibles</span>
+          <span className="text-xs text-cyan-400 font-normal">3 Disponibles</span>
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* 0. Zodia Arena — Trama Astral (NUEVO TÁCTICO 7x7 / LIVE) */}
+          <div className="glass-panel p-6 border-2 border-cyan-400/60 hover:border-cyan-300 transition-all group relative overflow-hidden bg-gradient-to-br from-[#071525] via-[#0a1020] to-black/95 flex flex-col justify-between shadow-xl shadow-cyan-500/15 sm:col-span-2">
+            <div className="absolute -right-12 -top-12 w-44 h-44 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute top-3 right-3 bg-gradient-to-r from-cyan-400 to-sky-400 text-black text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-widest shadow-md">
+              NUEVO TÁCTICO
+            </div>
+
+            <div className="relative z-10">
+              <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 border border-cyan-400/50 flex items-center justify-center mb-3.5 text-cyan-300 group-hover:scale-105 transition-transform shadow-lg shadow-cyan-500/20">
+                <Swords size={24} />
+              </div>
+              <h4 className="mystic-font text-xl text-white font-bold mb-1.5 group-hover:text-cyan-300 transition-colors">
+                ZODIA ARENA · TRAMA ASTRAL
+              </h4>
+              <p className="text-xs text-gray-300 font-light leading-relaxed mb-4">
+                Arena táctica isométrica 7×7 por turnos con Leo, Capricornio, Géminis y Piscis. Modos 2v2 (Solar vs Astral), Todos vs Todos, IA Auto-Batalla y soporte para TikTok Live / OBS.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-1.5 mb-4 text-[10px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-400/30">♌ Leo</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">♑ Capricornio</span>
+                <span className="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-400/30">♊ Géminis</span>
+                <span className="px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-400/30">♓ Piscis</span>
+              </div>
+            </div>
+
+            <div className="relative z-10 flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectGame('arena')}
+                className="flex-1 py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:brightness-110 transition-all"
+              >
+                <Swords size={16} /> JUGAR ZODIA ARENA
+              </button>
+              <a
+                href="/zodia/arena"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sm:w-auto px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-cyan-400/30 text-cyan-200 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all"
+                title="Abrir en pestaña independiente limpia para OBS"
+              >
+                <ExternalLink size={14} /> Modo OBS
+              </a>
+            </div>
+          </div>
+
           {/* 1. Chronicles of the Zodia (RPG NUEVO Y DESTACADO) */}
           <div className="glass-panel p-6 border-2 border-amber-500/60 hover:border-amber-400 transition-all group relative overflow-hidden bg-gradient-to-b from-purple-950/40 via-indigo-950/20 to-black/90 flex flex-col justify-between shadow-xl shadow-amber-500/10">
             <div className="absolute top-3 right-3 bg-gradient-to-r from-amber-400 to-orange-500 text-black text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-widest shadow-md">

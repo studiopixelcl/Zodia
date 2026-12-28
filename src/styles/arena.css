@@ -1,0 +1,104 @@
+/* Estilos aislados de Zodia Arena (/zodia/arena) - Compatible con Tailwind CSS 3.4.4 */
+
+.arena-scope {
+  --obsidian-950: #05070b;
+  --obsidian-900: #090d14;
+  --obsidian-850: #0d131d;
+  --obsidian-800: #131b29;
+  --cyan-astral: #22d3ee;
+  --cyan-soft: rgba(34, 211, 238, 0.16);
+  --line-subtle: rgba(148, 163, 184, 0.14);
+
+  color-scheme: dark;
+  color: #f1f5f9;
+  font-family:
+    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  min-height: 100vh;
+}
+
+.arena-scope h1,
+.arena-scope h2 {
+  font-family:
+    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0.06em;
+}
+
+body.obs-transparent {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+.arena-scope .astral-bg {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(34, 211, 238, 0.08), transparent 46%),
+    radial-gradient(circle at 15% 85%, rgba(249, 115, 22, 0.05), transparent 36%),
+    radial-gradient(circle at 85% 15%, rgba(167, 139, 250, 0.06), transparent 38%),
+    var(--obsidian-950);
+}
+
+/* Override aislado para no colisionar con .glass-panel global de Zodia */
+.arena-scope .glass-panel {
+  background: rgba(9, 13, 20, 0.82);
+  border: 1px solid var(--line-subtle);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: none;
+  border-radius: 1rem;
+  overflow: visible;
+  transition: border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+.arena-scope .glass-panel:hover {
+  border-color: var(--line-subtle);
+  box-shadow: none;
+}
+
+.arena-scope .glass-panel.rounded-xl {
+  border-radius: 0.75rem;
+}
+
+.arena-scope .glass-panel.rounded-2xl {
+  border-radius: 1rem;
+}
+
+.arena-scope .glass-panel.overflow-hidden {
+  overflow: hidden;
+}
+
+.arena-scope .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar sutil para cola de eventos y log de combate */
+.arena-scope .slim-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.arena-scope .slim-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.arena-scope .slim-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+}
+
+.arena-scope .slim-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.45);
+}
+
+@keyframes bannerSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.arena-scope .animate-banner {
+  animation: bannerSlideIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

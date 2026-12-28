@@ -1,0 +1,369 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RotateCcw, Sparkles, Trophy } from "lucide-react";
+import type { BoardPos, GameMode, MatchState } from "@/src/types/game";
+import {
+  applyAction,
+  createInitialMatch,
+  getAbilityTargets,
+  getActiveUnit,
+  getAvailableMoves,
+  previewAbility,
+} from "@/src/game/engine";
+import { chooseAiAction } from "@/src/game/ai";
+import { SIGNS } from "@/src/game/signs";
+import {
+  createGiftEvent,
+  createLiveBridge,
+  parseChatCommand,
+  type LiveBridgeAdapter,
+  type LiveBridgeSnapshot,
+} from "@/src/lib/live-bridge";
+import { ArenaCanvas, type InteractionMode } from "./ArenaCanvas";
+import { MatchHud } from "./MatchHud";
+import { UnitActionBar } from "./UnitActionBar";
+import { LiveOverlayPanel } from "./LiveOverlayPanel";
+
+export function ZodiaArenaApp({ embedded = false }: { embedded?: boolean } = {}) {
+  const [match, setMatch] = useState<MatchState>(() => createInitialMatch({ mode: "duo" }));
+  const [mode, setMode] = useState<InteractionMode>("move");
+  const [hoveredTile, setHoveredTile] = useState<BoardPos | null>(null);
+  const [livePanelOpen, setLivePanelOpen] = useState<boolean>(!embedded);
+  const [autoPlay, setAutoPlay] = useState<boolean>(false);
+  const [transparentBg, setTransparentBg] = useState<boolean>(false);
+  const [toastSeqVisible, setToastSeqVisible] = useState<number>(0);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const bridgeRef = useRef<LiveBridgeAdapter | null>(null);
+  const [bridgeStatus, setBridgeStatus] = useState<LiveBridgeSnapshot>({
+    mode: "mock",
+    status: "connected",
+    endpoint: "local://mock-queue",
+    receivedCount: 0,
+    dedupedCount: 0,
+    queuedCount: 0,
+    droppedCount: 0,
+    reconnectAttempt: 0,
+  });
+
+  // Read optional URL params for OBS Browser Source (?obs=1, ?transparent=1, ?mode=ffa)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("obs") === "1" || params.get("hud") === "0") {
+      setLivePanelOpen(false);
+    }
+    if (params.get("transparent") === "1" || params.get("chroma") === "1") {
+      setTransparentBg(true);
+    }
+    if (params.get("mode") === "ffa") {
+      setMatch(createInitialMatch({ mode: "ffa" }));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (embedded) return;
+    document.body.classList.toggle("obs-transparent", transparentBg);
+    return () => {
+      document.body.classList.remove("obs-transparent");
+    };
+  }, [transparentBg, embedded]);
+
+  // Connect decoupled Live Bridge once on client mount
+  useEffect(() => {
+    const bridge = createLiveBridge();
+    bridgeRef.current = bridge;
+
+    const unsub = bridge.onEvent((event) => {
+      setMatch((prev) => applyAction(prev, { type: "live_event", event }).state);
+      setBridgeStatus(bridge.getStatus());
+    });
+
+    bridge.connect().then(() => {
+      setBridgeStatus(bridge.getStatus());
+    });
+
+    return () => {
+      unsub();
+      bridge.disconnect();
+    };
+  }, []);
+
+  // Auto-hide Live banner toast after 3.4s
+  useEffect(() => {
+    if (!match.activeBanner) return;
+    const seq = match.activeBanner.seq;
+    setToastSeqVisible(seq);
+    const timer = window.setTimeout(() => {
+      setToastSeqVisible((curr) => (curr === seq ? 0 : curr));
+    }, 3400);
+    return () => window.clearTimeout(timer);
+  }, [match.activeBanner]);
+
+  // Transient error/action hint
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  const activeUnit = useMemo(() => getActiveUnit(match), [match]);
+
+  const reachableMoves = useMemo(() => {
+    if (!activeUnit || mode !== "move") return [];
+    return getAvailableMoves(match, activeUnit.id);
+  }, [match, activeUnit, mode]);
+
+  const abilityTargets = useMemo(() => {
+    if (!activeUnit || mode === "move") return [];
+    const idx: 0 | 1 = mode === "ability-0" ? 0 : 1;
+    return getAbilityTargets(match, activeUnit.id, idx);
+  }, [match, activeUnit, mode]);
+
+  const selectedPreview = useMemo(() => {
+    if (!activeUnit || !hoveredTile || mode === "move") return null;
+    const idx: 0 | 1 = mode === "ability-0" ? 0 : 1;
+    return previewAbility(match, activeUnit.id, idx, hoveredTile);
+  }, [match, activeUnit, hoveredTile, mode]);
+
+  const handleReset = useCallback((nextMode?: GameMode) => {
+    setMatch((prev) =>
+      applyAction(prev, {
+        type: "reset",
+        mode: nextMode ?? prev.mode,
+        seed: prev.seed + 1,
+      }).state
+    );
+    setMode("move");
+    setHoveredTile(null);
+  }, []);
+
+  const handleEndTurn = useCallback(() => {
+    setMatch((prev) => {
+      const result = applyAction(prev, { type: "end_turn", unitId: prev.activeUnitId });
+      return result.ok ? result.state : prev;
+    });
+    setMode("move");
+    setHoveredTile(null);
+  }, []);
+
+  const handleSelectTile = useCallback(
+    (pos: BoardPos) => {
+      if (match.phase !== "active" || !activeUnit) return;
+      if (mode === "move") {
+        const res = applyAction(match, { type: "move", unitId: activeUnit.id, to: pos });
+        if (res.ok) {
+          setMatch(res.state);
+        } else if (res.error) {
+          setFeedback(res.error);
+        }
+        return;
+      }
+
+      const idx: 0 | 1 = mode === "ability-0" ? 0 : 1;
+      const res = applyAction(match, {
+        type: "ability",
+        unitId: activeUnit.id,
+        abilityIndex: idx,
+        target: pos,
+      });
+      if (res.ok) {
+        setMatch(res.state);
+        setMode("move");
+      } else if (res.error) {
+        setFeedback(res.error);
+      }
+    },
+    [match, activeUnit, mode]
+  );
+
+  const handleSimulateCommand = useCallback((raw: string, sender: string) => {
+    const parsed = parseChatCommand(raw, sender);
+    if (!parsed) {
+      setFeedback("Comando no reconocido. Usa !leo, !capricornio, !geminis, !piscis o !clima solar.");
+      return;
+    }
+    bridgeRef.current?.emitMock(parsed);
+  }, []);
+
+  const handleSimulateGift = useCallback((gift: "rosa" | "corazon" | "galaxia", sender: string) => {
+    const ev = createGiftEvent(gift, sender);
+    if (ev) {
+      bridgeRef.current?.emitMock(ev);
+    }
+  }, []);
+
+  // Optional deterministic Auto-Batalla loop for hands-free TikTok Live streams
+  useEffect(() => {
+    if (!autoPlay || match.phase !== "active") return;
+    const timer = window.setTimeout(() => {
+      setMatch((prev) => {
+        const action = chooseAiAction(prev);
+        if (!action) return prev;
+        return applyAction(prev, action).state;
+      });
+    }, 950);
+    return () => window.clearTimeout(timer);
+  }, [autoPlay, match]);
+
+  // Keyboard shortcuts (ignored when typing inside inputs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "h") {
+        setLivePanelOpen((v) => !v);
+      } else if (key === "m") {
+        setMode("move");
+      } else if (key === "1") {
+        setMode("ability-0");
+      } else if (key === "2") {
+        setMode("ability-1");
+      } else if (key === "e" || key === " ") {
+        e.preventDefault();
+        handleEndTurn();
+      } else if (key === "r") {
+        handleReset();
+      } else if (key === "escape") {
+        setMode("move");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleEndTurn, handleReset]);
+
+  const winnerLabel = useMemo(() => {
+    if (match.phase !== "finished") return null;
+    if (match.winnerUnitId) {
+      const u = match.units.find((x) => x.id === match.winnerUnitId);
+      return u ? `${SIGNS[u.sign].glyph} ${u.name}` : "Ganador";
+    }
+    if (match.winnerTeam === "solaris") return "Orden Solar (Leo + Piscis)";
+    if (match.winnerTeam === "astral") return "Eje Astral (Capricornio + Géminis)";
+    return "Empate Astral";
+  }, [match]);
+
+  return (
+    <main
+      className={`relative flex w-full flex-col gap-2.5 p-2.5 sm:p-3 ${
+        embedded
+          ? "min-h-full lg:h-full lg:overflow-hidden"
+          : "min-h-screen lg:h-screen lg:overflow-hidden"
+      } ${transparentBg ? "bg-transparent" : "astral-bg"}`}
+    >
+      {/* Top minimal HUD */}
+      <MatchHud
+        state={match}
+        livePanelOpen={livePanelOpen}
+        autoPlay={autoPlay}
+        transparentBg={transparentBg}
+        onToggleLivePanel={() => setLivePanelOpen((v) => !v)}
+        onToggleAutoPlay={() => setAutoPlay((v) => !v)}
+        onToggleTransparent={() => setTransparentBg((v) => !v)}
+        onToggleMode={(m) => handleReset(m)}
+        onReset={() => handleReset()}
+      />
+
+      {/* Main layout: locked to viewport on desktop so sidebar scroll never pushes the board */}
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5 lg:flex-row lg:items-stretch lg:overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
+          {/* Interactive 7x7 Isometric Canvas Stage */}
+          <div className="relative min-h-[340px] flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#060910]/45 lg:min-h-0">
+            <ArenaCanvas
+              state={match}
+              mode={mode}
+              reachableMoves={reachableMoves}
+              abilityTargets={abilityTargets}
+              hoveredTile={hoveredTile}
+              selectedPreview={selectedPreview}
+              transparentBg={transparentBg}
+              onHoverTile={setHoveredTile}
+              onSelectTile={handleSelectTile}
+            />
+
+            {/* Floating Live Event Banner */}
+            {match.activeBanner && match.activeBanner.seq === toastSeqVisible && (
+              <div
+                className="animate-banner pointer-events-none absolute top-3 left-1/2 z-20 flex max-w-[92%] items-center gap-2.5 rounded-2xl border bg-[#060910]/90 px-4 py-2 shadow-2xl backdrop-blur-md"
+                style={{ borderColor: `${match.activeBanner.accent}88` }}
+              >
+                <Sparkles
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: match.activeBanner.accent }}
+                />
+                <div className="min-w-0">
+                  <div
+                    className="truncate text-xs font-semibold tracking-wide"
+                    style={{ color: match.activeBanner.accent }}
+                  >
+                    {match.activeBanner.title}
+                  </div>
+                  <div className="truncate text-[10px] text-slate-300">
+                    {match.activeBanner.subtitle}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Subtle inline feedback toast */}
+            {feedback && (
+              <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-xl border border-amber-400/35 bg-[#090d14]/90 px-3 py-1.5 text-[11px] text-amber-200 backdrop-blur">
+                {feedback}
+              </div>
+            )}
+
+            {/* Victory overlay */}
+            {match.phase === "finished" && (
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#05070b]/80 p-4 text-center backdrop-blur-sm">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/40 bg-cyan-400/15 text-cyan-300 shadow-[0_0_30px_rgba(34,211,238,0.25)]">
+                  <Trophy className="h-6 w-6" />
+                </div>
+                <p className="mt-3 text-[11px] font-semibold tracking-[0.2em] text-cyan-300 uppercase">
+                  Trama Astral Decidida
+                </p>
+                <h2 className="mt-1 text-xl font-bold text-white sm:text-2xl">
+                  {winnerLabel}
+                </h2>
+                <p className="mt-1 text-xs text-slate-400 tabular-nums">
+                  {match.roundNumber} rondas · {match.turnNumber} turnos
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleReset()}
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl border border-cyan-400/60 bg-cyan-400/20 px-4 py-2 text-xs font-semibold text-white transition hover:bg-cyan-400/30"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Nueva Partida
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Active unit Trama Astral action deck */}
+          <UnitActionBar
+            state={match}
+            activeUnit={activeUnit}
+            mode={mode}
+            selectedPreview={selectedPreview}
+            onSelectMode={setMode}
+            onEndTurn={handleEndTurn}
+          />
+        </div>
+
+        {/* Toggleable Live Event Panel (key H for OBS) */}
+        {livePanelOpen && (
+          <div className="h-[360px] min-h-0 shrink-0 lg:h-full">
+            <LiveOverlayPanel
+              state={match}
+              bridgeStatus={bridgeStatus}
+              onSimulateCommand={handleSimulateCommand}
+              onSimulateGift={handleSimulateGift}
+              onClose={() => setLivePanelOpen(false)}
+            />
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
