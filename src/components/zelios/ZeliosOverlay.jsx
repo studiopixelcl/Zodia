@@ -10,14 +10,14 @@ export function ZeliosOverlay({ onBack, profile = null, onHeroUpdated = null }) 
   return (
     <ViewportPortal>
       <div className="arena-scope fixed inset-0 z-[99990] flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#030712]">
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-cyan-500/20 bg-[#060d1c]/95 px-3 py-2 backdrop-blur-md">
+        <div className="safe-top safe-x flex shrink-0 items-center justify-between gap-2 border-b border-cyan-500/20 bg-[#060d1c]/95 pb-2 backdrop-blur-md">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-cyan-400/10 hover:text-white"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:border-cyan-400/40 hover:bg-cyan-400/15"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Volver a Juegos</span>
+            <ArrowLeft className="h-4 w-4" />
+            <span>Volver</span>
           </button>
 
           <div className="hidden items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-cyan-200 sm:flex">
@@ -37,7 +37,7 @@ export function ZeliosOverlay({ onBack, profile = null, onHeroUpdated = null }) 
           </a>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="safe-bottom min-h-0 flex-1 overflow-hidden">
           <ZeliosGame profile={profile} onHeroUpdated={onHeroUpdated || undefined} />
         </div>
       </div>

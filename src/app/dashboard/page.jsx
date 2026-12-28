@@ -346,8 +346,8 @@ export default function Dashboard() {
     <div className="h-[100dvh] max-h-[100dvh] w-full max-w-xl mx-auto flex flex-col justify-between overflow-hidden relative selection:bg-cyan-500 selection:text-black">
       <PWAInstallPrompt />
 
-      {/* Header Fijo Arriba */}
-      <header className="shrink-0 flex justify-between items-center px-3 pt-2 sm:pt-3 pb-2 border-b border-white/5 bg-[#030308]/80 backdrop-blur-md z-30">
+      {/* Header Fijo Arriba (con safe-area para iPhone / notch) */}
+      <header className="safe-top safe-x shrink-0 flex justify-between items-center pb-2 border-b border-white/5 bg-[#030308]/85 backdrop-blur-md z-30">
         <div className="flex items-center gap-2.5">
           <ZodiaLogo size="xs" showText={false} />
           <div>
@@ -476,9 +476,9 @@ export default function Dashboard() {
         {activeTab === 'juegos'   && <TabJuegos profile={profile} onGameActiveChange={setIsGameActive} />}
       </main>
 
-      {/* Nav Inferior en su propio espacio (NUNCA tapa ni invade el contenido) */}
+      {/* Nav Inferior en su propio espacio (con safe-area para barra inicio iPhone) */}
       {!isGameActive && (
-        <footer className="shrink-0 w-full px-2 pt-1.5 pb-2 sm:pb-3 z-30 bg-[#030308]/95 backdrop-blur-2xl border-t border-white/5">
+        <footer className="safe-bottom safe-x shrink-0 w-full pt-1.5 z-30 bg-[#030308]/95 backdrop-blur-2xl border-t border-white/5">
           <BottomNav activeTab={activeTab} setActiveTab={handleSwitchTab} unreadMatchesCount={unreadMatchesCount} />
         </footer>
       )}

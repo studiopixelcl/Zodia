@@ -314,7 +314,7 @@ export function ZeliosWorkshopModal({
 
   return (
     <ViewportPortal>
-      <div className="arena-scope fixed inset-0 z-[99995] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-5">
+      <div className="arena-scope safe-modal fixed inset-0 z-[99995] flex items-center justify-center bg-black/80 backdrop-blur-sm">
         <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-cyan-400/35 bg-[#07101f] text-slate-100 shadow-2xl">
           {/* Cabecera con Dax, tu Arquitecto */}
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-cyan-500/20 bg-gradient-to-r from-[#0a1d33] via-[#081326] to-[#11102a] px-4 py-3.5 sm:px-6">

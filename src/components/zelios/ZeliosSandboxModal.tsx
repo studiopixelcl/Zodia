@@ -154,7 +154,7 @@ export function ZeliosSandboxModal({
 
   return (
     <ViewportPortal>
-      <div className="arena-scope fixed inset-0 z-[99995] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-5">
+      <div className="arena-scope safe-modal fixed inset-0 z-[99995] flex items-center justify-center bg-black/80 backdrop-blur-sm">
         <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-violet-400/40 bg-[#080d1f] text-slate-100 shadow-2xl">
           <div className="flex items-center justify-between border-b border-violet-500/20 bg-gradient-to-r from-[#1a1033] to-[#0a162d] px-5 py-3.5">
             <div className="flex items-center gap-3">

@@ -44,7 +44,7 @@ export function ZeliosUnitInspector({ unit, activeUnit, onClose }: ZeliosUnitIns
   return (
     <ViewportPortal>
       <div
-        className="arena-scope fixed inset-0 z-[99994] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm"
+        className="arena-scope safe-modal fixed inset-0 z-[99994] flex items-center justify-center bg-black/70 backdrop-blur-sm"
         onClick={onClose}
       >
         <div
