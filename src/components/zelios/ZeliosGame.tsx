@@ -71,6 +71,7 @@ import { ZeliosCanvas } from "./ZeliosCanvas";
 import { ZeliosWorkshopModal } from "./ZeliosWorkshopModal";
 import { ZeliosUnitInspector } from "./ZeliosUnitInspector";
 import { ZeliosSandboxModal, type SandboxLaunchConfig } from "./ZeliosSandboxModal";
+import { ZeliosVictoryModal } from "./ZeliosVictoryModal";
 
 const ELEMENT_ICON: Record<ZeliosElement, string> = {
   Fuego: "🔥",
@@ -113,6 +114,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [timeLeft, setTimeLeft] = useState(30);
   const [showItemBar, setShowItemBar] = useState(false);
   const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
+  const [showOutcomeModal, setShowOutcomeModal] = useState(false);
   const [openModal, setOpenModal] = useState<
     "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | null
   >(null);
@@ -171,6 +173,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
       setMode("move");
       setHoveredTile(null);
       setRewardResult(null);
+      setShowOutcomeModal(false);
       setShowItemBar(false);
       setTimeLeft(turnTimerSec);
       playArenaSfx("turn", soundRef.current);
@@ -193,6 +196,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
       setMode("move");
       setHoveredTile(null);
       setRewardResult(null);
+      setShowOutcomeModal(false);
       setShowItemBar(false);
       setTimeLeft(turnTimerSec);
       playArenaSfx("turn", soundRef.current);
@@ -246,7 +250,13 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     setRewardResult(rewards);
 
     const prevInv = Array.isArray(hero.inventory) ? [...hero.inventory] : [];
-    const nextInv = rewards.droppedItem ? [...prevInv, rewards.droppedItem] : prevInv;
+    const newDrops =
+      Array.isArray(rewards.droppedItems) && rewards.droppedItems.length > 0
+        ? rewards.droppedItems
+        : rewards.droppedItem
+          ? [rewards.droppedItem]
+          : [];
+    const nextInv = [...newDrops, ...prevInv];
 
     // Descontar consumibles reales usados en el combate (ignorar el vial inicial gratuito)
     const nextConsumables: Record<string, number> = {
@@ -278,7 +288,19 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     void persistHero(updatedHero);
   }, [match, selectedChapter, rewardResult, hero, persistHero]);
 
-  // Turno automático de IA (Imperio salvo control manual en Sandbox; aliado si autoPlay)
+  // Pausa dramática antes de mostrar Victoria/Derrota para disfrutar la animación de KO/explosión
+  useEffect(() => {
+    if (!match || (match.phase !== "victory" && match.phase !== "defeat")) {
+      setShowOutcomeModal(false);
+      return;
+    }
+    const hasBoss = match.units.some((u) => u.isBoss && u.team === "imperio");
+    const delay = match.phase === "victory" ? (hasBoss ? 1700 : 1250) : 1100;
+    const t = window.setTimeout(() => setShowOutcomeModal(true), delay);
+    return () => window.clearTimeout(t);
+  }, [match?.phase]);
+
+  // Turno automático de IA (ritmo más pausado y claro para apreciar animaciones)
   useEffect(() => {
     if (!match || match.phase !== "active" || !activeUnit) return;
     const shouldAiAct =
@@ -288,7 +310,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     const timer = window.setTimeout(() => {
       const action = chooseZeliosAiAction(match);
       if (action) executeAction(action);
-    }, 620);
+    }, 950);
 
     return () => window.clearTimeout(timer);
   }, [match, activeUnit, autoPlay, executeAction]);
@@ -881,70 +903,104 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             onSelectTile={handleSelectTile}
           />
 
-          {/* Overlay de Victoria / Derrota */}
-          {(match.phase === "victory" || match.phase === "defeat") && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#02060e]/85 p-4 backdrop-blur-sm">
-              <div className="w-full max-w-md rounded-3xl border border-cyan-400/40 bg-[#081326] p-6 text-center shadow-2xl">
-                <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15">
-                  {match.phase === "victory" ? (
-                    <Trophy className="h-7 w-7 text-amber-300" />
-                  ) : (
-                    <Shield className="h-7 w-7 text-rose-400" />
-                  )}
-                </div>
-                <h3 className="text-2xl font-black uppercase tracking-wide text-white">
-                  {match.phase === "victory" ? "¡Victoria Zelio!" : "Derrota Táctica"}
-                </h3>
-                <p className="mt-1 text-xs text-slate-300">
-                  {match.phase === "victory"
-                    ? `Has completado "${match.chapterTitle}". Tus recompensas se guardaron en Crónicas.`
-                    : "El escuadrón ha sido superado. Ajusta tu equipo o estrategia e inténtalo de nuevo."}
-                </p>
+          {/* Overlay de Victoria (apantallante con RNG, barra EXP y detalle de ítems) */}
+          {match.phase === "victory" && showOutcomeModal && rewardResult && !match.isSandbox && (
+            <ZeliosVictoryModal
+              chapterTitle={match.chapterTitle}
+              rewards={rewardResult}
+              hero={hero}
+              soundEnabled={soundEnabled}
+              onEquipItem={(item) => {
+                const eq = { ...((hero.equipped as Record<string, unknown>) || {}) };
+                const prevEquipped = eq[item.type] as Record<string, unknown> | undefined;
+                eq[item.type] = item;
+                const inv = (Array.isArray(hero.inventory) ? hero.inventory : []).filter(
+                  (i: Record<string, unknown>) => i.id !== item.id
+                );
+                if (prevEquipped && prevEquipped.id !== item.id) {
+                  inv.unshift(prevEquipped);
+                }
+                void persistHero({ ...hero, equipped: eq, inventory: inv });
+              }}
+              onOpenWorkshop={() => {
+                setMatch(null);
+                setSelectedChapter(null);
+                setRewardResult(null);
+                setShowOutcomeModal(false);
+                setOpenModal("workshop-upgrade");
+              }}
+              onRetry={() => selectedChapter && startChapter(selectedChapter)}
+              onCloseToChapters={() => {
+                setMatch(null);
+                setSelectedChapter(null);
+                setRewardResult(null);
+                setShowOutcomeModal(false);
+              }}
+              nextChapterTitle={
+                selectedChapter
+                  ? ZELIOS_CHAPTERS.find((c) => c.number === selectedChapter.number + 1)?.title || null
+                  : null
+              }
+              onNextChapter={
+                selectedChapter
+                  ? () => {
+                      const next = ZELIOS_CHAPTERS.find(
+                        (c) => c.number === selectedChapter.number + 1
+                      );
+                      if (next) startChapter(next);
+                    }
+                  : undefined
+              }
+            />
+          )}
 
-                {match.phase === "victory" && rewardResult && (
-                  <div className="mt-4 space-y-2 rounded-2xl border border-white/10 bg-black/40 p-3 text-xs">
-                    <div className="flex justify-center gap-4 font-bold">
-                      <span className="text-cyan-300">+{rewardResult.expGained} EXP</span>
-                      <span className="text-amber-300">+{rewardResult.polvoGained} Polvo ✦</span>
-                    </div>
-                    {rewardResult.leveledUp && (
-                      <div className="font-bold text-emerald-300">
-                        ¡Subiste a Nivel {rewardResult.newLevel}!
-                      </div>
-                    )}
-                    {rewardResult.droppedItem && (
-                      <div className="text-violet-300">
-                        Botín obtenido: {String(rewardResult.droppedItem.name)}
-                      </div>
+          {/* Overlay de Derrota o Victoria de Laboratorio (tras pausa dramática de KO) */}
+          {showOutcomeModal &&
+            (match.phase === "defeat" || (match.phase === "victory" && match.isSandbox)) && (
+              <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#02060e]/85 p-4 backdrop-blur-sm">
+                <div className="w-full max-w-md rounded-3xl border border-cyan-400/40 bg-[#081326] p-6 text-center shadow-2xl">
+                  <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15">
+                    {match.phase === "victory" ? (
+                      <Trophy className="h-7 w-7 text-amber-300" />
+                    ) : (
+                      <Shield className="h-7 w-7 text-rose-400" />
                     )}
                   </div>
-                )}
+                  <h3 className="text-2xl font-black uppercase tracking-wide text-white">
+                    {match.phase === "victory" ? "¡Prueba Completada!" : "Derrota Táctica"}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-300">
+                    {match.phase === "victory"
+                      ? "Simulación de Laboratorio finalizada (no altera tu progreso real)."
+                      : "El escuadrón ha sido superado. Ajusta tu equipo o estrategia e inténtalo de nuevo."}
+                  </p>
 
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  {selectedChapter && (
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    {selectedChapter && (
+                      <button
+                        type="button"
+                        onClick={() => startChapter(selectedChapter)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/15"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Reintentar
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => startChapter(selectedChapter)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/15"
+                      onClick={() => {
+                        setMatch(null);
+                        setSelectedChapter(null);
+                        setRewardResult(null);
+                        setShowOutcomeModal(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-4 py-2.5 text-xs font-extrabold text-black hover:brightness-110"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" /> Reintentar
+                      Capítulos <ChevronRight className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMatch(null);
-                      setSelectedChapter(null);
-                      setRewardResult(null);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-4 py-2.5 text-xs font-extrabold text-black hover:brightness-110"
-                  >
-                    Capítulos <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
         </div>
 
         {/* Bitácora compacta (oculta en móvil muy pequeño) */}

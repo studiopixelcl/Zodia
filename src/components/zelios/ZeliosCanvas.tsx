@@ -96,6 +96,16 @@ interface SparkParticle {
   duration: number;
 }
 
+interface DeathAnim {
+  pos: BoardPos;
+  glyph: string;
+  accent: string;
+  isBoss?: boolean;
+  team: "zelios" | "imperio";
+  startedAt: number;
+  duration: number;
+}
+
 function computeMetrics(width: number, height: number, boardSize: number): IsoMetrics {
   const maxByW = (width * 0.94) / (boardSize + 0.45);
   const maxByH = (height * 0.84) / (boardSize * 0.56 + 0.65);
@@ -281,6 +291,7 @@ export function ZeliosCanvas({
   const wavesRef = useRef<Shockwave[]>([]);
   const projectilesRef = useRef<ProjectileFx[]>([]);
   const sparksRef = useRef<SparkParticle[]>([]);
+  const deathAnimsRef = useRef<DeathAnim[]>([]);
   const critFlashRef = useRef<number>(0);
   const lastFxSeqRef = useRef<number>(0);
 
@@ -324,7 +335,43 @@ export function ZeliosCanvas({
         duration: ev.kind === "ko" ? 1400 : ev.kind === "crit" ? 1320 : 1020,
       });
 
-      if (ev.kind === "crit") {
+      if (ev.kind === "ko") {
+        const fallen = state.units.find((u) => !u.alive && samePos(u.pos, ev.pos));
+        const isBoss = Boolean(fallen?.isBoss);
+        deathAnimsRef.current.push({
+          pos: ev.pos,
+          glyph: fallen?.glyph || "✦",
+          accent: isBoss ? "#facc15" : fallen?.accent || "#fb7185",
+          isBoss,
+          team: fallen?.team || "imperio",
+          startedAt: now,
+          duration: isBoss ? 1450 : 960,
+        });
+        critFlashRef.current = Math.max(critFlashRef.current, isBoss ? 0.85 : 0.4);
+        wavesRef.current.push({
+          pos: ev.pos,
+          color: isBoss ? "#facc15" : "#fb7185",
+          startedAt: now,
+          duration: isBoss ? 1050 : 720,
+          maxRadius: isBoss ? 92 : 62,
+        });
+        if (isBoss) {
+          wavesRef.current.push({
+            pos: ev.pos,
+            color: "#fb7185",
+            startedAt: now + 110,
+            duration: 920,
+            maxRadius: 72,
+          });
+          wavesRef.current.push({
+            pos: ev.pos,
+            color: "#ffffff",
+            startedAt: now + 220,
+            duration: 750,
+            maxRadius: 52,
+          });
+        }
+      } else if (ev.kind === "crit") {
         critFlashRef.current = 0.55;
         wavesRef.current.push({
           pos: ev.pos,
@@ -342,7 +389,6 @@ export function ZeliosCanvas({
         });
       } else if (
         ev.kind === "damage" ||
-        ev.kind === "ko" ||
         ev.kind === "pet" ||
         ev.kind === "resonance" ||
         ev.kind === "heal" ||
@@ -353,8 +399,8 @@ export function ZeliosCanvas({
           pos: ev.pos,
           color: fxColor,
           startedAt: now,
-          duration: ev.kind === "ko" ? 720 : 480,
-          maxRadius: ev.kind === "ko" ? 62 : 38,
+          duration: 480,
+          maxRadius: 38,
         });
       }
 
@@ -1054,6 +1100,47 @@ export function ZeliosCanvas({
           ctx.fillRect(0, 0, w, h);
           ctx.restore();
           critFlashRef.current *= 0.86;
+        }
+
+        // Animaciones de disolución / muerte (KO dramático, columna de luz para jefes)
+        deathAnimsRef.current = deathAnimsRef.current.filter(
+          (d) => now - d.startedAt < d.duration
+        );
+        for (const d of deathAnimsRef.current) {
+          const rawT = (now - d.startedAt) / Math.max(1, d.duration);
+          if (rawT < 0) continue;
+          const t = Math.min(1, rawT);
+          const { cx, cy } = gridToScreen(d.pos.x, d.pos.y, m);
+          const r = Math.max(2, m.tileW * (d.isBoss ? 0.28 : 0.22) * (1 - t * 0.68));
+          const lift = t * (d.isBoss ? 54 : 34);
+
+          ctx.save();
+          // Columna de luz ascendente
+          const beamW = Math.max(4, r * (d.isBoss ? 2.4 : 1.5) * (1 - t * 0.5));
+          const beamH = (d.isBoss ? 160 : 95) * Math.sin(t * Math.PI);
+          const beamGrad = ctx.createLinearGradient(cx, cy, cx, cy - Math.max(10, beamH));
+          beamGrad.addColorStop(0, d.isBoss ? "rgba(250, 204, 21, 0.5)" : "rgba(251, 113, 133, 0.42)");
+          beamGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(cx - beamW / 2, cy - beamH, beamW, beamH);
+
+          // Ficha disolviéndose hacia arriba
+          ctx.globalAlpha = Math.max(0, 1 - t * 1.15);
+          ctx.beginPath();
+          ctx.arc(cx, cy - 16 - lift, r, 0, Math.PI * 2);
+          ctx.fillStyle = t < 0.22 ? "#ffffff" : d.accent;
+          ctx.fill();
+          ctx.strokeStyle = d.isBoss ? "#facc15" : "#fda4af";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#020617";
+          ctx.font = `900 ${Math.max(8, Math.round(r * 0.95))}px serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(d.glyph, cx, cy - 16 - lift);
+          ctx.restore();
         }
 
         // Proyectiles energéticos y tajos (slash arcs)

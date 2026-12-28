@@ -1274,23 +1274,84 @@ export function applyZeliosAction(
 export interface ChapterRewardResult {
   expGained: number;
   polvoGained: number;
+  firstClearBonus: number;
+  isFirstClear: boolean;
+  oldLevel: number;
+  oldExp: number;
+  oldExpNext: number;
   leveledUp: boolean;
   newLevel: number;
   newExp: number;
   newExpNext: number;
   droppedItem: Record<string, unknown> | null;
+  droppedItems: Array<Record<string, unknown>>;
+}
+
+function rollRarityForChapter(chapter: ZeliosChapter): "comun" | "raro" | "epico" | "legendario" {
+  const r = Math.random();
+  if (chapter.difficulty === "Élite") {
+    if (r < 0.27) return "legendario";
+    if (r < 0.75) return "epico";
+    return "raro";
+  }
+  if (chapter.difficulty === "Jefe") {
+    if (r < 0.18) return "legendario";
+    if (r < 0.6) return "epico";
+    return "raro";
+  }
+  if (chapter.difficulty === "Desafío") {
+    if (r < 0.1) return "legendario";
+    if (r < 0.4) return "epico";
+    if (r < 0.85) return "raro";
+    return "comun";
+  }
+  // Normal (Cap 1)
+  if (r < 0.03) return "legendario";
+  if (r < 0.18) return "epico";
+  if (r < 0.6) return "raro";
+  return "comun";
+}
+
+function pickLootItem(chapter: ZeliosChapter, idx: number): Record<string, unknown> | null {
+  if (!Array.isArray(EQUIPMENT_CATALOG) || EQUIPMENT_CATALOG.length === 0) return null;
+  const rarity = rollRarityForChapter(chapter);
+  let pool = (EQUIPMENT_CATALOG as Array<Record<string, unknown>>).filter(
+    (item) => String(item.rarity || "comun") === rarity
+  );
+  if (pool.length === 0) {
+    pool = EQUIPMENT_CATALOG as Array<Record<string, unknown>>;
+  }
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  const uniqueSuffix = `${Date.now().toString(36)}_${idx}_${Math.floor(Math.random() * 999)}`;
+  return {
+    ...chosen,
+    id: `${String(chosen.id)}_${uniqueSuffix}`,
+    baseId: String(chosen.id),
+    upgradeLevel: 0,
+    gems: [],
+  };
 }
 
 export function calculateChapterRewards(
   chapter: ZeliosChapter,
   hero: Record<string, unknown>
 ): ChapterRewardResult {
-  const expGained = chapter.rewards.exp;
-  const polvoGained = chapter.rewards.polvoEstelar;
+  const clearedIds = Array.isArray(hero?.zeliosClearedChapters)
+    ? (hero.zeliosClearedChapters as string[])
+    : [];
+  const isFirstClear = !clearedIds.includes(chapter.id);
+  const firstClearBonus = isFirstClear ? Math.round(chapter.rewards.polvoEstelar * 0.25) : 0;
 
-  let newLevel = Number(hero?.level || 1);
-  let newExp = Number(hero?.exp || 0) + expGained;
-  let newExpNext = Number(hero?.expNext || 120);
+  const expGained = chapter.rewards.exp;
+  const polvoGained = chapter.rewards.polvoEstelar + firstClearBonus;
+
+  const oldLevel = Number(hero?.level || 1);
+  const oldExp = Number(hero?.exp || 0);
+  const oldExpNext = Number(hero?.expNext || 120);
+
+  let newLevel = oldLevel;
+  let newExp = oldExp + expGained;
+  let newExpNext = oldExpNext;
   let leveledUp = false;
 
   while (newExp >= newExpNext) {
@@ -1300,36 +1361,43 @@ export function calculateChapterRewards(
     leveledUp = true;
   }
 
-  let droppedItem: Record<string, unknown> | null = null;
-  const roll = Math.random();
-  if (roll <= chapter.rewards.dropChance && Array.isArray(EQUIPMENT_CATALOG) && EQUIPMENT_CATALOG.length > 0) {
-    const allowedRarities =
-      chapter.number >= 4
-        ? ["raro", "epico", "legendario"]
-        : chapter.number >= 2
-          ? ["comun", "raro", "epico"]
-          : ["comun", "raro"];
-    const pool = (EQUIPMENT_CATALOG as Array<Record<string, unknown>>).filter((item) =>
-      allowedRarities.includes(String(item.rarity || "comun"))
-    );
-    const chosen = pool[Math.floor(Math.random() * pool.length)] || (EQUIPMENT_CATALOG[0] as Record<string, unknown>);
-    const uniqueSuffix = `${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
-    droppedItem = {
-      ...chosen,
-      id: `${String(chosen.id)}_${uniqueSuffix}`,
-      baseId: String(chosen.id),
-      upgradeLevel: 0,
-      gems: [],
-    };
+  // Botín mejorado: 1 pieza garantizada + probabilidad de 2da pieza en Jefes / Élite / Primera vez
+  const droppedItems: Array<Record<string, unknown>> = [];
+  const firstDrop = pickLootItem(chapter, 0);
+  if (firstDrop) droppedItems.push(firstDrop);
+
+  const bonusDropChance =
+    chapter.difficulty === "Élite"
+      ? 0.85
+      : chapter.difficulty === "Jefe"
+        ? 0.65
+        : isFirstClear
+          ? 0.55
+          : 0.28;
+  if (Math.random() < bonusDropChance) {
+    const secondDrop = pickLootItem(chapter, 1);
+    if (secondDrop) droppedItems.push(secondDrop);
   }
+
+  // Ordenar para revelar el mejor objeto con más emoción al final
+  const rarityRank: Record<string, number> = { comun: 1, raro: 2, epico: 3, legendario: 4 };
+  droppedItems.sort(
+    (a, b) => (rarityRank[String(a.rarity)] || 1) - (rarityRank[String(b.rarity)] || 1)
+  );
 
   return {
     expGained,
     polvoGained,
+    firstClearBonus,
+    isFirstClear,
+    oldLevel,
+    oldExp,
+    oldExpNext,
     leveledUp,
     newLevel,
     newExp,
     newExpNext,
-    droppedItem,
+    droppedItem: droppedItems[droppedItems.length - 1] || null,
+    droppedItems,
   };
 }
