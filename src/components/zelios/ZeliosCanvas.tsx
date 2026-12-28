@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { isStraightLine, manhattan, posKey, samePos } from "@/src/game/utils";
 import { findMovePath, getElementalAdvantage, getLineOfSightBlocker, getTileEffect } from "@/src/zelios/engine";
 import type {
@@ -181,6 +182,13 @@ export function ZeliosCanvas({
 }: ZeliosCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseMetricsRef = useRef<IsoMetrics>({
+    originX: 300,
+    originY: 120,
+    tileW: 64,
+    tileH: 33,
+    depth: 10,
+  });
   const metricsRef = useRef<IsoMetrics>({
     originX: 300,
     originY: 120,
@@ -188,6 +196,74 @@ export function ZeliosCanvas({
     tileH: 33,
     depth: 10,
   });
+  const cameraRef = useRef({ zoom: 1, panX: 0, panY: 0 });
+  const [zoomPct, setZoomPct] = useState(100);
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    gestureUsed: boolean;
+    lastPinchDist: number;
+    lastMidX: number;
+    lastMidY: number;
+  }>({
+    active: false,
+    moved: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    startPanX: 0,
+    startPanY: 0,
+    gestureUsed: false,
+    lastPinchDist: 0,
+    lastMidX: 0,
+    lastMidY: 0,
+  });
+
+  const syncMetrics = useCallback(() => {
+    const base = baseMetricsRef.current;
+    const { zoom, panX, panY } = cameraRef.current;
+    const boardSize = propsRef.current.state.boardSize;
+    const boardCenterX = base.originX;
+    const boardCenterY = base.originY + (boardSize * base.tileH) / 2;
+    const tileW = base.tileW * zoom;
+    const tileH = base.tileH * zoom;
+    const depth = base.depth * zoom;
+    metricsRef.current = {
+      originX: boardCenterX + panX,
+      originY: boardCenterY - (boardSize * tileH) / 2 + panY,
+      tileW,
+      tileH,
+      depth,
+    };
+  }, []);
+
+  const updateCamera = useCallback(
+    (nextZoom: number, nextPanX: number, nextPanY: number) => {
+      const container = containerRef.current;
+      const w = container?.clientWidth || 640;
+      const h = container?.clientHeight || 420;
+      const z = Math.max(0.65, Math.min(2.4, nextZoom));
+      const maxPanX = Math.max(120, w * 0.58 * z);
+      const maxPanY = Math.max(100, h * 0.58 * z);
+      const px = Math.max(-maxPanX, Math.min(maxPanX, nextPanX));
+      const py = Math.max(-maxPanY, Math.min(maxPanY, nextPanY));
+      cameraRef.current = { zoom: z, panX: px, panY: py };
+      syncMetrics();
+      const pct = Math.round(z * 100);
+      setZoomPct((prev) => (prev === pct ? prev : pct));
+    },
+    [syncMetrics]
+  );
+
+  const resetCamera = useCallback(() => {
+    updateCamera(1, 0, 0);
+  }, [updateCamera]);
 
   const propsRef = useRef({
     state,
@@ -397,7 +473,8 @@ export function ZeliosCanvas({
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      metricsRef.current = computeMetrics(w, h, propsRef.current.state.boardSize);
+      baseMetricsRef.current = computeMetrics(w, h, propsRef.current.state.boardSize);
+      syncMetrics();
     };
 
     resize();
@@ -1112,24 +1189,160 @@ export function ZeliosCanvas({
     };
 
     rafId = requestAnimationFrame(draw);
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const prev = cameraRef.current;
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      const nextZoom = Math.max(0.65, Math.min(2.4, prev.zoom * factor));
+      const ratio = nextZoom / prev.zoom;
+      const base = baseMetricsRef.current;
+      const boardCenterX = base.originX;
+      const boardCenterY = base.originY + (propsRef.current.state.boardSize * base.tileH) / 2;
+      const dx = cx - (boardCenterX + prev.panX);
+      const dy = cy - (boardCenterY + prev.panY);
+      updateCamera(nextZoom, prev.panX - dx * (ratio - 1), prev.panY - dy * (ratio - 1));
+    };
+
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      canvas.removeEventListener("wheel", onWheel);
       ro.disconnect();
     };
-  }, []);
+  }, [syncMetrics, updateCamera]);
 
-  const handlePointer = (e: React.PointerEvent<HTMLCanvasElement>, isClick: boolean) => {
+  // Recalcular base si cambia tamaño del mapa (7x7 -> 8x8 -> 9x9)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    baseMetricsRef.current = computeMetrics(
+      Math.max(280, container.clientWidth),
+      Math.max(260, container.clientHeight),
+      state.boardSize
+    );
+    syncMetrics();
+  }, [state.boardSize, syncMetrics]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if capture unsupported
+    }
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const count = pointersRef.current.size;
+
+    if (count === 1) {
+      dragRef.current = {
+        active: true,
+        moved: false,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startPanX: cameraRef.current.panX,
+        startPanY: cameraRef.current.panY,
+        gestureUsed: false,
+        lastPinchDist: 0,
+        lastMidX: 0,
+        lastMidY: 0,
+      };
+    } else if (count === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      dragRef.current.gestureUsed = true;
+      dragRef.current.moved = true;
+      dragRef.current.lastPinchDist = dist;
+      dragRef.current.lastMidX = midX;
+      dragRef.current.lastMidY = midY;
+      onHoverTile(null);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Touch / 2 dedos: pinch zoom + mover el mapa simultáneamente
+    if (pointersRef.current.size >= 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      const prev = cameraRef.current;
+      const pinchScale = dragRef.current.lastPinchDist > 0 ? dist / dragRef.current.lastPinchDist : 1;
+      const dx = midX - dragRef.current.lastMidX;
+      const dy = midY - dragRef.current.lastMidY;
+      updateCamera(prev.zoom * pinchScale, prev.panX + dx, prev.panY + dy);
+      dragRef.current.lastPinchDist = dist;
+      dragRef.current.lastMidX = midX;
+      dragRef.current.lastMidY = midY;
+      return;
+    }
+
+    // PC: mantener clic izquierdo/medio y arrastrar para mover el mapa
+    if (e.pointerType === "mouse" && dragRef.current.active && dragRef.current.pointerId === e.pointerId) {
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      if (Math.hypot(dx, dy) > 6 || dragRef.current.moved) {
+        dragRef.current.moved = true;
+        updateCamera(
+          cameraRef.current.zoom,
+          dragRef.current.startPanX + dx,
+          dragRef.current.startPanY + dy
+        );
+        return;
+      }
+    }
+
     const rect = canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    const pos = screenToGrid(px, py, metricsRef.current, propsRef.current.state.boardSize);
-    if (isClick) {
+    const pos = screenToGrid(
+      e.clientX - rect.left,
+      e.clientY - rect.top,
+      metricsRef.current,
+      propsRef.current.state.boardSize
+    );
+    onHoverTile(pos);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    pointersRef.current.delete(e.pointerId);
+
+    const wasClick =
+      !dragRef.current.gestureUsed &&
+      !dragRef.current.moved &&
+      pointersRef.current.size === 0 &&
+      dragRef.current.pointerId === e.pointerId;
+
+    if (pointersRef.current.size === 0) {
+      dragRef.current.active = false;
+      dragRef.current.moved = false;
+      dragRef.current.gestureUsed = false;
+      dragRef.current.pointerId = -1;
+    }
+
+    if (wasClick && canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const pos = screenToGrid(
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+        metricsRef.current,
+        propsRef.current.state.boardSize
+      );
       if (pos) onSelectTile(pos);
-    } else {
-      onHoverTile(pos);
     }
   };
 
@@ -1140,11 +1353,50 @@ export function ZeliosCanvas({
     >
       <canvas
         ref={canvasRef}
-        className="block h-full w-full cursor-pointer touch-none"
-        onPointerMove={(e) => handlePointer(e, false)}
-        onPointerLeave={() => onHoverTile(null)}
-        onPointerDown={(e) => handlePointer(e, true)}
+        className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={() => {
+          if (pointersRef.current.size === 0) onHoverTile(null);
+        }}
       />
+
+      {/* Controles compactos de zoom / centrar cámara */}
+      <div className="pointer-events-auto absolute right-2.5 top-2.5 z-10 flex items-center gap-1 rounded-xl border border-white/10 bg-[#060f1f]/85 p-1 backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() =>
+            updateCamera(cameraRef.current.zoom / 1.2, cameraRef.current.panX, cameraRef.current.panY)
+          }
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-200 transition hover:bg-cyan-500/20 hover:text-cyan-200"
+          title="Alejar zoom"
+          aria-label="Alejar zoom"
+        >
+          <ZoomOut className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={resetCamera}
+          className="inline-flex h-7 items-center gap-1 rounded-lg px-2 font-mono text-[10px] font-bold text-cyan-200 transition hover:bg-cyan-500/20"
+          title="Centrar tablero (100%)"
+        >
+          <span>{zoomPct}%</span>
+          {zoomPct !== 100 && <RotateCcw className="h-3 w-3" />}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            updateCamera(cameraRef.current.zoom * 1.2, cameraRef.current.panX, cameraRef.current.panY)
+          }
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-200 transition hover:bg-cyan-500/20 hover:text-cyan-200"
+          title="Acercar zoom"
+          aria-label="Acercar zoom"
+        >
+          <ZoomIn className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
   );
 }
