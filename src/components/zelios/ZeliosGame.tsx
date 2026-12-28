@@ -12,6 +12,7 @@ import {
   Footprints,
   Hammer,
   Heart,
+  Music,
   PawPrint,
   RotateCcw,
   ScanSearch,
@@ -26,6 +27,12 @@ import {
   Zap,
 } from "lucide-react";
 import { playArenaSfx } from "@/src/game/arena-sfx";
+import {
+  loadAudioPrefs,
+  playZeliosSfx,
+  saveSfxMuted,
+  zeliosMusic,
+} from "@/src/zelios/audio";
 import { apiFetch } from "@/src/lib/api";
 import {
   ELEMENTAL_AFFINITIES,
@@ -111,6 +118,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [hoveredTile, setHoveredTile] = useState<BoardPos | null>(null);
   const [autoPlay, setAutoPlay] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [musicEnabled, setMusicEnabled] = useState(true);
   const [turnTimerEnabled, setTurnTimerEnabled] = useState(false);
   const [turnTimerSec, setTurnTimerSec] = useState(30);
   const [timeLeft, setTimeLeft] = useState(30);
@@ -125,9 +133,68 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [setupUnitId, setSetupUnitId] = useState<string>("zelios-player");
 
   const soundRef = useRef(soundEnabled);
+  const lowHpWarnedRef = useRef(false);
   useEffect(() => {
     soundRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  // Cargar preferencias de audio persistidas y desbloquear autoplay en primer toque/tecla
+  useEffect(() => {
+    const prefs = loadAudioPrefs();
+    setSoundEnabled(prefs.sfxEnabled);
+    setMusicEnabled(prefs.musicEnabled);
+    zeliosMusic.setVolume(prefs.musicVolume);
+    zeliosMusic.setEnabled(prefs.musicEnabled);
+
+    const unlock = () => zeliosMusic.unlock();
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      zeliosMusic.stop();
+    };
+  }, []);
+
+  // Música adaptativa automática con crossfade (Menú / Taller / Batalla / Jefe / Victoria)
+  useEffect(() => {
+    if (!match) {
+      if (
+        openModal === "workshop-equip" ||
+        openModal === "workshop-upgrade" ||
+        openModal === "workshop-craft" ||
+        openModal === "forge" ||
+        openModal === "companions"
+      ) {
+        zeliosMusic.play("workshop");
+      } else {
+        zeliosMusic.play("menu");
+      }
+      return;
+    }
+    if (match.phase === "victory") {
+      zeliosMusic.play("victory");
+      return;
+    }
+    const hasBoss = match.units.some((u) => u.isBoss && u.team === "imperio" && u.alive);
+    zeliosMusic.play(hasBoss ? "boss" : "battle");
+  }, [match?.id, match?.phase, openModal]);
+
+  const toggleMusic = useCallback(() => {
+    setMusicEnabled((prev) => {
+      const next = !prev;
+      zeliosMusic.setEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const toggleSfx = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      saveSfxMuted(!next);
+      return next;
+    });
+  }, []);
 
   // Refrescar héroe si cambia el profile externo
   useEffect(() => {
@@ -179,7 +246,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
       setShowOutcomeModal(false);
       setShowItemBar(false);
       setTimeLeft(turnTimerSec);
-      playArenaSfx("turn", soundRef.current);
+      lowHpWarnedRef.current = false;
+      playZeliosSfx("turn", soundRef.current);
     },
     [profile, turnTimerSec]
   );
@@ -202,7 +270,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
       setShowOutcomeModal(false);
       setShowItemBar(false);
       setTimeLeft(turnTimerSec);
-      playArenaSfx("turn", soundRef.current);
+      lowHpWarnedRef.current = false;
+      playZeliosSfx("turn", soundRef.current);
     },
     [profile, turnTimerSec]
   );
@@ -224,18 +293,82 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           return applyZeliosAction(prev, nextAction);
         }
         if (prev.phase !== "active") return prev;
+        const prevSeq = prev.seq;
         const next = applyZeliosAction(prev, nextAction);
         if (next === prev) return prev;
 
-        if (nextAction.type === "move") playArenaSfx("move", soundRef.current);
-        else if (nextAction.type === "attack") playArenaSfx("hit", soundRef.current);
-        else if (nextAction.type === "skill") playArenaSfx("cast", soundRef.current);
-        else if (nextAction.type === "pet") playArenaSfx("live", soundRef.current);
-        else if (nextAction.type === "item") playArenaSfx("heal", soundRef.current);
-        else if (nextAction.type === "end_turn") playArenaSfx("turn", soundRef.current);
+        const newFx = next.fx.filter((f) => f.seq > prevSeq);
+        const actorUnit = prev.units.find((u) => u.id === ("unitId" in nextAction ? nextAction.unitId : ""));
+        const hadCrit = newFx.some((f) => f.kind === "crit");
+        const hadKo = newFx.some((f) => f.kind === "ko");
+        const hadTackle = newFx.some((f) => f.kind === "tackle");
 
-        if (next.phase === "victory") playArenaSfx("victory", soundRef.current);
-        else if (next.phase === "defeat") playArenaSfx("ko", soundRef.current);
+        // Verificar si algún enemigo sufrió un estado alterado nuevo (DoT, Sobrecarga, Def-Rotura, Aturdido, buff)
+        const enemyAltered = next.units.some((nu) => {
+          if (nu.team !== "imperio" || !nu.alive) return false;
+          const pu = prev.units.find((x) => x.id === nu.id);
+          if (!pu) return false;
+          return (
+            nu.status.overloadTurns > pu.status.overloadTurns ||
+            nu.status.defBreakTurns > pu.status.defBreakTurns ||
+            nu.status.slowTurns > pu.status.slowTurns ||
+            nu.status.dotTurns > pu.status.dotTurns ||
+            nu.status.atkBuffTurns > pu.status.atkBuffTurns ||
+            (nu.status.stunned && !pu.status.stunned)
+          );
+        });
+
+        // Verificar si el jugador cayó a poca vida (<= 30%)
+        const nextPlayer = next.units.find((u) => u.isPlayerHero && u.alive);
+        if (nextPlayer && nextPlayer.hp / Math.max(1, nextPlayer.maxHp) <= 0.3) {
+          if (!lowHpWarnedRef.current) {
+            lowHpWarnedRef.current = true;
+            window.setTimeout(() => playZeliosSfx("low_hp_alert", soundRef.current), 260);
+          }
+        } else if (nextPlayer && nextPlayer.hp / Math.max(1, nextPlayer.maxHp) > 0.38) {
+          lowHpWarnedRef.current = false;
+        }
+
+        if (hadKo) {
+          const bossFallen = next.units.some((nu) => {
+            const pu = prev.units.find((x) => x.id === nu.id);
+            return pu?.alive && !nu.alive && nu.isBoss;
+          });
+          playZeliosSfx(bossFallen ? "boss_ko" : "unit_ko", soundRef.current);
+        } else if (hadCrit) {
+          playZeliosSfx("crit_hit", soundRef.current, actorUnit?.element);
+        } else if (nextAction.type === "move") {
+          playZeliosSfx(hadTackle ? "tackle" : "move", soundRef.current);
+        } else if (nextAction.type === "attack") {
+          const isRanged =
+            actorUnit?.basicAttackType === "magical" || (actorUnit?.basicAttackRange || 2) >= 3;
+          playZeliosSfx(
+            isRanged ? "weapon_ranged" : "weapon_slash",
+            soundRef.current,
+            actorUnit?.element
+          );
+        } else if (nextAction.type === "skill") {
+          const sk = actorUnit?.skills[nextAction.skillIndex];
+          if (sk?.targetKind === "ally") {
+            playZeliosSfx(sk.effect?.heal ? "heal" : "shield", soundRef.current);
+          } else {
+            playZeliosSfx("magic_cast", soundRef.current, actorUnit?.element);
+          }
+        } else if (nextAction.type === "pet") {
+          playZeliosSfx("magic_cast", soundRef.current, actorUnit?.petSkill?.element || actorUnit?.element);
+        } else if (nextAction.type === "item") {
+          playZeliosSfx("heal", soundRef.current);
+        } else if (nextAction.type === "end_turn") {
+          playZeliosSfx("turn", soundRef.current);
+        }
+
+        if (enemyAltered && !hadKo) {
+          window.setTimeout(() => playZeliosSfx("enemy_alert", soundRef.current), 170);
+        }
+
+        if (next.phase === "victory") {
+          window.setTimeout(() => playZeliosSfx("victory_chime", soundRef.current), 350);
+        }
 
         return next;
       });
@@ -515,6 +648,31 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleMusic}
+                  className={`inline-flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition ${
+                    musicEnabled
+                      ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-200"
+                      : "border-white/10 bg-white/5 text-slate-400"
+                  }`}
+                  title={musicEnabled ? "Silenciar música" : "Activar música"}
+                >
+                  <Music className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{musicEnabled ? "Música" : "Off"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSfx}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                    soundEnabled
+                      ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-200"
+                      : "border-white/10 bg-white/5 text-slate-400"
+                  }`}
+                  title={soundEnabled ? "Silenciar efectos" : "Activar efectos"}
+                >
+                  {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                </button>
                 <div className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 font-mono text-sm font-black text-amber-300">
                   <Coins className="h-4 w-4" />
                   {Number(hero?.polvoEstelar || 0)}
@@ -939,9 +1097,22 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
 
           <button
             type="button"
-            onClick={() => setSoundEnabled((v) => !v)}
+            onClick={toggleMusic}
+            className={`rounded-xl border p-1.5 transition ${
+              musicEnabled
+                ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-300"
+                : "border-white/10 bg-white/5 text-slate-400"
+            }`}
+            title={musicEnabled ? "Silenciar música" : "Activar música"}
+          >
+            <Music className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSfx}
             className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-slate-200 hover:bg-white/10"
-            title="Sonido"
+            title={soundEnabled ? "Silenciar efectos SFX" : "Activar efectos SFX"}
           >
             {soundEnabled ? <Volume2 className="h-4 w-4 text-cyan-300" /> : <VolumeX className="h-4 w-4 text-slate-400" />}
           </button>
