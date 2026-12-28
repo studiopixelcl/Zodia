@@ -96,6 +96,8 @@ export interface UnitState {
   alive: boolean;
   /** Etiqueta de último espectador que apoyó a esta unidad. */
   featuredSupporter?: string;
+  /** Marca si la unidad ya usó su ataque básico (0 pulso) en este turno. */
+  basicAttackUsed?: boolean;
   /** Marca de animación determinista (timestamp lógico / seq). */
   lastHitSeq?: number;
   lastHealSeq?: number;
@@ -227,6 +229,7 @@ export interface MatchState {
 
 export type GameAction =
   | { type: "move"; unitId: string; to: BoardPos }
+  | { type: "attack"; unitId: string; target: BoardPos }
   | { type: "ability"; unitId: string; abilityIndex: 0 | 1; target: BoardPos }
   | { type: "end_turn"; unitId: string }
   | { type: "live_event"; event: LiveEvent }

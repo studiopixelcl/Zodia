@@ -123,11 +123,11 @@ export function ArenaHelpModal({ isOpen, onClose }: ArenaHelpModalProps) {
             <div className="text-xs font-semibold text-slate-200">Atajos de Teclado</div>
             <div className="mt-1 grid grid-cols-2 gap-y-1 text-[10.5px] text-slate-300">
               <span><kbd className="rounded bg-white/10 px-1 text-[10px]">M</kbd> Mover</span>
+              <span><kbd className="rounded bg-white/10 px-1 text-[10px]">A</kbd> Atacar (0 pulso)</span>
               <span><kbd className="rounded bg-white/10 px-1 text-[10px]">1 / 2</kbd> Habilidades</span>
               <span><kbd className="rounded bg-white/10 px-1 text-[10px]">E / Espacio</kbd> Pasar</span>
               <span><kbd className="rounded bg-white/10 px-1 text-[10px]">H</kbd> Panel Live</span>
               <span><kbd className="rounded bg-white/10 px-1 text-[10px]">R</kbd> Reiniciar</span>
-              <span><kbd className="rounded bg-white/10 px-1 text-[10px]">Esc</kbd> Cancelar</span>
             </div>
           </div>
         </div>

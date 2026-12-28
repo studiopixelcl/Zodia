@@ -240,4 +240,34 @@ describe("Zodia Arena · Motor Trama Astral", () => {
     expect(state.actionLog[2].kind).toBe("system");
     expect(state.actionLog[0].seq).toBeGreaterThan(state.actionLog[1].seq);
   });
+
+  it("permite a cualquier signo ejecutar un ataque básico gratuito (0 pulso) una vez por turno", () => {
+    const state = createInitialMatch({ mode: "duo", seed: 7 });
+    state.activeUnitId = "unit-piscis";
+    state.activeUnitIndex = state.turnOrder.indexOf("unit-piscis");
+    const piscis = state.units.find((u) => u.id === "unit-piscis")!;
+    const capri = state.units.find((u) => u.id === "unit-capricornio")!;
+    piscis.pulso = 0; // Incluso sin pulso, debe poder atacar
+    piscis.pos = { x: 3, y: 5 };
+    capri.pos = { x: 3, y: 2 }; // distancia 3 (alcance de Piscis)
+
+    const hpBefore = capri.hp;
+    const attackRes = applyAction(state, {
+      type: "attack",
+      unitId: "unit-piscis",
+      target: { x: 3, y: 2 },
+    });
+    expect(attackRes.ok).toBe(true);
+    expect(getUnitById(attackRes.state, "unit-capricornio")!.hp).toBeLessThan(hpBefore);
+    expect(getUnitById(attackRes.state, "unit-piscis")!.basicAttackUsed).toBe(true);
+
+    // No permite atacar dos veces en el mismo turno
+    const secondTry = applyAction(attackRes.state, {
+      type: "attack",
+      unitId: "unit-piscis",
+      target: { x: 3, y: 2 },
+    });
+    expect(secondTry.ok).toBe(false);
+    expect(attackRes.state.actionLog[0].summary).toContain("Ataque");
+  });
 });

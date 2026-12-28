@@ -5,11 +5,15 @@ import { RotateCcw, Sparkles, Trophy } from "lucide-react";
 import type { BoardPos, GameMode, MatchState } from "@/src/types/game";
 import {
   applyAction,
+  areEnemies,
   createInitialMatch,
   getAbilityTargets,
   getActiveUnit,
   getAvailableMoves,
+  getBasicAttackTargets,
+  getUnitAt,
   previewAbility,
+  previewBasicAttack,
 } from "@/src/game/engine";
 import { chooseAiAction } from "@/src/game/ai";
 import { SIGNS } from "@/src/game/signs";
@@ -41,6 +45,9 @@ export function ZodiaArenaApp({
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
   const [autoSpeed, setAutoSpeed] = useState<1 | 2 | 3>(1);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [turnTimerEnabled, setTurnTimerEnabled] = useState<boolean>(false);
+  const [turnTimerDuration, setTurnTimerDuration] = useState<15 | 30 | 45 | 60>(30);
+  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number | null>(null);
   const soundEnabledRef = useRef<boolean>(true);
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -138,12 +145,14 @@ export function ZodiaArenaApp({
 
   const abilityTargets = useMemo(() => {
     if (!activeUnit || mode === "move") return [];
+    if (mode === "attack") return getBasicAttackTargets(match, activeUnit.id);
     const idx: 0 | 1 = mode === "ability-0" ? 0 : 1;
     return getAbilityTargets(match, activeUnit.id, idx);
   }, [match, activeUnit, mode]);
 
   const selectedPreview = useMemo(() => {
     if (!activeUnit || !hoveredTile || mode === "move") return null;
+    if (mode === "attack") return previewBasicAttack(match, activeUnit.id, hoveredTile);
     const idx: 0 | 1 = mode === "ability-0" ? 0 : 1;
     return previewAbility(match, activeUnit.id, idx, hoveredTile);
   }, [match, activeUnit, hoveredTile, mode]);
@@ -177,28 +186,11 @@ export function ZodiaArenaApp({
   const handleSelectTile = useCallback(
     (pos: BoardPos) => {
       if (match.phase !== "active" || !activeUnit) return;
-      if (mode === "move") {
-        const res = applyAction(match, { type: "move", unitId: activeUnit.id, to: pos });
-        if (res.ok) {
-          setMatch(res.state);
-          playArenaSfx("move", soundEnabled);
-        } else if (res.error) {
-          setFeedback(res.error);
-        }
-        return;
-      }
 
-      const idx: 0 | 1 = mode === "ability-0" ? 0 : 1;
-      const res = applyAction(match, {
-        type: "ability",
-        unitId: activeUnit.id,
-        abilityIndex: idx,
-        target: pos,
-      });
-      if (res.ok) {
-        const latestFx = res.state.fx.slice(match.fx.length);
-        const topLog = res.state.actionLog[0];
-        if (res.state.phase === "finished") {
+      const playResultSfx = (prevFxLen: number, nextState: MatchState) => {
+        const latestFx = nextState.fx.slice(prevFxLen);
+        const topLog = nextState.actionLog[0];
+        if (nextState.phase === "finished") {
           playArenaSfx("victory", soundEnabled);
         } else if (topLog?.tone === "ko") {
           playArenaSfx("ko", soundEnabled);
@@ -213,6 +205,61 @@ export function ZodiaArenaApp({
         } else {
           playArenaSfx("cast", soundEnabled);
         }
+      };
+
+      if (mode === "move") {
+        // Clic inteligente: si tocas un enemigo directamente, ejecuta Ataque Básico si está en rango.
+        const occupant = getUnitAt(match, pos);
+        if (occupant && areEnemies(activeUnit, occupant)) {
+          const attackTargets = getBasicAttackTargets(match, activeUnit.id);
+          if (attackTargets.some((t) => t.x === pos.x && t.y === pos.y)) {
+            const res = applyAction(match, { type: "attack", unitId: activeUnit.id, target: pos });
+            if (res.ok) {
+              playResultSfx(match.fx.length, res.state);
+              setMatch(res.state);
+              return;
+            }
+          } else {
+            setFeedback(
+              activeUnit.basicAttackUsed
+                ? "Ya usaste tu ataque básico en este turno."
+                : "Enemigo fuera de alcance para ataque básico."
+            );
+            return;
+          }
+        }
+
+        const res = applyAction(match, { type: "move", unitId: activeUnit.id, to: pos });
+        if (res.ok) {
+          setMatch(res.state);
+          playArenaSfx("move", soundEnabled);
+        } else if (res.error) {
+          setFeedback(res.error);
+        }
+        return;
+      }
+
+      if (mode === "attack") {
+        const res = applyAction(match, { type: "attack", unitId: activeUnit.id, target: pos });
+        if (res.ok) {
+          playResultSfx(match.fx.length, res.state);
+          setMatch(res.state);
+          setMode("move");
+        } else if (res.error) {
+          setFeedback(res.error);
+        }
+        return;
+      }
+
+      const idx: 0 | 1 = mode === "ability-0" ? 0 : 1;
+      const res = applyAction(match, {
+        type: "ability",
+        unitId: activeUnit.id,
+        abilityIndex: idx,
+        target: pos,
+      });
+      if (res.ok) {
+        playResultSfx(match.fx.length, res.state);
         setMatch(res.state);
         setMode("move");
       } else if (res.error) {
@@ -270,6 +317,33 @@ export function ZodiaArenaApp({
     return () => window.clearInterval(interval);
   }, [autoPlay, match.phase, handleReset]);
 
+  // Optional Turn Timer (resets on every turn change, pauses when Help modal is open)
+  useEffect(() => {
+    if (!turnTimerEnabled || match.phase !== "active" || autoPlay) {
+      setTurnSecondsLeft(null);
+      return;
+    }
+    setTurnSecondsLeft(turnTimerDuration);
+  }, [turnTimerEnabled, turnTimerDuration, match.turnNumber, match.id, match.phase, autoPlay]);
+
+  useEffect(() => {
+    if (!turnTimerEnabled || match.phase !== "active" || autoPlay || helpOpen) return;
+    const interval = window.setInterval(() => {
+      setTurnSecondsLeft((curr) => {
+        if (curr === null) return turnTimerDuration;
+        if (curr === 6) {
+          playArenaSfx("turn", soundEnabledRef.current);
+        }
+        if (curr <= 1) {
+          handleEndTurn();
+          return turnTimerDuration;
+        }
+        return curr - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [turnTimerEnabled, turnTimerDuration, match.phase, autoPlay, helpOpen, handleEndTurn]);
+
   // Optional deterministic Auto-Batalla loop for hands-free TikTok Live streams
   useEffect(() => {
     if (!autoPlay || match.phase !== "active") return;
@@ -295,10 +369,12 @@ export function ZodiaArenaApp({
         setLivePanelOpen((v) => !v);
       } else if (key === "m") {
         setMode("move");
+      } else if (key === "a") {
+        handleSelectMode("attack");
       } else if (key === "1") {
-        setMode("ability-0");
+        handleSelectMode("ability-0");
       } else if (key === "2") {
-        setMode("ability-1");
+        handleSelectMode("ability-1");
       } else if (key === "e" || key === " ") {
         e.preventDefault();
         handleEndTurn();
@@ -310,7 +386,7 @@ export function ZodiaArenaApp({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleEndTurn, handleReset]);
+  }, [handleEndTurn, handleReset, handleSelectMode]);
 
   const winnerLabel = useMemo(() => {
     if (match.phase !== "finished") return null;
@@ -338,11 +414,17 @@ export function ZodiaArenaApp({
         autoPlay={autoPlay}
         autoSpeed={autoSpeed}
         soundEnabled={soundEnabled}
+        turnTimerEnabled={turnTimerEnabled}
+        turnTimerDuration={turnTimerDuration}
         transparentBg={transparentBg}
         scores={scores}
         onToggleLivePanel={() => setLivePanelOpen((v) => !v)}
         onToggleAutoPlay={() => setAutoPlay((v) => !v)}
         onCycleAutoSpeed={() => setAutoSpeed((s) => (s === 1 ? 2 : s === 2 ? 3 : 1))}
+        onToggleTurnTimer={() => setTurnTimerEnabled((v) => !v)}
+        onCycleTurnTimerDuration={() =>
+          setTurnTimerDuration((d) => (d === 15 ? 30 : d === 30 ? 45 : d === 45 ? 60 : 15))
+        }
         onToggleSound={() => setSoundEnabled((v) => !v)}
         onOpenHelp={() => setHelpOpen(true)}
         onToggleTransparent={() => setTransparentBg((v) => !v)}
@@ -450,6 +532,9 @@ export function ZodiaArenaApp({
             activeUnit={activeUnit}
             mode={mode}
             selectedPreview={selectedPreview}
+            turnTimerEnabled={turnTimerEnabled}
+            turnTimerDuration={turnTimerDuration}
+            turnSecondsLeft={turnSecondsLeft}
             onSelectMode={handleSelectMode}
             onEndTurn={handleEndTurn}
           />

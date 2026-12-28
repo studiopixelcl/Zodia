@@ -4,8 +4,10 @@ import {
   getAbilityTargets,
   getActiveUnit,
   getAvailableMoves,
+  getBasicAttackTargets,
   getUnitAt,
   previewAbility,
+  previewBasicAttack,
 } from "./engine";
 import { manhattan } from "./utils";
 
@@ -66,6 +68,21 @@ export function chooseAiAction(state: MatchState): GameAction | null {
 
   if (bestAbility && bestAbility.score >= 12) {
     return bestAbility.action;
+  }
+
+  // 1.5. Ataque básico gratuito (0 pulso) si hay enemigo al alcance.
+  const attackTargets = getBasicAttackTargets(state, active.id);
+  if (attackTargets.length > 0) {
+    let bestTarget = attackTargets[0];
+    let bestDmg = -1;
+    for (const target of attackTargets) {
+      const prev = previewBasicAttack(state, active.id, target);
+      if (prev.valid && (prev.estimatedDamage ?? 0) > bestDmg) {
+        bestDmg = prev.estimatedDamage ?? 0;
+        bestTarget = target;
+      }
+    }
+    return { type: "attack", unitId: active.id, target: bestTarget };
   }
 
   // 2. Acercarse al enemigo más cercano si hay deriva.

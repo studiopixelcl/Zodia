@@ -2,6 +2,7 @@
 
 import React from "react";
 import {
+  Clock,
   Eye,
   EyeOff,
   HelpCircle,
@@ -23,11 +24,15 @@ interface MatchHudProps {
   autoPlay: boolean;
   autoSpeed: 1 | 2 | 3;
   soundEnabled: boolean;
+  turnTimerEnabled: boolean;
+  turnTimerDuration: 15 | 30 | 45 | 60;
   transparentBg: boolean;
   scores: { solaris: number; astral: number };
   onToggleLivePanel: () => void;
   onToggleAutoPlay: () => void;
   onCycleAutoSpeed: () => void;
+  onToggleTurnTimer: () => void;
+  onCycleTurnTimerDuration: () => void;
   onToggleSound: () => void;
   onOpenHelp: () => void;
   onToggleTransparent: () => void;
@@ -41,11 +46,15 @@ export function MatchHud({
   autoPlay,
   autoSpeed,
   soundEnabled,
+  turnTimerEnabled,
+  turnTimerDuration,
   transparentBg,
   scores,
   onToggleLivePanel,
   onToggleAutoPlay,
   onCycleAutoSpeed,
+  onToggleTurnTimer,
+  onCycleTurnTimerDuration,
   onToggleSound,
   onOpenHelp,
   onToggleTransparent,
@@ -62,7 +71,7 @@ export function MatchHud({
   const astralMax = Math.max(1, astralUnits.reduce((acc, u) => acc + u.maxHp, 0));
 
   return (
-    <header className="glass-panel flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:px-4">
+    <header className="glass-panel flex min-h-[54px] shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:px-4 lg:flex-nowrap">
       <div className="flex items-center gap-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-400/10 text-cyan-300 shadow-[0_0_20px_rgba(34,211,238,0.18)]">
           <Sparkles className="h-4 w-4" />
@@ -184,6 +193,31 @@ export function MatchHud({
             className="inline-flex h-8 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-2 text-[11px] font-bold text-cyan-200 tabular-nums transition hover:bg-cyan-500/25"
           >
             {autoSpeed}x
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onToggleTurnTimer}
+          title={turnTimerEnabled ? "Desactivar tiempo límite por turno" : "Activar tiempo límite por turno"}
+          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
+            turnTimerEnabled
+              ? "border-amber-400/55 bg-amber-500/15 text-amber-200"
+              : "border-white/10 bg-white/5 text-slate-300 hover:border-white/20 hover:bg-white/10"
+          }`}
+        >
+          <Clock className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">{turnTimerEnabled ? "Timer ON" : "Timer"}</span>
+        </button>
+
+        {turnTimerEnabled && (
+          <button
+            type="button"
+            onClick={onCycleTurnTimerDuration}
+            title="Cambiar duración del turno (15s / 30s / 45s / 60s)"
+            className="inline-flex h-8 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 px-2 text-[11px] font-bold text-amber-200 tabular-nums transition hover:bg-amber-500/25"
+          >
+            {turnTimerDuration}s
           </button>
         )}
 

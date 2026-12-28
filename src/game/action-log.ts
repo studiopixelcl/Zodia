@@ -275,6 +275,23 @@ export function buildTurnActionLog(
       parts.push(details[0].label + ".");
     }
     narratorSummary = parts.join(" ");
+  } else if (action.type === "attack") {
+    const actor = prevState.units.find((u) => u.id === action.unitId);
+    kind = hasKo ? "ko" : "ability";
+    actorName = actor?.name;
+    actorSign = actor?.sign;
+    actorTeam = actor?.team;
+    title = "Ataque Básico";
+    summary = `${actorName ?? "Unidad"} · Ataque${dmg.target ? ` → ${dmg.target}` : ""}`;
+    narratorSummary = dmg.total > 0 && dmg.target
+      ? `¡${actorName ?? "Unidad"} golpea a ${dmg.target} por ${dmg.total}!${hasKo ? " ¡KO!" : ""}`
+      : `${actorName ?? "Unidad"} ejecuta un ataque astral.`;
+    details = newEntriesChronological
+      .filter((e) => !e.message.includes("ataca con "))
+      .map(compactDetailLabel);
+    if (hasResonance && !details.some((d) => d.label.includes("Resonancia"))) {
+      details.unshift({ label: "Resonancia +25%", tone: "astral" });
+    }
   } else if (action.type === "move") {
     const actor = nextState.units.find((u) => u.id === action.unitId);
     kind = "move";

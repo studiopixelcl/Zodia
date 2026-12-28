@@ -403,6 +403,79 @@ export function getMoveCost(state: MatchState, unit: UnitState, to: BoardPos): n
   return Math.max(0, cost);
 }
 
+export function getBasicAttackStats(sign: SignId): {
+  name: string;
+  minRange: number;
+  maxRange: number;
+  baseDamage: number;
+} {
+  if (sign === "geminis" || sign === "piscis") {
+    return { name: "Pulso Astral", minRange: 1, maxRange: 3, baseDamage: 9 };
+  }
+  return { name: "Golpe Astral", minRange: 1, maxRange: 2, baseDamage: 10 };
+}
+
+export function canBasicAttack(
+  state: MatchState,
+  unit: UnitState
+): { ok: boolean; reason?: string } {
+  if (state.phase !== "active") return { ok: false, reason: "La partida terminó." };
+  if (!unit.alive || unit.isDecoy) return { ok: false, reason: "Unidad inactiva." };
+  if (state.activeUnitId !== unit.id) return { ok: false, reason: "No es el turno de este signo." };
+  if (unit.basicAttackUsed) return { ok: false, reason: "Ya usaste Atacar en este turno." };
+  return { ok: true };
+}
+
+export function getBasicAttackTargets(state: MatchState, unitId: string): BoardPos[] {
+  const unit = getUnitById(state, unitId);
+  if (!unit) return [];
+  if (!canBasicAttack(state, unit).ok) return [];
+
+  const stats = getBasicAttackStats(unit.sign);
+  const targets: BoardPos[] = [];
+  for (let y = 0; y < state.boardSize; y++) {
+    for (let x = 0; x < state.boardSize; x++) {
+      const pos = { x, y };
+      const dist = manhattan(unit.pos, pos);
+      if (dist < stats.minRange || dist > stats.maxRange) continue;
+      const occupant = getUnitAt(state, pos);
+      if (occupant && areEnemies(unit, occupant)) {
+        targets.push(pos);
+      }
+    }
+  }
+  return targets;
+}
+
+export function previewBasicAttack(
+  state: MatchState,
+  unitId: string,
+  target: BoardPos
+): ActionPreview {
+  const unit = getUnitById(state, unitId);
+  if (!unit) return { valid: false, reason: "Unidad no encontrada.", pulsoCost: 0, affectedTiles: [] };
+  const validTargets = getBasicAttackTargets(state, unitId);
+  if (!validTargets.some((t) => samePos(t, target))) {
+    return { valid: false, reason: "Objetivo fuera de alcance o inválido.", pulsoCost: 0, affectedTiles: [] };
+  }
+  const targetUnit = getUnitAt(state, target);
+  if (!targetUnit) {
+    return { valid: false, reason: "Sin objetivo.", pulsoCost: 0, affectedTiles: [] };
+  }
+  const stats = getBasicAttackStats(unit.sign);
+  const resonanceBonus = getResonanceMultiplier(state, target, unit);
+  const hasInertia = unit.inertiaSteps >= 1;
+  const rawBase = stats.baseDamage + (hasInertia ? 2 : 0);
+  const est = computeDamageValue(state, unit, targetUnit, rawBase, { resonance: resonanceBonus });
+  return {
+    valid: true,
+    pulsoCost: 0,
+    affectedTiles: [{ ...target }],
+    estimatedDamage: est.finalDamage,
+    resonanceBonus,
+  };
+}
+
 export function canUseAbility(
   state: MatchState,
   unit: UnitState,
@@ -1264,6 +1337,7 @@ function startUnitTurn(state: MatchState, unit: UnitState): void {
   unit.deriva = Math.max(1, unit.maxDeriva - unit.status.derivaPenalty);
   unit.status.derivaPenalty = 0;
   unit.status.freeStepReady = false;
+  unit.basicAttackUsed = false;
 
   // Clima Aurora: +1 tensión simétrica.
   if (state.climate === "aurora") {
@@ -1492,6 +1566,48 @@ function appendActionLog(
   }
 }
 
+function executeBasicAttack(state: MatchState, unitId: string, target: BoardPos): EngineResult {
+  const unit = getUnitById(state, unitId);
+  if (!unit) return { state, ok: false, error: "Unidad no encontrada." };
+  const check = canBasicAttack(state, unit);
+  if (!check.ok) return { state, ok: false, error: check.reason ?? "No puedes atacar ahora." };
+
+  const preview = previewBasicAttack(state, unitId, target);
+  if (!preview.valid) return { state, ok: false, error: preview.reason ?? "Objetivo inválido." };
+
+  const targetUnit = getUnitAt(state, target);
+  if (!targetUnit) return { state, ok: false, error: "Sin objetivo." };
+
+  const stats = getBasicAttackStats(unit.sign);
+  const resonance = Boolean(preview.resonanceBonus);
+  const hasInertia = unit.inertiaSteps >= 1;
+  const rawBase = stats.baseDamage + (hasInertia ? 2 : 0);
+
+  unit.basicAttackUsed = true;
+  if (hasInertia) unit.inertiaSteps = 0;
+
+  if (resonance) {
+    pushFx(state, { kind: "resonance", pos: target, value: "RESONANCIA!", color: "#22d3ee" });
+    pushLog(state, "Resonancia Astral amplifica el ataque básico (+25%).", "astral", { pos: target });
+    const tTile = getTileEffect(state, target, "tension");
+    if (tTile && tTile.intensity >= 3) tTile.intensity = 1;
+    const oTile = getTileEffect(state, unit.pos, "tension");
+    if (oTile && oTile.intensity >= 3) oTile.intensity = 1;
+  }
+
+  pushLog(
+    state,
+    `${unit.name} ataca con ${stats.name} a ${targetUnit.name}${hasInertia ? " (con inercia)" : ""}.`,
+    "damage",
+    { pos: target, sign: unit.sign }
+  );
+
+  applyDamage(state, unit, targetUnit, rawBase, { label: stats.name, resonance });
+  addBoardTension(state, target, 1, unit.sign);
+  unit.tension = clamp(unit.tension + 1, 0, unit.maxTension);
+  return { state, ok: true };
+}
+
 /**
  * Función pura y determinista del motor de turnos.
  * No accede a DOM, window ni Math.random.
@@ -1518,6 +1634,8 @@ export function applyAction(state: MatchState, action: GameAction): EngineResult
 
   if (action.type === "move") {
     result = executeMove(next, action.unitId, action.to);
+  } else if (action.type === "attack") {
+    result = executeBasicAttack(next, action.unitId, action.target);
   } else if (action.type === "ability") {
     result = executeAbility(next, action.unitId, action.abilityIndex, action.target);
   } else if (action.type === "end_turn") {

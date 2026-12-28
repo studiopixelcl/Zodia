@@ -24,7 +24,7 @@ interface UnitVisualState {
   hitShakeAmp: number;
 }
 
-export type InteractionMode = "move" | "ability-0" | "ability-1";
+export type InteractionMode = "move" | "attack" | "ability-0" | "ability-1";
 
 interface ArenaCanvasProps {
   state: MatchState;
@@ -163,7 +163,6 @@ export function ArenaCanvas({
   const popupsRef = useRef<ActivePopup[]>([]);
   const particlesRef = useRef<Particle[]>([]);
   const shockwavesRef = useRef<Shockwave[]>([]);
-  const shakeRef = useRef<{ amp: number; until: number }>({ amp: 0, until: 0 });
   const starsRef = useRef<Array<{ x: number; y: number; r: number; a: number; sp: number }>>([]);
 
   useEffect(() => {
@@ -279,9 +278,6 @@ export function ArenaCanvas({
           duration: fx.kind === "gift" || fx.kind === "resonance" ? 680 : 480,
           maxRadius: fx.kind === "gift" || fx.kind === "resonance" ? 82 : 52,
         });
-        if (fx.kind === "damage" || fx.kind === "decoy" || fx.kind === "resonance") {
-          shakeRef.current = { amp: fx.kind === "resonance" ? 4.5 : 3.2, until: now + 180 };
-        }
       }
       const count = fx.kind === "gift" || fx.kind === "resonance" ? 18 : 10;
       for (let i = 0; i < count; i++) {
@@ -699,17 +695,7 @@ export function ArenaCanvas({
 
       const m = metricsRef.current;
       ctx.clearRect(0, 0, width, height);
-
-      // Optional micro-shake on heavy impacts
-      let boardShakeX = 0;
-      let boardShakeY = 0;
-      if (now < shakeRef.current.until) {
-        const remain = (shakeRef.current.until - now) / 180;
-        boardShakeX = Math.sin(now * 0.08) * shakeRef.current.amp * remain;
-        boardShakeY = Math.cos(now * 0.11) * shakeRef.current.amp * 0.65 * remain;
-      }
       ctx.save();
-      ctx.translate(boardShakeX, boardShakeY);
 
       const climateMeta = CLIMATE_META[st.climate];
 
@@ -897,7 +883,12 @@ export function ArenaCanvas({
       const targetSet = new Set(targets.map(posKey));
       const previewSet = new Set((preview?.affectedTiles ?? []).map(posKey));
       const activeUnit = st.units.find((u) => u.id === st.activeUnitId);
-      const abilityColor = activeUnit ? SIGNS[activeUnit.sign].accent : "#22d3ee";
+      const abilityColor =
+        activeMode === "attack"
+          ? "#fb7185"
+          : activeUnit
+          ? SIGNS[activeUnit.sign].accent
+          : "#22d3ee";
 
       // Draw 7x7 isometric grid back-to-front
       for (let sum = 0; sum <= (st.boardSize - 1) * 2; sum++) {
