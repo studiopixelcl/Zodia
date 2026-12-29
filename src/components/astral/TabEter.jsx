@@ -19,6 +19,8 @@ import { BlindDateModal } from './BlindDateModal';
 import { AstralStoriesRail } from './AstralStoriesRail';
 import { AstralSynastryModal } from './AstralSynastryModal';
 import { ReportUserModal } from '../ui/ReportUserModal';
+import { ViewportPortal } from '../ui/ViewportPortal';
+import { showAppToast } from '../ui/ToastProvider';
 import { playSwipeLikeSound, playSwipePassSound, playSuperlikeSound } from '../../lib/sound-effects';
 
 export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
@@ -28,6 +30,11 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   // Listados de perfiles y contador de Likes recibidos
   const [candidates, setCandidates] = useState([]);
   const [incomingLikesCount, setIncomingLikesCount] = useState(0);
+  const [superlikesRemaining, setSuperlikesRemaining] = useState(1);
+  const [superlikesLimit, setSuperlikesLimit] = useState(1);
+  const [noteModalTarget, setNoteModalTarget] = useState(null); // { candidate, promptRef, defaultType }
+  const [likeNoteText, setLikeNoteText] = useState('');
+  const [isSendingNote, setIsSendingNote] = useState(false);
   const [isRewinding, setIsRewinding] = useState(false);
   const [isResettingPasses, setIsResettingPasses] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -84,6 +91,12 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
         const data = await res.json();
         if (typeof data.incomingLikesCount === 'number') {
           setIncomingLikesCount(data.incomingLikesCount);
+        }
+        if (typeof data.superlikesRemaining === 'number') {
+          setSuperlikesRemaining(data.superlikesRemaining);
+        }
+        if (typeof data.superlikesLimit === 'number') {
+          setSuperlikesLimit(data.superlikesLimit);
         }
       }
     } catch {}
@@ -163,10 +176,20 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
     }
   }, [candidates, currentIndex]);
 
-  // Manejar Like / Pass / Superlike
-  const handleInteraction = async (type, candidateOverride = null) => {
+  // Manejar Like / Pass / Superlike (con nota opcional tipo Hinge)
+  const handleInteraction = async (type, candidateOverride = null, extraMeta = {}) => {
     const targetCandidate = candidateOverride || candidates[currentIndex];
     if (!targetCandidate) return;
+
+    if (type === 'superlike' && superlikesRemaining <= 0) {
+      showAppToast(
+        superlikesLimit < 2
+          ? 'Ya usaste tu Superlike de hoy. Con racha de 3 días desbloqueas 2 diarios.'
+          : 'Ya usaste tus 2 Superlikes de hoy. Vuelve mañana.',
+        'warning'
+      );
+      return;
+    }
 
     // Reproducir feedback sonoro sensorial inmediato
     if (type === 'like') {
@@ -191,10 +214,24 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           targetUserId: targetCandidate.id,
-          type
+          type,
+          note: extraMeta.note || '',
+          promptRef: extraMeta.promptRef || ''
         })
       });
       const data = await res.json();
+
+      if (res.status === 429 && data?.code === 'SUPERLIKE_LIMIT') {
+        setSuperlikesRemaining(0);
+        if (typeof data.superlikesLimit === 'number') setSuperlikesLimit(data.superlikesLimit);
+        setSwipeDirection(null);
+        showAppToast(data.error || 'Ya usaste tu Superlike diario.', 'warning');
+        return;
+      }
+
+      if (res.ok && type === 'superlike') {
+        setSuperlikesRemaining(prev => Math.max(0, prev - 1));
+      }
 
       if (targetCandidate.likedMe && (data.isMatch || type === 'pass')) {
         setIncomingLikesCount(prev => Math.max(0, prev - 1));
@@ -878,19 +915,27 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
 
                   {/* Información del Candidato (Inferior) */}
                   <div className="absolute bottom-0 inset-x-0 p-3.5 sm:p-5 z-20 space-y-2 pointer-events-none bg-gradient-to-t from-black/95 via-black/80 to-transparent pt-12">
-                    {/* Indicador si esta persona ya te dio Like o Superlike */}
+                    {/* Indicador si esta persona ya te dio Like o Superlike (incluye su nota) */}
                     {currentCandidate.likedMe && (
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-pink-500/90 via-purple-600/90 to-amber-500/90 border border-white/30 text-white text-[10px] sm:text-[11px] font-extrabold shadow-[0_0_20px_rgba(236,72,153,0.6)]">
-                        {currentCandidate.likedMeType === 'superlike' ? (
-                          <>
-                            <Star size={12} className="fill-amber-300 text-amber-200" />
-                            <span>¡Te envió un Superlike Cósmico!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Heart size={12} className="fill-white text-white" />
-                            <span>Le gustó tu energía • ¡Sintoniza para hacer Match!</span>
-                          </>
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-pink-500/90 via-purple-600/90 to-amber-500/90 border border-white/30 text-white text-[10px] sm:text-[11px] font-extrabold shadow-[0_0_20px_rgba(236,72,153,0.6)]">
+                          {currentCandidate.likedMeType === 'superlike' ? (
+                            <>
+                              <Star size={12} className="fill-amber-300 text-amber-200" />
+                              <span>¡Te envió un Superlike Cósmico!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Heart size={12} className="fill-white text-white" />
+                              <span>Le gustó tu energía • ¡Sintoniza para hacer Match!</span>
+                            </>
+                          )}
+                        </div>
+                        {currentCandidate.likedMeNote && (
+                          <div className="rounded-xl bg-black/75 border border-pink-400/40 px-2.5 py-1.5 text-[11px] text-pink-100 backdrop-blur-md">
+                            <span className="font-semibold text-pink-300">💬 </span>
+                            “{currentCandidate.likedMeNote}”
+                          </div>
                         )}
                       </div>
                     )}
@@ -953,6 +998,24 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                             {currentCandidate.age && (
                               <span className="text-base sm:text-xl font-light text-gray-200 shrink-0">
                                 {currentCandidate.age}
+                              </span>
+                            )}
+                            {currentCandidate.activity && (
+                              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold border shrink-0 ${
+                                currentCandidate.activity.level === 'online'
+                                  ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
+                                  : currentCandidate.activity.level === 'today'
+                                    ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                                    : 'bg-white/10 border-white/15 text-gray-300'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${
+                                  currentCandidate.activity.level === 'online'
+                                    ? 'bg-emerald-400'
+                                    : currentCandidate.activity.level === 'today'
+                                      ? 'bg-cyan-400'
+                                      : 'bg-gray-400'
+                                }`} />
+                                {currentCandidate.activity.label}
                               </span>
                             )}
                           </div>
@@ -1026,6 +1089,35 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                     </div>
                   )}
 
+                  {/* Prompt astral destacado (toca para responder con nota tipo Hinge) */}
+                  {Array.isArray(currentCandidate.prompts) && currentCandidate.prompts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setLikeNoteText('');
+                        setNoteModalTarget({
+                          candidate: currentCandidate,
+                          promptRef: currentCandidate.prompts[0].question,
+                          defaultType: 'like'
+                        });
+                      }}
+                      className="pointer-events-auto w-full text-left px-2.5 py-1.5 rounded-xl bg-black/65 hover:bg-black/80 border border-white/15 hover:border-cyan-400/50 backdrop-blur-md transition flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <span className="block text-[9px] uppercase tracking-wider text-cyan-300 font-bold truncate">
+                          {currentCandidate.prompts[0].question}
+                        </span>
+                        <span className="block text-[11px] text-white truncate">
+                          {currentCandidate.prompts[0].answer}
+                        </span>
+                      </div>
+                      <span className="px-2 py-1 rounded-lg bg-cyan-500/20 text-cyan-200 text-[9px] font-bold shrink-0">
+                        Comentar
+                      </span>
+                    </button>
+                  )}
+
                   {/* Bio corta */}
                   {currentCandidate.bio && (
                     <p className="text-[11px] sm:text-xs text-gray-200 line-clamp-1 sm:line-clamp-2 leading-snug font-light italic drop-shadow">
@@ -1084,13 +1176,20 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                   <X size={22} className="sm:w-6 sm:h-6" />
                 </button>
 
-                {/* 3. SuperLike / Crush Cósmico */}
+                {/* 3. SuperLike / Crush Cósmico (cuota diaria ligada a racha) */}
                 <button
                   onClick={() => handleInteraction('superlike')}
-                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 border border-purple-400 text-white flex items-center justify-center hover:scale-110 active:scale-95 transition shadow-[0_0_20px_rgba(168,85,247,0.5)]"
-                  title="SuperLike Cósmico"
+                  className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 border border-purple-400 text-white flex items-center justify-center hover:scale-110 active:scale-95 transition shadow-[0_0_20px_rgba(168,85,247,0.5)] ${
+                    superlikesRemaining <= 0 ? 'opacity-50' : ''
+                  }`}
+                  title={`SuperLike Cósmico (${superlikesRemaining}/${superlikesLimit} hoy)`}
                 >
                   <Star size={17} className="fill-current" />
+                  <span className={`absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full text-[9px] font-black flex items-center justify-center border border-black ${
+                    superlikesRemaining > 0 ? 'bg-amber-400 text-black' : 'bg-slate-700 text-slate-300'
+                  }`}>
+                    {superlikesRemaining}
+                  </span>
                 </button>
 
                 {/* 4. Sintonizar / Like */}
@@ -1102,13 +1201,20 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                   <Heart size={22} className="fill-current sm:w-6 sm:h-6" />
                 </button>
 
-                {/* 5. Rompehielos Rápido */}
+                {/* 5. Like con nota directa */}
                 <button
-                  onClick={() => setIcebreakerModalCandidate(currentCandidate)}
+                  onClick={() => {
+                    setLikeNoteText('');
+                    setNoteModalTarget({
+                      candidate: currentCandidate,
+                      promptRef: '',
+                      defaultType: 'like'
+                    });
+                  }}
                   className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/70 border border-cyan-400/50 text-cyan-300 flex items-center justify-center hover:scale-110 active:scale-95 transition shadow-md"
-                  title="Enviar Rompehielos Directo"
+                  title="Enviar Like con nota personal"
                 >
-                  <Zap size={16} />
+                  <MessageCircle size={16} />
                 </button>
               </div>
             </div>
@@ -1230,9 +1336,21 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                   </div>
 
                   <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
-                    <p className="text-xs text-gray-300 line-clamp-2 italic font-light">
-                      "{c.bio || 'Sintonizando el cosmos en busca de conexiones reales.'}"
-                    </p>
+                    <div className="space-y-2">
+                      {c.likedMeNote && (
+                        <div className="rounded-xl bg-pink-500/10 border border-pink-400/35 px-2.5 py-2 text-[11px] text-pink-100 leading-snug">
+                          {c.likedMePromptRef && (
+                            <span className="block text-[9px] uppercase tracking-wider text-pink-300/90 font-semibold mb-0.5 truncate">
+                              En “{c.likedMePromptRef}”
+                            </span>
+                          )}
+                          <span>“{c.likedMeNote}”</span>
+                        </div>
+                      )}
+                      <p className="text-xs text-gray-300 line-clamp-2 italic font-light">
+                        "{c.bio || 'Sintonizando el cosmos en busca de conexiones reales.'}"
+                      </p>
+                    </div>
                     <div className="flex items-center gap-2 pt-2 border-t border-white/5">
                       <button
                         type="button"
@@ -1814,6 +1932,42 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                   </div>
                 )}
 
+                {/* Prompts Astrales interactivos */}
+                {Array.isArray(selectedCandidate.prompts) && selectedCandidate.prompts.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-widest block">
+                      Prompts Astrales
+                    </span>
+                    {selectedCandidate.prompts.map((pr) => (
+                      <div
+                        key={pr.id}
+                        className="p-3 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5"
+                      >
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+                          {pr.question}
+                        </p>
+                        <p className="text-xs text-white leading-relaxed">{pr.answer}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cand = selectedCandidate;
+                            setSelectedCandidate(null);
+                            setLikeNoteText('');
+                            setNoteModalTarget({
+                              candidate: cand,
+                              promptRef: pr.question,
+                              defaultType: 'like'
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-[10px] font-bold text-cyan-200 transition cursor-pointer"
+                        >
+                          <MessageCircle size={11} /> Responder y dar Like
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Intención en la app */}
                 {selectedCandidate.compatibilityReason && (
                   <div className="p-3 rounded-xl bg-cyan-950/35 border border-cyan-400/30 flex items-center gap-2 text-xs text-cyan-100">
@@ -2019,6 +2173,80 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
           setSynastryCandidate(null);
         }}
       />
+      {/* MODAL: LIKE CON NOTA PERSONAL (TIPO HINGE) */}
+      {noteModalTarget?.candidate && (
+        <ViewportPortal>
+          <div
+            className="safe-modal fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !isSendingNote) setNoteModalTarget(null);
+            }}
+          >
+            <div className="w-full max-w-md rounded-3xl bg-[#0a0f1d]/95 border border-cyan-400/35 shadow-2xl p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-white truncate">
+                    Enviar Like con nota a {noteModalTarget.candidate.name}
+                  </h3>
+                  {noteModalTarget.promptRef && (
+                    <p className="text-[11px] text-cyan-300 mt-0.5 truncate">
+                      Respondiendo a: “{noteModalTarget.promptRef}”
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !isSendingNote && setNoteModalTarget(null)}
+                  aria-label="Cerrar"
+                  className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <textarea
+                rows={3}
+                maxLength={200}
+                value={likeNoteText}
+                onChange={(e) => setLikeNoteText(e.target.value)}
+                placeholder="Escribe algo auténtico para destacar (opcional, máx. 200 caracteres)..."
+                className="w-full rounded-2xl bg-black/50 border border-white/15 focus:border-cyan-400 outline-none px-3.5 py-2.5 text-xs text-white placeholder:text-gray-500 resize-none"
+                autoFocus
+              />
+              <div className="flex items-center justify-between text-[10px] text-gray-500">
+                <span>Se envía junto con tu Like y abre el chat si hay Match.</span>
+                <span>{likeNoteText.length}/200</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSendingNote}
+                  onClick={async () => {
+                    const target = noteModalTarget;
+                    const noteVal = likeNoteText.trim();
+                    setIsSendingNote(true);
+                    setNoteModalTarget(null);
+                    const isCurrentDeckCard = viewMode === 'swipe' && currentCandidate?.id === target.candidate.id;
+                    await handleInteraction(target.defaultType || 'like', isCurrentDeckCard ? null : target.candidate, {
+                      note: noteVal,
+                      promptRef: target.promptRef || ''
+                    });
+                    setIsSendingNote(false);
+                    setLikeNoteText('');
+                    showAppToast(noteVal ? 'Like con nota enviado ✨' : 'Like enviado ✨', 'success');
+                  }}
+                  className="btn-mystic flex-1 py-3 rounded-2xl text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Heart size={15} className="fill-current" />
+                  <span>{likeNoteText.trim() ? 'Enviar Like con nota' : 'Enviar Like'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+
       {/* MODAL DE REPORTE / BLOQUEO DESDE CITAS */}
       <ReportUserModal
         isOpen={Boolean(reportTarget)}

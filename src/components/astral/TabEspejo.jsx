@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { zodiacData, archetypes, getZodiacSymbol, ZODIAC_DETAILS, LIFE_PATH_DETAILS, ELEMENT_DETAILS, calculateFullNumerology, NUMEROLOGY_DAILY_ADVICE } from '../../lib/astrology';
-import { CATEGORIZED_INTERESTS } from '../../lib/dating';
+import { CATEGORIZED_INTERESTS, ASTRAL_PROMPTS_CATALOG, parseAstralPrompts } from '../../lib/dating';
 import { ZodiacBadge } from './ZodiacBadge';
 import { apiFetch } from '../../lib/api';
 import { 
@@ -74,6 +74,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
   const [editLocation, setEditLocation] = useState(profile?.location ?? 'Santiago, Chile');
   const [editGender, setEditGender]     = useState(profile?.gender ?? '');
   const [editSeeking, setEditSeeking]   = useState(profile?.seeking ?? 'todos');
+  const [editPrompts, setEditPrompts]   = useState(() => parseAstralPrompts(profile?.prompts));
 
   // Intereses y pasiones
   const initialInterests = () => {
@@ -152,6 +153,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
       setEditLocation(profile.location ?? 'Santiago, Chile');
       setEditGender(profile.gender ?? '');
       setEditSeeking(profile.seeking ?? 'todos');
+      setEditPrompts(parseAstralPrompts(profile.prompts));
       setEditPhotos(initialPhotos());
       setEditVideoUrl(profile.video_url ?? null);
       setEditDob(profile.birth_date ?? profile.dob ?? '');
@@ -424,6 +426,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
           city: editLocation.split(',')[0].trim(),
           gender: editGender,
           seeking: editSeeking,
+          prompts: editPrompts.filter((p) => p.answer && p.answer.trim()),
           photos: editPhotos,
           video_url: editVideoUrl,
           interests: editInterests
@@ -1937,6 +1940,75 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                 onChange={(e) => setEditBio(e.target.value)}
                 className="w-full bg-black/60 border border-white/10 rounded-xl p-3 text-white focus:border-cyan-400 outline-none text-sm placeholder:text-gray-600 resize-none"
               />
+            </div>
+
+            {/* Prompts Astrales (hasta 3 respuestas tipo Hinge) */}
+            <div className="space-y-2.5 pt-2 border-t border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-[10px] font-bold text-cyan-400 uppercase tracking-widest">
+                  Prompts Astrales ({editPrompts.length}/3)
+                </label>
+                {editPrompts.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const usedIds = new Set(editPrompts.map((p) => p.id));
+                      const nextPrompt = ASTRAL_PROMPTS_CATALOG.find((p) => !usedIds.has(p.id)) || ASTRAL_PROMPTS_CATALOG[0];
+                      setEditPrompts((prev) => [...prev, { id: nextPrompt.id, question: nextPrompt.question, answer: '' }]);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-[10px] font-bold text-cyan-200 transition cursor-pointer"
+                  >
+                    <Plus size={12} /> Añadir
+                  </button>
+                )}
+              </div>
+
+              {editPrompts.length === 0 ? (
+                <p className="text-[11px] text-gray-400 leading-relaxed">
+                  Agrega hasta 3 frases cortas para que tus matches tengan un pretexto divertido para escribirte.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {editPrompts.map((item, idx) => (
+                    <div key={`${item.id}_${idx}`} className="p-3 rounded-2xl bg-black/45 border border-white/10 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={item.id}
+                          onChange={(e) => {
+                            const chosen = ASTRAL_PROMPTS_CATALOG.find((p) => p.id === e.target.value);
+                            if (!chosen) return;
+                            setEditPrompts((prev) => prev.map((p, i) => i === idx ? { ...p, id: chosen.id, question: chosen.question } : p));
+                          }}
+                          className="flex-1 bg-[#0b1020] border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] text-cyan-200 outline-none focus:border-cyan-400"
+                        >
+                          {ASTRAL_PROMPTS_CATALOG.map((opt) => (
+                            <option key={opt.id} value={opt.id}>{opt.question}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setEditPrompts((prev) => prev.filter((_, i) => i !== idx))}
+                          aria-label="Quitar prompt"
+                          className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/20 text-gray-400 hover:text-rose-300 flex items-center justify-center shrink-0 transition cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={180}
+                        value={item.answer}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditPrompts((prev) => prev.map((p, i) => i === idx ? { ...p, answer: val } : p));
+                        }}
+                        placeholder="Tu respuesta breve y auténtica..."
+                        className="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder:text-gray-600 outline-none focus:border-cyan-400"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Selector de Pasiones e Intereses */}

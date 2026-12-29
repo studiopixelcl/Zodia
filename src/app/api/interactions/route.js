@@ -83,14 +83,27 @@ export async function GET(request) {
 
     const pendingIncoming = (incomingRows.results || []).filter(r => !matchedIds.has(r.user_id) && !blockedIds.has(r.user_id));
 
+    // Límite diario de Superlikes: 1 gratis/día, +1 bonus si tiene racha RPG >= 3 días
+    const [usedRes, streakRow] = await Promise.all([
+      db.prepare(`
+        SELECT COUNT(*) AS cnt FROM interactions
+        WHERE user_id IN (?, ?) AND type = 'superlike' AND date(created_at) = date('now')
+      `).bind(myId, myRawId).first().catch(() => ({ cnt: 0 })),
+      db.prepare(`SELECT streak FROM rpg_profiles WHERE user_id IN (?, ?) LIMIT 1`).bind(myId, myRawId).first().catch(() => null)
+    ]);
+    const superlikesLimit = Number(streakRow?.streak || 0) >= 3 ? 2 : 1;
+    const superlikesUsed = Number(usedRes?.cnt || 0);
+
     return NextResponse.json({
       swipedIds,
       matches: dbMatches.results || [],
-      incomingLikesCount: pendingIncoming.length
+      incomingLikesCount: pendingIncoming.length,
+      superlikesLimit,
+      superlikesRemaining: Math.max(0, superlikesLimit - superlikesUsed)
     });
   } catch (err) {
     console.error("Error al consultar interacciones:", err);
-    return NextResponse.json({ swipedIds: [], matches: [], incomingLikesCount: 0 });
+    return NextResponse.json({ swipedIds: [], matches: [], incomingLikesCount: 0, superlikesLimit: 1, superlikesRemaining: 1 });
   }
 }
 
@@ -111,7 +124,9 @@ export async function POST(request) {
     return NextResponse.json({ error: "Payload inválido." }, { status: 400 });
   }
 
-  const { targetUserId, type = 'like' } = body;
+  const { targetUserId, type = 'like', note = '', promptRef = '' } = body;
+  const cleanNote = typeof note === 'string' ? note.trim().slice(0, 200) : '';
+  const cleanPromptRef = typeof promptRef === 'string' ? promptRef.trim().slice(0, 120) : '';
   if (!targetUserId) {
     return NextResponse.json({ error: "targetUserId es requerido." }, { status: 400 });
   }
@@ -188,6 +203,35 @@ export async function POST(request) {
 
   // Persistir en D1
   try {
+    // Actualizar última actividad del usuario actual sin bloquear
+    db.prepare(`UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(myId).run().catch(() => {});
+
+    // Verificar cuota diaria real para Superlike (1 gratis/día, 2 si racha >= 3d)
+    if (type === 'superlike') {
+      const [usedRes, streakRow] = await Promise.all([
+        db.prepare(`
+          SELECT COUNT(*) AS cnt FROM interactions
+          WHERE user_id IN (?, ?) AND type = 'superlike' AND date(created_at) = date('now')
+        `).bind(myId, myRawId).first().catch(() => ({ cnt: 0 })),
+        db.prepare(`SELECT streak FROM rpg_profiles WHERE user_id IN (?, ?) LIMIT 1`).bind(myId, myRawId).first().catch(() => null)
+      ]);
+      const superlikesLimit = Number(streakRow?.streak || 0) >= 3 ? 2 : 1;
+      const superlikesUsed = Number(usedRes?.cnt || 0);
+      if (superlikesUsed >= superlikesLimit) {
+        return NextResponse.json(
+          {
+            error: superlikesLimit < 2
+              ? 'Ya usaste tu Superlike de hoy. Con racha de 3 días desbloqueas 2 diarios.'
+              : 'Ya usaste tus 2 Superlikes de hoy. Vuelve mañana para más.',
+            code: 'SUPERLIKE_LIMIT',
+            superlikesLimit,
+            superlikesRemaining: 0
+          },
+          { status: 429 }
+        );
+      }
+    }
+
     // Eliminar interacción previa con ese mismo usuario para evitar duplicados y permitir actualizar pass -> like
     await db.prepare(`
       DELETE FROM interactions
@@ -195,14 +239,14 @@ export async function POST(request) {
     `).bind(myId, myRawId, actualTargetId, targetUserId).run();
 
     await db.prepare(`
-      INSERT INTO interactions (user_id, target_id, type)
-      VALUES (?, ?, ?)
-    `).bind(myId, actualTargetId, type).run();
+      INSERT INTO interactions (user_id, target_id, type, note, prompt_ref)
+      VALUES (?, ?, ?, ?, ?)
+    `).bind(myId, actualTargetId, type, cleanNote, cleanPromptRef).run();
 
     if (type === 'like' || type === 'superlike') {
       // Verificar si el otro usuario ya nos dio like o superlike en D1
       const reverseLike = await db.prepare(`
-        SELECT id, type FROM interactions
+        SELECT id, type, note, prompt_ref FROM interactions
         WHERE user_id IN (?, ?) AND target_id IN (?, ?) AND type IN ('like', 'superlike')
       `).bind(actualTargetId, targetUserId, myId, myRawId).first();
 
@@ -225,6 +269,17 @@ export async function POST(request) {
             INSERT INTO resonances (user_a_id, user_b_id, score)
             VALUES (?, ?, ?)
           `).bind(myId, actualTargetId, matchScore).run();
+        }
+
+        // Si alguno dejó una nota al dar Like, abrir el chat automáticamente con esa nota
+        if (cleanNote) {
+          const msgBody = cleanPromptRef
+            ? `✨ Respondiendo a "${cleanPromptRef}": ${cleanNote}`
+            : cleanNote;
+          await db.prepare(`
+            INSERT INTO messages (sender_id, receiver_id, content, is_read, reactions)
+            VALUES (?, ?, ?, 0, '{}')
+          `).bind(myId, actualTargetId, msgBody).run().catch(() => {});
         }
 
         // Emitir notificaciones de Match Cósmico
@@ -250,17 +305,18 @@ export async function POST(request) {
           type: 'match'
         });
       } else {
-        // Si aún no es match mutuo, avisar al destinatario del nuevo Like o Superlike
+        // Si aún no es match mutuo, avisar al destinatario del nuevo Like o Superlike (incluyendo nota si dejó una)
         const meUser = await db.prepare("SELECT name, nombre_actual FROM users WHERE id = ?").bind(myId).first().catch(() => null);
         const myName = meUser?.nombre_actual || meUser?.name || token.name || 'Alguien';
+        const notePreview = cleanNote ? `: "${cleanNote.slice(0, 80)}"` : '';
 
         await sendNotification({
           db,
           userId: actualTargetId,
-          title: type === 'superlike' ? '¡Superlike Cósmico! ⭐' : '¡Nueva Sintonía Astral! ✨',
+          title: type === 'superlike' ? '¡Superlike Cósmico! ⭐' : (cleanNote ? '¡Like con nota! 💬' : '¡Nueva Sintonía Astral! ✨'),
           body: type === 'superlike'
-            ? `${myName} te ha enviado un Superlike desde el Éter.`
-            : `A ${myName} le ha gustado tu energía cósmica en el Éter.`,
+            ? `${myName} te envió un Superlike${notePreview}.`
+            : `A ${myName} le gustó tu energía${notePreview}.`,
           url: `/zodia/dashboard?tab=eter`,
           type: 'like'
         });

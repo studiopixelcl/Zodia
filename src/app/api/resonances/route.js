@@ -5,6 +5,7 @@ import { calculateFullCompatibility } from '../../../lib/astrology';
 import { extractRealPhotos, getAstralAvatarDataUri } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { getBlockedUserIds } from '../../../lib/blocks';
+import { formatActivityStatus, parseAstralPrompts } from '../../../lib/dating';
 
 export const runtime = 'edge';
 
@@ -49,6 +50,7 @@ export async function GET(request) {
       await ensureDatabaseSchema(db);
       const myCanonicalId = await resolveCanonicalUserId(db, token);
       const activeMyId = myCanonicalId || rawMyId;
+      db.prepare(`UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(activeMyId).run().catch(() => {});
 
       // 1. Obtener mi perfil astral
       const fetched = await db.prepare(`
@@ -85,7 +87,7 @@ export async function GET(request) {
       }
 
       const incomingRows = await db.prepare(`
-        SELECT user_id, type FROM interactions
+        SELECT user_id, type, note, prompt_ref FROM interactions
         WHERE target_id IN (?, ?) AND type IN ('like', 'superlike')
       `).bind(activeMyId, rawMyId).all().catch(() => ({ results: [] }));
 
@@ -93,7 +95,11 @@ export async function GET(request) {
         if (row.user_id && !matchedIds.has(row.user_id) && !blockedIds.has(row.user_id)) {
           const prev = incomingLikesMap.get(row.user_id);
           if (!prev || row.type === 'superlike') {
-            incomingLikesMap.set(row.user_id, row.type);
+            incomingLikesMap.set(row.user_id, {
+              type: row.type,
+              note: row.note || '',
+              promptRef: row.prompt_ref || ''
+            });
           }
         }
       }
@@ -115,6 +121,8 @@ export async function GET(request) {
           COALESCE(p.city, '') as city,
           COALESCE(p.gender, '') as gender,
           COALESCE(p.seeking, 'todos') as seeking,
+          COALESCE(p.prompts, '[]') as prompts,
+          u.last_seen_at as last_seen_at,
           COALESCE(p.photos, '[]') as photos,
           p.video_url,
           COALESCE(p.interests, '[]') as interests,
@@ -188,13 +196,17 @@ export async function GET(request) {
             city: o.city ?? '',
             gender: o.gender ?? '',
             seeking: o.seeking ?? 'todos',
+            prompts: parseAstralPrompts(o.prompts),
+            activity: formatActivityStatus(o.last_seen_at),
             distanceKm: null,
             photos: cleanPhotos,
             video_url: o.video_url || null,
             interests: interestsList,
             is_verified: o.is_verified === 1 || o.is_verified === true,
             likedMe: incomingLikesMap.has(o.user_id),
-            likedMeType: incomingLikesMap.get(o.user_id) || null,
+            likedMeType: incomingLikesMap.get(o.user_id)?.type || null,
+            likedMeNote: incomingLikesMap.get(o.user_id)?.note || '',
+            likedMePromptRef: incomingLikesMap.get(o.user_id)?.promptRef || '',
             myInteraction: mySwipesMap.get(o.user_id) || null,
             isRealUser: true
           };

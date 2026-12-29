@@ -56,6 +56,8 @@ export async function ensureDatabaseSchema(db) {
     "ALTER TABLE astral_profiles ADD COLUMN gender TEXT DEFAULT ''",
     "ALTER TABLE astral_profiles ADD COLUMN seeking TEXT DEFAULT 'todos'",
     "ALTER TABLE astral_profiles ADD COLUMN city TEXT DEFAULT ''",
+    "ALTER TABLE astral_profiles ADD COLUMN prompts TEXT DEFAULT '[]'",
+    "ALTER TABLE users ADD COLUMN last_seen_at DATETIME",
 
     // 3. Tabla resonances
     `CREATE TABLE IF NOT EXISTS resonances (
@@ -85,8 +87,12 @@ export async function ensureDatabaseSchema(db) {
       user_id TEXT NOT NULL,
       target_id TEXT NOT NULL,
       type TEXT NOT NULL,
+      note TEXT DEFAULT '',
+      prompt_ref TEXT DEFAULT '',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
+    "ALTER TABLE interactions ADD COLUMN note TEXT DEFAULT ''",
+    "ALTER TABLE interactions ADD COLUMN prompt_ref TEXT DEFAULT ''",
 
     // 6. Tablas de notificaciones push
     `CREATE TABLE IF NOT EXISTS push_subscriptions (
