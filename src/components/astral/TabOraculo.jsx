@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { 
   Calendar, BookOpen, Heart, Briefcase, Coins, Sparkles, 
-  ChevronRight, Compass, ArrowLeft, Eye, Star, Info, ChevronDown
+  ChevronRight, Compass, ArrowLeft, Eye, Star, Info, ChevronDown, Shield
 } from 'lucide-react';
 import { 
   zodiacData, ZODIAC_SYMBOLS, ZODIAC_COMPREHENSIVE_READINGS,
