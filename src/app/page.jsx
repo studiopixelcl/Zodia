@@ -3,16 +3,58 @@ import React, { useState, useEffect } from 'react';
 import { signIn, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { 
-  Sparkles, User, ArrowRight, Globe, Moon, Shield, MessageCircle, 
-  Flame, CheckCircle, AlertCircle, X, Compass, ChevronRight,
-  Eye, EyeOff, Lock, Key, Mail, RefreshCw, Heart, Calendar, Zap,
-  Search, ShieldCheck, Stars, Download, Smartphone, Share2, PlusSquare
+  Sparkles, User, ArrowRight, MessageCircle, 
+  Flame, CheckCircle, AlertCircle, X, Compass, ChevronRight, ChevronDown,
+  Eye, EyeOff, Heart, Zap, Download, Smartphone, Share2, PlusSquare,
+  Gamepad2, Headphones, Camera, Swords, Shield, BookOpen, Laugh
 } from 'lucide-react';
 import { calculateAstralProfile, getZodiacSymbol } from '../lib/astrology';
 import { ZodiacBadge } from '../components/astral/ZodiacBadge';
 import ZodiaLogo from '../components/ui/ZodiaLogo';
 import { ViewportPortal } from '../components/ui/ViewportPortal';
+import { ElementIcon } from '../components/ui/ElementIcon';
+import { SpaceHeroBackground } from '../components/landing/SpaceHeroBackground';
+import { ScrollReveal } from '../components/landing/ScrollReveal';
 import { apiFetch } from '../lib/api';
+
+const ELEMENT_SHOWCASE = [
+  {
+    name: 'Fuego',
+    signs: 'Aries · Leo · Sagitario',
+    vibe: 'Pasión, iniciativa y chispa espontánea',
+    match: 'Mejor química: Fuego & Aire',
+    border: 'border-orange-400/35 hover:border-orange-300/70',
+    glow: 'from-orange-500/15 via-rose-500/5 to-transparent',
+    accent: 'text-orange-300',
+  },
+  {
+    name: 'Tierra',
+    signs: 'Tauro · Virgo · Capricornio',
+    vibe: 'Lealtad, calma y proyectos con raíz',
+    match: 'Mejor química: Tierra & Agua',
+    border: 'border-emerald-400/35 hover:border-emerald-300/70',
+    glow: 'from-emerald-500/15 via-teal-500/5 to-transparent',
+    accent: 'text-emerald-300',
+  },
+  {
+    name: 'Aire',
+    signs: 'Géminis · Libra · Acuario',
+    vibe: 'Ingenioso, curioso y mente en órbita',
+    match: 'Mejor química: Aire & Fuego',
+    border: 'border-cyan-400/35 hover:border-cyan-300/70',
+    glow: 'from-cyan-500/15 via-sky-500/5 to-transparent',
+    accent: 'text-cyan-300',
+  },
+  {
+    name: 'Agua',
+    signs: 'Cáncer · Escorpio · Piscis',
+    vibe: 'Intuición profunda y empatía auténtica',
+    match: 'Mejor química: Agua & Tierra',
+    border: 'border-blue-400/35 hover:border-blue-300/70',
+    glow: 'from-blue-500/15 via-indigo-500/5 to-transparent',
+    accent: 'text-blue-300',
+  },
+];
 
 // Ejemplos interactivos para la tarjeta de previsualización en el Hero
 const HERO_MATCH_EXAMPLES = [
@@ -465,48 +507,45 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-[#07080D] text-slate-100 overflow-x-hidden selection:bg-sky-500/30 selection:text-white">
+    <div className="relative min-h-screen w-full bg-[#07080D] text-slate-100 overflow-x-hidden selection:bg-cyan-500/30 selection:text-white">
       
-      {/* ── ILUMINACIÓN AMBIENTAL ELEGANTE Y SUTIL ── */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[900px] h-[500px] bg-sky-500/[0.06] rounded-full blur-[160px]" />
-        <div className="absolute top-[35%] right-[-5%] w-[600px] h-[600px] bg-indigo-500/[0.04] rounded-full blur-[180px]" />
-        <div className="absolute bottom-[-10%] left-[-5%] w-[500px] h-[500px] bg-amber-500/[0.03] rounded-full blur-[170px]" />
-      </div>
-
-      {/* ── NAVBAR PRINCIPAL MINIMALISTA ── */}
-      <header className="fixed top-0 left-0 right-0 z-40 backdrop-blur-md bg-[#07080D]/70 border-b border-white/[0.06] px-6 py-4">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <a href="#" className="flex items-center gap-2">
+      {/* ── NAVBAR PRINCIPAL MINIMALISTA (CON SAFE-AREA IPHONE) ── */}
+      <header className="safe-top safe-x fixed top-0 left-0 right-0 z-40 backdrop-blur-xl bg-[#07080D]/65 border-b border-white/[0.06] pb-3">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+          <a href="#" className="flex items-center gap-2 shrink-0">
             <ZodiaLogo size="sm" />
           </a>
 
-          <nav className="hidden md:flex items-center gap-8 text-xs tracking-wider text-slate-400 font-medium">
-            <a href="#como-funciona" className="hover:text-sky-300 transition-colors">Cómo funciona</a>
-            <a href="#calculadora" className="hover:text-sky-300 transition-colors">Calculadora</a>
-            <a href="#compatibilidad" className="hover:text-sky-300 transition-colors">Afinidad</a>
+          <nav className="hidden md:flex items-center gap-7 text-xs tracking-wider text-slate-300/80 font-medium">
+            <a href="#universo" className="hover:text-cyan-300 transition-colors">Universo</a>
+            <a href="#elementos" className="hover:text-cyan-300 transition-colors">Elementos</a>
+            <a href="#calculadora" className="hover:text-cyan-300 transition-colors">Calculadora</a>
+            <a href="#compatibilidad" className="hover:text-cyan-300 transition-colors">Afinidad</a>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {!isStandalone && (
               <button
+                type="button"
                 onClick={handleInstallClick}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 transition-all shadow-[0_0_12px_rgba(56,189,248,0.15)]"
-                title="Descargar e instalar aplicación"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/30 transition-all"
+                title="Instalar aplicación"
               >
                 <Download size={13} />
-                <span>Descargar App</span>
+                <span>App</span>
               </button>
             )}
             <button
+              type="button"
               onClick={() => openModal('login')}
-              className="px-4 py-2 rounded-xl text-xs text-slate-300 hover:text-white hover:bg-white/[0.05] transition-all font-medium"
+              className="px-3.5 py-2 rounded-xl text-xs text-slate-200 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-all font-semibold"
             >
-              Iniciar Sesión
+              Ingresar
             </button>
             <button
+              type="button"
               onClick={() => openModal('register')}
-              className="btn-primary-zodia px-4 py-2 rounded-xl text-xs tracking-wide"
+              className="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold tracking-wide bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-[#05070e] hover:brightness-110 transition-all shadow-[0_0_20px_rgba(6,182,212,0.3)]"
             >
               Registrarse
             </button>
@@ -514,87 +553,284 @@ export default function LandingPage() {
         </div>
       </header>
 
-      {/* ── HERO SECTION ELEGANTE Y DE ALTO IMPACTO ── */}
-      <section className="relative z-10 pt-36 pb-20 px-6 max-w-6xl mx-auto">
-        <div className="text-center max-w-3xl mx-auto">
-          {/* Badge superior */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-sky-400/20 bg-sky-400/[0.05] text-sky-300 text-[11px] font-semibold tracking-wider uppercase mb-8">
-            <Sparkles size={13} className="text-sky-400" />
-            <span>Astrología & Compatibilidad Consciente</span>
+      {/* ── HERO CINEMATOGRÁFICO CON ESPACIO EN LOOP ── */}
+      <section className="relative z-10 min-h-[100dvh] flex flex-col justify-center items-center px-5 sm:px-6 pt-28 pb-16 overflow-hidden">
+        {/* Fondo animado en loop estilo video del espacio (60fps, instantáneo) */}
+        <SpaceHeroBackground />
+
+        <div className="relative z-10 text-center max-w-3xl mx-auto">
+          {/* Badge de Marcha Blanca */}
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-cyan-400/30 bg-[#0D101C]/70 backdrop-blur-md text-cyan-200 text-[11px] font-semibold tracking-wider uppercase mb-7 shadow-[0_0_24px_rgba(6,182,212,0.18)] animate-fadeIn">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Marcha Blanca · Astrología · Social · RPG</span>
           </div>
 
-          {/* Título principal */}
-          <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white leading-[1.15] mb-6">
-            Conexiones auténticas basadas en quién eres realmente.
+          {/* Título principal Cinzel */}
+          <h1 className="mystic-font text-4xl sm:text-6xl lg:text-[66px] font-bold tracking-tight text-white leading-[1.1] mb-6 drop-shadow-[0_4px_30px_rgba(6,182,212,0.22)] animate-fadeIn">
+            Tu universo para{' '}
+            <span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">
+              conectar, compartir
+            </span>{' '}
+            y jugar.
           </h1>
 
-          {/* Subtítulo humano y accesible */}
-          <p className="text-base sm:text-lg text-slate-300/90 leading-relaxed mb-10 font-normal max-w-2xl mx-auto">
-            Zodia integra astrología contemporánea, dinámica de elementos y numerología para ayudarte a descubrir tu perfil vincular y conectar con personas afines, sin la superficialidad del swipe tradicional.
+          {/* Subtítulo conciso y directo */}
+          <p className="text-sm sm:text-lg text-slate-300/90 leading-relaxed mb-9 font-normal max-w-xl mx-auto animate-fadeIn">
+            Citas conscientes según tu signo y elemento, un muro social con humor, chats efímeros y <strong className="text-white font-semibold">Zelios</strong>, un RPG táctico integrado. Todo en una sola app.
           </p>
 
-          {/* Acciones principales */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-14">
+          {/* Dos CTAs principales protagonistas + acciones sutiles */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md sm:max-w-none mx-auto animate-fadeIn">
             <button
+              type="button"
               onClick={() => openModal('register')}
-              className="btn-primary-zodia w-full sm:w-auto px-7 py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 group shadow-lg shadow-sky-950/40"
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl text-sm font-black uppercase tracking-wider bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-[#05070e] hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-[0_0_32px_rgba(6,182,212,0.4)] group"
             >
-              Crear mi cuenta gratis
-              <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
+              Crear cuenta gratis
+              <ArrowRight size={17} className="group-hover:translate-x-0.5 transition-transform" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => openModal('login')}
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl text-sm font-bold text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/20 backdrop-blur-md active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+            >
+              Ingresar
+            </button>
+          </div>
+
+          {/* Enlaces secundarios discretos */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-300/80 animate-fadeIn">
+            <button
+              type="button"
+              onClick={handleGuestAccess}
+              className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors"
+            >
+              <Zap size={14} className="text-amber-400" />
+              <span>Explorar demo en 1 clic</span>
+            </button>
             {!isStandalone && (
               <button
+                type="button"
                 onClick={handleInstallClick}
-                className="w-full sm:w-auto px-6 py-3.5 rounded-xl text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 transition-all text-sm flex items-center justify-center gap-2 font-semibold shadow-[0_0_15px_rgba(56,189,248,0.15)] group"
+                className="inline-flex items-center gap-1.5 hover:text-cyan-300 transition-colors"
               >
-                <Download size={16} className="text-sky-400 group-hover:scale-110 transition-transform" />
-                <span>Descargar Aplicación</span>
+                <Download size={14} className="text-cyan-400" />
+                <span>Instalar en iPhone / Android</span>
               </button>
             )}
-
-            <button
-              onClick={handleGuestAccess}
-              className="btn-secondary-zodia w-full sm:w-auto px-6 py-3.5 rounded-xl text-sm flex items-center justify-center gap-2"
-            >
-              <Zap size={16} className="text-amber-400" />
-              Explorar demo (1-clic)
-            </button>
             <a
               href="#calculadora"
-              className="w-full sm:w-auto px-5 py-3.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.03] transition-colors text-sm flex items-center justify-center gap-2 font-medium"
+              className="inline-flex items-center gap-1.5 hover:text-violet-300 transition-colors"
             >
-              <Compass size={16} />
-              Calcular perfil
+              <Compass size={14} className="text-violet-400" />
+              <span>Calcular mi signo</span>
             </a>
           </div>
         </div>
 
-        {/* ── WIDGET INTERACTIVO DEL PRODUCTO (HERO SHOWCASE) ── */}
-        <div className="mt-8 max-w-3xl mx-auto">
+        {/* Indicador suave de scroll hacia abajo */}
+        <a
+          href="#universo"
+          aria-label="Descubrir qué incluye Zodia"
+          className="relative z-10 mt-14 sm:mt-16 inline-flex flex-col items-center gap-1 text-[10px] uppercase tracking-[0.25em] text-slate-400 hover:text-cyan-300 transition-colors"
+        >
+          <span>Descubrir</span>
+          <ChevronDown size={16} className="animate-bounce text-cyan-400/80" />
+        </a>
+      </section>
+
+      {/* ── SECCIÓN BENTO: TODO LO QUE CONTIENE ZODIA ── */}
+      <section id="universo" className="relative z-10 py-20 sm:py-24 px-5 sm:px-6 max-w-6xl mx-auto">
+        <ScrollReveal className="text-center max-w-2xl mx-auto mb-12 sm:mb-14">
+          <span className="text-[11px] font-bold text-cyan-400 uppercase tracking-[0.22em] block mb-2">
+            Un solo cosmos
+          </span>
+          <h2 className="mystic-font text-3xl sm:text-4xl font-bold text-white tracking-tight">
+            Todo lo que puedes vivir en Zodia
+          </h2>
+          <p className="text-sm text-slate-400 mt-3 leading-relaxed">
+            Más que una app de citas: un espacio vivo donde tu signo se convierte en conversación, comunidad y aventura.
+          </p>
+        </ScrollReveal>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          {/* Card 1: Citas Conscientes */}
+          <ScrollReveal delay={0} className="md:col-span-6">
+            <div className="h-full rounded-3xl border border-pink-400/25 bg-gradient-to-br from-pink-950/30 via-[#0d101c]/90 to-[#07080d] p-6 sm:p-7 hover:border-pink-400/50 transition-all group">
+              <div className="w-11 h-11 rounded-2xl bg-pink-500/15 border border-pink-400/35 flex items-center justify-center text-pink-300 mb-4 group-hover:scale-105 transition-transform">
+                <Heart size={20} />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Citas Conscientes</h3>
+              <p className="text-xs sm:text-sm text-slate-300/85 leading-relaxed">
+                Radar de afinidad por signo solar, elemento y numerología. Descubre química real, citas a ciegas cósmicas y matches con contexto.
+              </p>
+            </div>
+          </ScrollReveal>
+
+          {/* Card 2: Chats & Historias 24h */}
+          <ScrollReveal delay={80} className="md:col-span-6">
+            <div className="h-full rounded-3xl border border-cyan-400/25 bg-gradient-to-br from-cyan-950/30 via-[#0d101c]/90 to-[#07080d] p-6 sm:p-7 hover:border-cyan-400/50 transition-all group">
+              <div className="w-11 h-11 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300 mb-4 group-hover:scale-105 transition-transform">
+                <MessageCircle size={20} />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Chats Efímeros & Historias 24h</h3>
+              <p className="text-xs sm:text-sm text-slate-300/85 leading-relaxed">
+                Fotos de una sola vez, personalización de colores y fondos, fechas ordenadas y el <strong className="text-cyan-200">Oráculo Rompehielos</strong> para romper el hielo.
+              </p>
+            </div>
+          </ScrollReveal>
+
+          {/* Card 3: Muro Social */}
+          <ScrollReveal delay={140} className="md:col-span-4">
+            <div className="h-full rounded-3xl border border-amber-400/25 bg-gradient-to-br from-amber-950/25 via-[#0d101c]/90 to-[#07080d] p-6 hover:border-amber-400/50 transition-all group">
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-300 mb-4 group-hover:scale-105 transition-transform">
+                <Camera size={20} />
+              </div>
+              <h3 className="text-lg font-bold text-white mb-2">Muro Social</h3>
+              <p className="text-xs text-slate-300/85 leading-relaxed mb-3">
+                Comparte fotos, encuestas y reflexiones con búsqueda, guardados y comentarios con me gusta.
+              </p>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-black/45 border border-white/10 px-3 py-1 text-sm">
+                <span>❤️</span><span>😂</span><span>🔥</span><span>✨</span><span>🔮</span>
+              </div>
+            </div>
+          </ScrollReveal>
+
+          {/* Card 4: Oráculo & 432Hz */}
+          <ScrollReveal delay={200} className="md:col-span-4">
+            <div className="h-full rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-950/30 via-[#0d101c]/90 to-[#07080d] p-6 hover:border-violet-400/50 transition-all group">
+              <div className="w-11 h-11 rounded-2xl bg-violet-500/15 border border-violet-400/35 flex items-center justify-center text-violet-300 mb-4 group-hover:scale-105 transition-transform">
+                <Headphones size={20} />
+              </div>
+              <h3 className="text-lg font-bold text-white mb-2">Oráculo & Frecuencia 432Hz</h3>
+              <p className="text-xs text-slate-300/85 leading-relaxed">
+                Tu carta astral completa, camino de vida, luz y sombra, tránsitos diarios y audio ambiental 432Hz para meditar o relajarte.
+              </p>
+            </div>
+          </ScrollReveal>
+
+          {/* Card 5: Racha & Sincronización */}
+          <ScrollReveal delay={260} className="md:col-span-4">
+            <div className="h-full rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-emerald-950/25 via-[#0d101c]/90 to-[#07080d] p-6 hover:border-emerald-400/50 transition-all group">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-300 mb-4 group-hover:scale-105 transition-transform">
+                <Flame size={20} />
+              </div>
+              <h3 className="text-lg font-bold text-white mb-2">Rachas & Misiones Diarias</h3>
+              <p className="text-xs text-slate-300/85 leading-relaxed">
+                Insignias cósmicas, recompensas de 7 días, notificaciones en vivo y progreso sincronizado entre tu PC y tu teléfono.
+              </p>
+            </div>
+          </ScrollReveal>
+
+          {/* Card 6 DESTACADA: ARCADIA ASTRAL · ZELIOS RPG */}
+          <ScrollReveal delay={120} className="md:col-span-12">
+            <div className="relative overflow-hidden rounded-3xl border-2 border-cyan-400/40 bg-gradient-to-br from-[#06223a] via-[#0b1228] to-[#1a0b2e] p-6 sm:p-9 shadow-[0_16px_60px_rgba(6,182,212,0.12)]">
+              <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-violet-500/20 blur-3xl" />
+              <div className="pointer-events-none absolute -left-20 -bottom-20 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
+
+              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-amber-300">
+                    <Gamepad2 size={13} />
+                    <span>Arcadia Astral · Pack RPG & Casuales</span>
+                  </div>
+                  <h3 className="mystic-font text-2xl sm:text-3xl font-bold text-white leading-tight">
+                    Zelios · Crónicas Tácticas, Chronicles & Ludo Astral
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed max-w-xl">
+                    Lleva tu mismo héroe y su inventario entre <strong className="text-cyan-300">Zelios</strong> (RPG táctico con Línea de Visión, Taller de Dax, gacha de compañeros y música adaptativa), <strong className="text-amber-300">Chronicles</strong> (las 12 Casas) y <strong className="text-sky-300">Zodia Arena</strong> (modo OBS Live).
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold">
+                    <span className="rounded-xl bg-white/10 border border-white/10 px-3 py-1.5 text-cyan-200">5 Capítulos Tácticos</span>
+                    <span className="rounded-xl bg-white/10 border border-white/10 px-3 py-1.5 text-amber-200">Taller de Dax (+1 a +10)</span>
+                    <span className="rounded-xl bg-white/10 border border-white/10 px-3 py-1.5 text-violet-200">Gacha de Compañeros</span>
+                    <span className="rounded-xl bg-white/10 border border-white/10 px-3 py-1.5 text-emerald-200">Música & SFX Propios</span>
+                  </div>
+                </div>
+
+                {/* Galería visual con arte real de Zelios */}
+                <div className="lg:col-span-5 grid grid-cols-3 gap-2.5 sm:gap-3">
+                  <div className="aspect-square overflow-hidden rounded-2xl border border-cyan-400/40 bg-black/50 shadow-lg">
+                    <img src="/zodia/assets/zelios/dax.jpg" alt="Dax el Arquitecto" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500" loading="lazy" />
+                  </div>
+                  <div className="aspect-square overflow-hidden rounded-2xl border border-rose-400/40 bg-black/50 shadow-lg translate-y-2">
+                    <img src="/zodia/assets/zelios/reina-kormin.jpg" alt="Reina Kormin" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500" loading="lazy" />
+                  </div>
+                  <div className="aspect-square overflow-hidden rounded-2xl border border-amber-400/40 bg-black/50 shadow-lg">
+                    <img src="/zodia/assets/zelios/items/espada-fuego.jpg" alt="Espada de Fuego" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500" loading="lazy" />
+                  </div>
+                  <div className="aspect-square overflow-hidden rounded-2xl border border-blue-400/40 bg-black/50 shadow-lg">
+                    <img src="/zodia/assets/zelios/items/orbe-agua.jpg" alt="Orbe de Agua" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500" loading="lazy" />
+                  </div>
+                  <div className="aspect-square overflow-hidden rounded-2xl border border-sky-400/40 bg-black/50 shadow-lg translate-y-2">
+                    <img src="/zodia/assets/zelios/items/baculo-aire.jpg" alt="Báculo de Aire" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500" loading="lazy" />
+                  </div>
+                  <div className="aspect-square overflow-hidden rounded-2xl border border-violet-400/40 bg-black/50 shadow-lg">
+                    <img src="/zodia/assets/zelios/items/armadura-zodia.jpg" alt="Armadura de Zodia" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500" loading="lazy" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ScrollReveal>
+        </div>
+      </section>
+
+      {/* ── SECCIÓN: LOS 4 ELEMENTOS (ARTE REAL) ── */}
+      <section id="elementos" className="relative z-10 py-16 sm:py-20 px-5 sm:px-6 max-w-6xl mx-auto border-t border-white/[0.06]">
+        <ScrollReveal className="text-center max-w-xl mx-auto mb-10 sm:mb-12">
+          <span className="text-[11px] font-bold text-cyan-400 uppercase tracking-[0.22em] block mb-2">
+            Química Astral
+          </span>
+          <h2 className="mystic-font text-3xl sm:text-4xl font-bold text-white tracking-tight">
+            Los 4 Elementos
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-400 mt-2">
+            Cada persona vibra con un elemento dominante que guía tanto sus vínculos como su poder en batalla.
+          </p>
+        </ScrollReveal>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {ELEMENT_SHOWCASE.map((el, i) => (
+            <ScrollReveal key={el.name} delay={i * 70}>
+              <div className={`h-full rounded-3xl border bg-gradient-to-b ${el.glow} bg-[#090d1a]/80 p-5 text-center transition-all duration-300 hover:-translate-y-1 ${el.border}`}>
+                <div className="mx-auto mb-3.5 w-16 h-16 rounded-2xl overflow-hidden border border-white/15 bg-black/50 shadow-lg flex items-center justify-center">
+                  <ElementIcon element={el.name} size={64} className="w-full h-full" />
+                </div>
+                <h3 className={`mystic-font text-xl font-bold ${el.accent}`}>{el.name}</h3>
+                <p className="text-[11px] font-semibold text-slate-200 mt-1">{el.signs}</p>
+                <p className="text-xs text-slate-400 mt-2 leading-relaxed">{el.vibe}</p>
+                <div className="mt-3 pt-3 border-t border-white/[0.08] text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                  {el.match}
+                </div>
+              </div>
+            </ScrollReveal>
+          ))}
+        </div>
+      </section>
+
+      {/* ── WIDGET INTERACTIVO: RADAR DE AFINIDAD ── */}
+      <section className="relative z-10 py-16 sm:py-20 px-5 sm:px-6 max-w-4xl mx-auto">
+        <ScrollReveal>
           <div className={`glass-panel p-6 sm:p-8 rounded-3xl border ${activeHeroExample.border} transition-all duration-500 bg-gradient-to-br ${activeHeroExample.color}`}>
-            
-            {/* Cabecera del widget */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
               <div>
-                <span className="text-[10px] font-bold text-sky-400 uppercase tracking-widest block mb-1">
-                  Radar de Afinidad Zodia
+                <span className="text-[10px] font-bold text-cyan-300 uppercase tracking-widest block mb-1">
+                  Simulador · Radar de Afinidad
                 </span>
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <span>{activeHeroExample.pair}</span>
-                </h3>
+                <h3 className="text-xl font-bold text-white">{activeHeroExample.pair}</h3>
               </div>
 
-              {/* Botones selectores de ejemplos */}
               <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/40 border border-white/[0.08] self-start sm:self-center">
                 {HERO_MATCH_EXAMPLES.map((ex, idx) => (
                   <button
                     key={idx}
+                    type="button"
                     onClick={() => setHeroExampleIndex(idx)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                       heroExampleIndex === idx 
-                        ? 'bg-sky-500 text-black font-bold shadow-sm' 
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-cyan-400 text-black font-bold shadow-sm' 
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     Caso {idx + 1}
@@ -603,124 +839,68 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Cuerpo del widget: Medidor y química */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 pt-6 items-center">
-              {/* Indicador de afinidad circular */}
               <div className="sm:col-span-4 flex flex-col items-center justify-center p-4 rounded-2xl bg-black/30 border border-white/[0.06]">
                 <div className="relative w-28 h-28 flex items-center justify-center">
                   <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="40" stroke="rgba(255,255,255,0.08)" strokeWidth="8" fill="none" />
                     <circle
-                      cx="50"
-                      cy="50"
-                      r="40"
-                      stroke="rgba(255, 255, 255, 0.08)"
-                      strokeWidth="8"
-                      fill="none"
-                    />
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="40"
-                      stroke="url(#widgetGrad)"
-                      strokeWidth="8"
+                      cx="50" cy="50" r="40" stroke="url(#widgetGrad)" strokeWidth="8"
                       strokeDasharray="251.2"
                       strokeDashoffset={251.2 * (1 - activeHeroExample.score / 100)}
-                      strokeLinecap="round"
-                      fill="none"
+                      strokeLinecap="round" fill="none"
                       className="transition-all duration-1000 ease-out"
                     />
                     <defs>
                       <linearGradient id="widgetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#38BDF8" />
-                        <stop offset="100%" stopColor="#F59E0B" />
+                        <stop offset="0%" stopColor="#06B6D4" />
+                        <stop offset="100%" stopColor="#FBBF24" />
                       </linearGradient>
                     </defs>
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-3xl font-extrabold text-white tracking-tight">
-                      {activeHeroExample.score}%
-                    </span>
-                    <span className="text-[9px] text-slate-400 uppercase tracking-widest font-semibold">
-                      Afinidad
-                    </span>
+                    <span className="text-3xl font-extrabold text-white tracking-tight">{activeHeroExample.score}%</span>
+                    <span className="text-[9px] text-slate-400 uppercase tracking-widest font-semibold">Afinidad</span>
                   </div>
                 </div>
-                <span className="mt-3 text-[11px] font-semibold text-sky-300 text-center">
-                  {activeHeroExample.tag}
-                </span>
+                <span className="mt-3 text-[11px] font-semibold text-cyan-200 text-center">{activeHeroExample.tag}</span>
               </div>
 
-              {/* Detalle de compatibilidad y disparador de conversación */}
-              <div className="sm:col-span-8 flex flex-col justify-center space-y-4">
+              <div className="sm:col-span-8 flex flex-col justify-center space-y-3.5">
                 <div className="p-4 rounded-xl bg-black/25 border border-white/[0.05]">
-                  <div className="flex items-center gap-2 mb-1.5">
+                  <div className="flex items-center gap-2 mb-1">
                     <Flame size={15} className="text-amber-400" />
                     <span className="text-xs font-bold text-white">{activeHeroExample.element}</span>
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed font-normal">
-                    {activeHeroExample.elementDesc}
-                  </p>
+                  <p className="text-xs text-slate-300 leading-relaxed">{activeHeroExample.elementDesc}</p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-black/25 border border-white/[0.05]">
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <MessageCircle size={15} className="text-sky-400" />
-                    <span className="text-xs font-bold text-white">Disparador de Conversación</span>
+                  <div className="flex items-center gap-2 mb-1">
+                    <MessageCircle size={15} className="text-cyan-400" />
+                    <span className="text-xs font-bold text-white">Oráculo Rompehielos</span>
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed italic">
-                    "{activeHeroExample.icebreaker}"
-                  </p>
+                  <p className="text-xs text-slate-300 leading-relaxed italic">"{activeHeroExample.icebreaker}"</p>
                 </div>
               </div>
             </div>
-
-            {/* Pie de la tarjeta */}
-            <div className="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
-              <span className="text-[11px]">Calculado según posición solar y dinámica de elementos.</span>
-              <button
-                onClick={() => openModal('register')}
-                className="text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1 transition-colors"
-              >
-                Conocer mi perfil <ChevronRight size={14} />
-              </button>
-            </div>
           </div>
-        </div>
-
-        {/* Barra de métricas y garantías */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16 pt-10 border-t border-white/[0.07] max-w-4xl mx-auto">
-          <div className="p-3 text-center sm:text-left">
-            <p className="text-2xl font-bold text-white tracking-tight">94%</p>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">Sinergia calculada</p>
-          </div>
-          <div className="p-3 text-center sm:text-left">
-            <p className="text-2xl font-bold text-sky-400 tracking-tight">12</p>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">Arquetipos vinculares</p>
-          </div>
-          <div className="p-3 text-center sm:text-left">
-            <p className="text-2xl font-bold text-indigo-400 tracking-tight">1-a-1</p>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">Conversaciones privadas</p>
-          </div>
-          <div className="p-3 text-center sm:text-left">
-            <p className="text-2xl font-bold text-amber-400 tracking-tight">100%</p>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">Conexiones conscientes</p>
-          </div>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* ── SECCIÓN: CALCULADORA RÁPIDA DE PERFIL (INTERACTIVA) ── */}
-      <section id="calculadora" className="relative z-10 py-24 px-6 max-w-4xl mx-auto">
-        <div className="text-center mb-12">
-          <span className="text-xs font-semibold text-sky-400 uppercase tracking-widest block mb-2">
+      <section id="calculadora" className="relative z-10 py-20 sm:py-24 px-5 sm:px-6 max-w-4xl mx-auto">
+        <ScrollReveal className="text-center mb-10 sm:mb-12">
+          <span className="text-[11px] font-bold text-cyan-400 uppercase tracking-[0.22em] block mb-2">
             Prueba Instantánea
           </span>
-          <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
+          <h2 className="mystic-font text-3xl sm:text-4xl font-bold text-white tracking-tight">
             Descubre tu perfil en segundos
           </h2>
           <p className="text-sm text-slate-400 max-w-xl mx-auto mt-3 leading-relaxed">
             Ingresa tu fecha de nacimiento para conocer tu signo solar, número de vida y arquetipo de personalidad sin necesidad de registrarte.
           </p>
-        </div>
+        </ScrollReveal>
 
         <div className="glass-panel p-8 sm:p-10 rounded-3xl border border-white/[0.08]">
           <div className="max-w-xs mx-auto mb-10">
@@ -793,61 +973,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── SECCIÓN: CÓMO FUNCIONA (LOS 3 PILARES CLAROS) ── */}
-      <section id="como-funciona" className="relative z-10 py-24 px-6 max-w-6xl mx-auto border-t border-white/[0.06]">
-        <div className="text-center mb-16">
-          <span className="text-xs font-semibold text-sky-400 uppercase tracking-widest block mb-2">
-            Metodología
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-            Diseñado para relaciones auténticas
-          </h2>
-          <p className="text-sm text-slate-400 max-w-xl mx-auto mt-3">
-            Tres pilares fundamentales que eliminan el ruido y te ayudan a conectar con sentido.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Pilar 1 */}
-          <div className="glass-panel p-8 rounded-2xl hover:border-sky-400/30 transition-all group">
-            <div className="w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center mb-6 text-sky-400 group-hover:scale-105 transition-transform">
-              <User size={22} />
-            </div>
-            <span className="text-[10px] font-bold text-sky-400 uppercase tracking-wider block mb-1">Pilar 01</span>
-            <h3 className="text-lg font-bold text-white mb-2.5">Autoconocimiento Profundo</h3>
-            <p className="text-xs text-slate-400 leading-relaxed font-normal">
-              Obtén una síntesis clara de tu perfil astral: signo solar, dinámica elemental y arquetipo numerológico. Conocer tus tendencias te permite vincularte desde la consciencia.
-            </p>
-          </div>
-
-          {/* Pilar 2 */}
-          <div className="glass-panel p-8 rounded-2xl hover:border-indigo-400/30 transition-all group">
-            <div className="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-6 text-indigo-400 group-hover:scale-105 transition-transform">
-              <Flame size={22} />
-            </div>
-            <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider block mb-1">Pilar 02</span>
-            <h3 className="text-lg font-bold text-white mb-2.5">Química de Elementos & Afinidad</h3>
-            <p className="text-xs text-slate-400 leading-relaxed font-normal">
-              Nuestro algoritmo calcula el porcentaje de compatibilidad analizando la complementariedad de fuego, tierra, aire y agua, identificando puntos fuertes y áreas de entendimiento mutuo.
-            </p>
-          </div>
-
-          {/* Pilar 3 */}
-          <div className="glass-panel p-8 rounded-2xl hover:border-amber-400/30 transition-all group">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-6 text-amber-400 group-hover:scale-105 transition-transform">
-              <MessageCircle size={22} />
-            </div>
-            <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block mb-1">Pilar 03</span>
-            <h3 className="text-lg font-bold text-white mb-2.5">Conversaciones con Contexto</h3>
-            <p className="text-xs text-slate-400 leading-relaxed font-normal">
-              Olvídate de las aperturas frías. Cada sugerencia de conexión incluye temas de afinidad compartida, pasatiempos e ideas para iniciar conversaciones genuinas desde el primer mensaje.
-            </p>
-          </div>
-        </div>
-      </section>
-
       {/* ── SECCIÓN: COMPARATIVA / POR QUÉ ZODIA ── */}
-      <section id="compatibilidad" className="relative z-10 py-24 px-6 max-w-5xl mx-auto border-t border-white/[0.06]">
+      <section id="compatibilidad" className="relative z-10 py-20 sm:py-24 px-5 sm:px-6 max-w-5xl mx-auto border-t border-white/[0.06]">
         <div className="glass-panel p-8 sm:p-12 rounded-3xl border border-white/[0.08]">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <span className="text-xs font-semibold text-sky-400 uppercase tracking-widest block mb-2">
@@ -916,21 +1043,22 @@ export default function LandingPage() {
       </section>
 
       {/* ── FOOTER MINIMALISTA ── */}
-      <footer className="relative z-10 border-t border-white/[0.06] py-12 px-6 text-xs text-slate-500">
+      <footer className="safe-bottom relative z-10 border-t border-white/[0.06] pt-12 pb-8 px-6 text-xs text-slate-500">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <ZodiaLogo size="xs" showText={false} />
-            <span className="font-semibold text-slate-300 tracking-wider">ZODIA</span>
-            <span>— Compatibilidad & Autoconocimiento © {new Date().getFullYear()}</span>
+            <span className="font-semibold text-slate-300 tracking-wider mystic-font">ZODIA</span>
+            <span>— por Studio Pixel © {new Date().getFullYear()}</span>
           </div>
 
-          <div className="flex items-center gap-6 text-[11px] text-slate-400">
-            <a href="#como-funciona" className="hover:text-white transition-colors">Cómo funciona</a>
-            <a href="#calculadora" className="hover:text-white transition-colors">Calculadora</a>
-            <button onClick={() => openModal('login')} className="hover:text-white transition-colors">
-              Iniciar Sesión
+          <div className="flex flex-wrap justify-center items-center gap-5 text-[11px] text-slate-400">
+            <a href="#universo" className="hover:text-cyan-300 transition-colors">Universo</a>
+            <a href="#elementos" className="hover:text-cyan-300 transition-colors">Elementos</a>
+            <a href="#calculadora" className="hover:text-cyan-300 transition-colors">Calculadora</a>
+            <button type="button" onClick={() => openModal('login')} className="hover:text-white transition-colors">
+              Ingresar
             </button>
-            <button onClick={() => openModal('register')} className="hover:text-white transition-colors">
+            <button type="button" onClick={() => openModal('register')} className="hover:text-cyan-300 transition-colors font-semibold">
               Crear Cuenta
             </button>
           </div>
@@ -940,7 +1068,7 @@ export default function LandingPage() {
       {/* ── MODAL DE AUTENTICACIÓN (MINIMALISTA, PROFESIONAL Y ELEGANTE) ── */}
       {isAuthModalOpen && (
         <ViewportPortal>
-        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/80 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
+        <div className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/80 backdrop-blur-md overflow-y-auto grid place-items-center animate-fadeIn">
           <div className="relative my-auto w-full max-w-md p-6 sm:p-8 rounded-3xl border border-white/10 bg-[#0c0e18] shadow-2xl max-h-[90vh] overflow-y-auto">
             
             {/* Botón cerrar */}
@@ -1376,7 +1504,7 @@ export default function LandingPage() {
       {/* ── MODAL INFORMATIVO: CONFIGURACIÓN DE GOOGLE OAUTH ── */}
       {isGoogleModalOpen && (
         <ViewportPortal>
-        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
+        <div className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-md overflow-y-auto grid place-items-center animate-fadeIn">
           <div className="relative my-auto w-full max-w-md p-6 sm:p-7 rounded-3xl border border-sky-500/30 bg-[#0c0e18] shadow-2xl space-y-4">
             <button
               onClick={() => setIsGoogleModalOpen(false)}
@@ -1447,7 +1575,7 @@ export default function LandingPage() {
       {/* ── MODAL DE DESCARGA E INSTALACIÓN DE LA APP (PWA) ── */}
       {isInstallModalOpen && (
         <ViewportPortal>
-        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-md p-4 sm:p-6 overflow-y-auto grid place-items-center animate-fadeIn">
+        <div className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-md overflow-y-auto grid place-items-center animate-fadeIn">
           <div className="relative my-auto w-full max-w-md p-6 sm:p-7 rounded-3xl border border-sky-500/30 bg-[#0c0e18] shadow-[0_0_50px_rgba(56,189,248,0.2)] space-y-5">
             <button
               onClick={() => setIsInstallModalOpen(false)}

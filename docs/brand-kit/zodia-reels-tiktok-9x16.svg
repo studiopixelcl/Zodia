@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="72%">
+      <stop offset="0%" stop-color="#0d152d"/>
+      <stop offset="55%" stop-color="#07080D"/>
+      <stop offset="100%" stop-color="#030308"/>
+    </radialGradient>
+    <radialGradient id="topCyan" cx="50%" cy="0%" r="55%">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="botViolet" cx="30%" cy="100%" r="52%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="botPink" cx="85%" cy="94%" r="42%">
+      <stop offset="0%" stop-color="#EC4899" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#EC4899" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frameGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.7"/>
+      <stop offset="50%" stop-color="#A855F7" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1080" height="1920" fill="url(#bg)"/>
+  <rect width="1080" height="1920" fill="url(#topCyan)"/>
+  <rect width="1080" height="1920" fill="url(#botViolet)"/>
+  <rect width="1080" height="1920" fill="url(#botPink)"/>
+
+  <!-- Subtle top & bottom arc guides (safe area friendly for Reels/TikTok UI) -->
+  <circle cx="540" cy="-120" r="460" fill="none" stroke="#38BDF8" stroke-width="2" opacity="0.24"/>
+  <circle cx="540" cy="2040" r="460" fill="none" stroke="#A855F7" stroke-width="2" opacity="0.22"/>
+
+  <!-- Outer glass card border leaving center 70% dark & clean for CapCut/Canva text -->
+  <rect x="64" y="160" width="952" height="1540" rx="48" fill="#0D101C" fill-opacity="0.32" stroke="url(#frameGrad)" stroke-width="2.5"/>
+
+  <!-- Top brand header pill -->
+  <text x="540" y="250" text-anchor="middle" fill="#F8FAFC" font-family="'Cinzel', Georgia, serif" font-size="40" font-weight="700" letter-spacing="14" opacity="0.92">
+    ZODIA
+  </text>
+  <line x1="410" y1="274" x2="670" y2="274" stroke="#06B6D4" stroke-width="2" opacity="0.6"/>
+
+  <!-- Corner star accents -->
+  <g fill="#FBBF24" opacity="0.8">
+    <path d="M 116 206 Q 119 220 133 223 Q 119 226 116 240 Q 113 226 99 223 Q 113 220 116 206 Z"/>
+    <path d="M 964 206 Q 967 220 981 223 Q 967 226 964 240 Q 961 226 947 223 Q 961 220 964 206 Z"/>
+    <path d="M 116 1630 Q 119 1644 133 1647 Q 119 1650 116 1664 Q 113 1650 99 1647 Q 113 1644 116 1630 Z"/>
+    <path d="M 964 1630 Q 967 1644 981 1647 Q 967 1650 964 1664 Q 961 1650 947 1647 Q 961 1644 964 1630 Z"/>
+  </g>
+
+  <!-- Minimal bottom footer handle -->
+  <text x="540" y="1648" text-anchor="middle" fill="#94A3B8" font-family="'Space Grotesk', Arial, sans-serif" font-size="24" letter-spacing="3">
+    zodia.studiopixel.cl/zodia
+  </text>
+
+  <!-- Element accent dots along bottom border -->
+  <circle cx="480" cy="1595" r="6" fill="#FB923C"/>
+  <circle cx="520" cy="1595" r="6" fill="#34D399"/>
+  <circle cx="560" cy="1595" r="6" fill="#22D3EE"/>
+  <circle cx="600" cy="1595" r="6" fill="#3B82F6"/>
+</svg>

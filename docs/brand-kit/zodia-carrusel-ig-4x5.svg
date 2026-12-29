@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="72%">
+      <stop offset="0%" stop-color="#101836"/>
+      <stop offset="52%" stop-color="#07080D"/>
+      <stop offset="100%" stop-color="#030308"/>
+    </radialGradient>
+    <radialGradient id="cyanAura" cx="12%" cy="14%" r="45%">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violetAura" cx="88%" cy="86%" r="48%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06B6D4"/>
+      <stop offset="50%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1080" height="1350" fill="url(#bg)"/>
+  <rect width="1080" height="1350" fill="url(#cyanAura)"/>
+  <rect width="1080" height="1350" fill="url(#violetAura)"/>
+
+  <!-- Subtle giant astral circle -->
+  <circle cx="540" cy="675" r="465" fill="none" stroke="#38BDF8" stroke-width="1.5" opacity="0.14"/>
+  <circle cx="540" cy="675" r="525" fill="none" stroke="#A855F7" stroke-width="1.5" opacity="0.12" stroke-dasharray="10 16"/>
+
+  <!-- Glass card interior for clean typography overlay -->
+  <rect x="64" y="64" width="952" height="1222" rx="48" fill="#0D101C" fill-opacity="0.62" stroke="url(#borderGrad)" stroke-width="3"/>
+
+  <!-- Top bar -->
+  <text x="120" y="148" fill="#F8FAFC" font-family="'Cinzel', Georgia, serif" font-size="34" font-weight="700" letter-spacing="10">
+    ZODIA
+  </text>
+  <rect x="772" y="114" width="188" height="46" rx="23" fill="#06B6D4" fill-opacity="0.16" stroke="#06B6D4" stroke-opacity="0.55" stroke-width="1.5"/>
+  <text x="866" y="144" text-anchor="middle" fill="#38BDF8" font-family="'Space Grotesk', Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2">
+    DESLIZA →
+  </text>
+
+  <!-- Subtle corner stars -->
+  <g fill="#FBBF24" opacity="0.8">
+    <circle cx="150" cy="1120" r="3.5"/><circle cx="930" cy="240" r="4"/>
+    <circle cx="905" cy="1085" r="2.5"/><circle cx="180" cy="260" r="2.5"/>
+  </g>
+
+  <!-- Bottom element bar + CTA footer -->
+  <line x1="120" y1="1158" x2="960" y2="1158" stroke="#F8FAFC" stroke-opacity="0.12" stroke-width="1.5"/>
+  <g>
+    <circle cx="136" cy="1212" r="8" fill="#FB923C"/>
+    <circle cx="166" cy="1212" r="8" fill="#34D399"/>
+    <circle cx="196" cy="1212" r="8" fill="#22D3EE"/>
+    <circle cx="226" cy="1212" r="8" fill="#3B82F6"/>
+  </g>
+  <text x="960" y="1220" text-anchor="end" fill="#94A3B8" font-family="'Space Grotesk', Arial, sans-serif" font-size="22" letter-spacing="1.5">
+    zodia.studiopixel.cl/zodia
+  </text>
+</svg>
