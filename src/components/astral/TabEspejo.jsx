@@ -467,268 +467,297 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
   };
 
   return (
-    <div className="space-y-4 animate-fadeIn px-2 sm:px-3 pb-20 max-w-xl mx-auto">
+    <div className="space-y-6 animate-fadeIn px-3 sm:px-4 pb-24 max-w-xl mx-auto">
 
-      {/* ── 1. PORTADA HERO ASTRAL COMPACTA Y ELEGANTE (SIEMPRE VISIBLE) ── */}
-      <div className="glass-panel text-center relative overflow-hidden rounded-3xl">
-        {/* Banner sutil de portada */}
-        <div className="h-24 sm:h-28 w-full relative bg-gradient-to-r from-cyan-950/50 via-indigo-950/45 to-violet-950/50 overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.22),transparent_70%)]" />
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
-            <button
-              type="button"
-              onClick={() => setIsPublicPreviewOpen(true)}
-              className="min-h-[34px] px-3 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-white text-[11px] font-semibold flex items-center gap-1.5 hover:border-cyan-400/60 transition"
-              title="Ver cómo ven otros tu perfil"
-            >
-              <Eye size={13} className="text-cyan-300" />
-              <span className="hidden sm:inline">Vista Pública</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsEditModalOpen(true)}
-              className="min-h-[34px] px-3.5 rounded-full bg-cyan-400/20 backdrop-blur-md border border-cyan-300/45 text-cyan-200 text-[11px] font-bold flex items-center gap-1.5 hover:bg-cyan-400/30 transition"
-            >
-              <Edit3 size={12} /> Editar
-            </button>
-          </div>
-        </div>
-
-        {/* Avatar + Identidad + Trilogía compacta */}
-        <div className="relative px-3 sm:px-6 pb-5 -mt-11 sm:-mt-12 z-10 flex flex-col items-center">
-          <label className="relative block cursor-pointer group/avatar mb-2">
-            <input type="file" accept="image/*" hidden onChange={handleAvatarSelect} />
-            <div className="p-0.5 rounded-full bg-gradient-to-tr from-cyan-400 via-sky-300 to-violet-400 shadow-[0_0_24px_rgba(56,189,248,0.28)]">
-              <img
-                src={resolveAstralImage({
-                  ...profile,
-                  user_image: !isPlaceholderImageUrl(avatarSrc) ? avatarSrc : profile?.user_image,
-                  name: editName || user?.name || 'Sintonizador'
-                }, 'avatar')}
-                alt="Avatar"
-                className="w-20 h-20 sm:w-24 sm:h-24 rounded-full border-4 border-[#060913] object-cover bg-black"
-              />
-              <div className="absolute bottom-0 right-0 p-1.5 rounded-full bg-[#070b18] border border-cyan-300/60 text-cyan-200 shadow-lg group-hover/avatar:scale-110 transition-transform">
-                <Camera size={13} />
+      {/* ── VISTA PRINCIPAL: HERO AIREADO + MENÚ EDITORIAL POR GRUPOS ── */}
+      {!profileSection && (
+        <div className="space-y-6 animate-fadeIn">
+          {/* 1. Portada Hero serena y espaciosa */}
+          <div className="glass-panel text-center relative overflow-hidden rounded-3xl">
+            <div className="h-28 sm:h-32 w-full relative bg-gradient-to-br from-cyan-950/45 via-indigo-950/35 to-violet-950/45">
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.2),transparent_72%)]" />
+              <div className="absolute top-3.5 right-3.5 flex items-center gap-2 z-10">
+                <button
+                  type="button"
+                  onClick={() => setIsPublicPreviewOpen(true)}
+                  className="min-h-[36px] px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-slate-100 text-xs font-medium flex items-center gap-1.5 hover:border-cyan-400/50 transition"
+                  title="Ver cómo ven otros tu perfil"
+                >
+                  <Eye size={14} className="text-cyan-300" />
+                  <span className="hidden sm:inline">Vista Pública</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(true)}
+                  className="min-h-[36px] px-4 rounded-full bg-cyan-400/20 backdrop-blur-md border border-cyan-300/45 text-cyan-100 text-xs font-bold flex items-center gap-1.5 hover:bg-cyan-400/30 transition"
+                >
+                  <Edit3 size={13} /> Editar
+                </button>
               </div>
             </div>
-          </label>
 
-          <div className="flex items-center justify-center gap-1.5 flex-wrap">
-            <h3 className="text-xl sm:text-2xl font-extrabold mystic-font text-white tracking-wide">
-              {editName || user?.name || 'Sintonizador'}
-            </h3>
-            {isVerified && (
-              <CheckCircle2 size={18} className="fill-cyan-500 text-black" title="Perfil Cósmico Verificado" />
-            )}
+            <div className="relative px-5 sm:px-8 pb-7 -mt-14 z-10 flex flex-col items-center">
+              <label className="relative block cursor-pointer group/avatar mb-3.5">
+                <input type="file" accept="image/*" hidden onChange={handleAvatarSelect} />
+                <div className="p-1 rounded-full bg-gradient-to-tr from-cyan-400/80 via-sky-200/70 to-violet-400/80 shadow-[0_0_32px_rgba(56,189,248,0.25)]">
+                  <img
+                    src={resolveAstralImage({
+                      ...profile,
+                      user_image: !isPlaceholderImageUrl(avatarSrc) ? avatarSrc : profile?.user_image,
+                      name: editName || user?.name || 'Sintonizador'
+                    }, 'avatar')}
+                    alt="Avatar"
+                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-[#060913] object-cover bg-black"
+                  />
+                  <div className="absolute bottom-0.5 right-0.5 p-2 rounded-full bg-[#070b18] border border-cyan-300/60 text-cyan-200 shadow-lg group-hover/avatar:scale-110 transition-transform">
+                    <Camera size={14} />
+                  </div>
+                </div>
+              </label>
+
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <h3 className="text-2xl sm:text-3xl font-extrabold mystic-font text-white tracking-wide">
+                  {editName || user?.name || 'Sintonizador'}
+                </h3>
+                {isVerified && (
+                  <CheckCircle2 size={20} className="fill-cyan-500 text-black" title="Perfil Cósmico Verificado" />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs mt-2">
+                {editLocation && (
+                  <span className="inline-flex items-center gap-1 text-slate-300">
+                    <MapPin size={12} className="text-cyan-400" /> {editLocation}
+                  </span>
+                )}
+                {editLocation && <span className="text-white/20">·</span>}
+                <span className="inline-flex items-center gap-1 text-cyan-200 font-medium">
+                  <Heart size={11} className="text-pink-400 fill-pink-400/50" /> {editIntent}
+                </span>
+                {isGhostMode && (
+                  <>
+                    <span className="text-white/20">·</span>
+                    <span className="inline-flex items-center gap-1 text-purple-300 font-semibold">
+                      <EyeOff size={11} /> Fantasma
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Trilogía Astral limpia con separadores sutiles (sin cajas pesadas) */}
+              <div className="w-full max-w-md mt-6 pt-5 border-t border-white/[0.08] grid grid-cols-3 divide-x divide-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setActiveKnowledgeModal('sign')}
+                  className="px-2 py-1 flex flex-col items-center text-center group"
+                >
+                  <ZodiacBadge sign={userSign} size="xs" zoom={1.1} className="w-9 h-9 mb-1.5 group-hover:scale-105 transition-transform" />
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Signo</span>
+                  <span className="text-xs sm:text-sm font-bold text-white mt-0.5 truncate max-w-full">{userSign}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveKnowledgeModal('lifepath')}
+                  className="px-2 py-1 flex flex-col items-center text-center group"
+                >
+                  <div className="w-9 h-9 rounded-full bg-amber-500/12 border border-amber-400/35 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+                    <span className="mystic-font text-lg text-amber-300 font-extrabold">{lifePath}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Camino</span>
+                  <span className="text-xs sm:text-sm font-bold text-white mt-0.5 truncate max-w-full">Nº {lifePath}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveKnowledgeModal('element')}
+                  className="px-2 py-1 flex flex-col items-center text-center group"
+                >
+                  <div className="w-9 h-9 mb-1.5 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <ElementIcon element={userElement} size={34} className="border border-white/15" />
+                  </div>
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Elemento</span>
+                  <span className="text-xs sm:text-sm font-bold text-white mt-0.5 truncate max-w-full">{userElement}</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] mt-1.5 mb-4">
-            {editLocation && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-slate-300">
-                <MapPin size={11} className="text-cyan-400" /> {editLocation}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 font-semibold">
-              <Heart size={10} className="text-pink-400 fill-pink-400/50" /> {editIntent}
+          {/* 2. Grupo: TU PERFIL */}
+          <div className="space-y-2">
+            <span className="px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+              Tu Perfil
             </span>
-            {isGhostMode && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/45 text-purple-200 font-bold">
-                <EyeOff size={10} /> Fantasma
-              </span>
-            )}
+            <div className="glass-panel rounded-3xl overflow-hidden divide-y divide-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => openSection('media', 'bio')}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-cyan-500/12 border border-cyan-400/25 flex items-center justify-center text-cyan-200 shrink-0 group-hover:scale-105 transition-transform">
+                  <ZodiaBioIcon size={22} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-white">Sobre Mí & Gustos</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Biografía, intereses y lo que buscas en Zodia
+                  </p>
+                </div>
+                <ChevronRight size={18} className="text-slate-500 group-hover:text-cyan-300 group-hover:translate-x-0.5 transition shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openSection('media', 'galeria')}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-sky-500/12 border border-sky-400/25 flex items-center justify-center text-sky-200 shrink-0 group-hover:scale-105 transition-transform">
+                  <ZodiaMediaIcon size={22} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-white">Galería & Video</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Administra tus fotos de presentación y mini video de 5s
+                  </p>
+                </div>
+                <span className="text-[11px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-400/25 px-2.5 py-0.5 rounded-full shrink-0">
+                  {editPhotos.length}/5
+                </span>
+                <ChevronRight size={18} className="text-slate-500 group-hover:text-sky-300 group-hover:translate-x-0.5 transition shrink-0" />
+              </button>
+            </div>
           </div>
 
-          {/* Trilogía Astral compacta y clicable */}
-          <div className="w-full max-w-md grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveKnowledgeModal('sign')}
-              className="p-2.5 rounded-2xl bg-black/35 border border-white/10 hover:border-cyan-400/50 transition flex flex-col items-center text-center"
-            >
-              <ZodiacBadge sign={userSign} size="xs" zoom={1.1} className="w-8 h-8 mb-1" />
-              <span className="text-[9px] text-cyan-300 uppercase tracking-wider font-bold">Signo</span>
-              <span className="text-xs font-bold text-white truncate max-w-full">{userSign}</span>
-            </button>
+          {/* 3. Grupo: ASTROLOGÍA */}
+          <div className="space-y-2">
+            <span className="px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+              Astrología
+            </span>
+            <div className="glass-panel rounded-3xl overflow-hidden divide-y divide-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => openSection('astral', 'esencia')}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-violet-500/12 border border-violet-400/25 flex items-center justify-center text-violet-200 shrink-0 group-hover:scale-105 transition-transform">
+                  <ZodiaAstrolabeIcon size={22} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-white">Carta & Numerología</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Esencia, luz y sombra, números natales y mandala
+                  </p>
+                </div>
+                <ChevronRight size={18} className="text-slate-500 group-hover:text-violet-300 group-hover:translate-x-0.5 transition shrink-0" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveKnowledgeModal('lifepath')}
-              className="p-2.5 rounded-2xl bg-black/35 border border-white/10 hover:border-amber-400/50 transition flex flex-col items-center text-center"
-            >
-              <div className="w-8 h-8 rounded-full bg-amber-500/15 border border-amber-400/40 flex items-center justify-center mb-1">
-                <span className="mystic-font text-base text-amber-300 font-extrabold">{lifePath}</span>
-              </div>
-              <span className="text-[9px] text-amber-300 uppercase tracking-wider font-bold">Camino</span>
-              <span className="text-xs font-bold text-white truncate max-w-full">{archetype.split(' ').slice(0, 2).join(' ')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveKnowledgeModal('element')}
-              className="p-2.5 rounded-2xl bg-black/35 border border-white/10 hover:border-emerald-400/50 transition flex flex-col items-center text-center"
-            >
-              <div className="w-8 h-8 mb-1 flex items-center justify-center">
-                <ElementIcon element={userElement} size={30} className="border border-white/20" />
-              </div>
-              <span className="text-[9px] text-emerald-300 uppercase tracking-wider font-bold">Elemento</span>
-              <span className="text-xs font-bold text-white truncate max-w-full">{userElement}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => openSection('extras')}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/12 border border-amber-400/25 flex items-center justify-center text-amber-200 shrink-0 group-hover:scale-105 transition-transform">
+                  <ZodiaPassportIcon size={22} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-white">Pasaporte Cósmico & Hoy</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Tarjeta 9:16 para Stories y tu cápsula astral diaria
+                  </p>
+                </div>
+                <ChevronRight size={18} className="text-slate-500 group-hover:text-amber-300 group-hover:translate-x-0.5 transition shrink-0" />
+              </button>
+            </div>
           </div>
-        </div>
-      </div>
 
-      {/* ── VISTA MENÚ PRINCIPAL DE PERFIL (4 TARJETAS LIMPIAS, SIN SATURACIÓN) ── */}
-      {!profileSection && (
-        <div className="space-y-3 animate-fadeIn">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* 1. Sobre Mí & Fotos */}
-            <button
-              type="button"
-              onClick={() => openSection('media', 'bio')}
-              className="glass-panel group p-4 sm:p-5 text-left rounded-3xl border border-white/10 hover:border-cyan-400/45 transition-all flex flex-col justify-between min-h-[138px]"
-            >
-              <div className="flex items-center justify-between gap-2 w-full">
-                <div className="w-11 h-11 rounded-2xl bg-cyan-500/12 border border-cyan-400/30 flex items-center justify-center text-cyan-200 group-hover:scale-105 transition-transform">
-                  <ZodiaMediaIcon size={23} />
+          {/* 4. Grupo: CUENTA & PRIVACIDAD */}
+          <div className="space-y-2">
+            <span className="px-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+              Cuenta
+            </span>
+            <div className="glass-panel rounded-3xl overflow-hidden divide-y divide-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => openSection('seguridad')}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-200 shrink-0 group-hover:scale-105 transition-transform">
+                  <ZodiaShieldAstralIcon size={22} />
                 </div>
-                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-cyan-200">
-                  {editPhotos.length}/5 fotos{editVideoUrl ? ' · Video' : ''}
-                </span>
-              </div>
-              <div className="mt-3">
-                <h4 className="text-base font-bold text-white flex items-center justify-between">
-                  <span>Sobre Mí & Fotos</span>
-                  <ChevronRight size={16} className="text-cyan-300 group-hover:translate-x-0.5 transition-transform" />
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Biografía, intereses, galería y mini video de 5s.
-                </p>
-              </div>
-            </button>
-
-            {/* 2. Tu Carta & Números */}
-            <button
-              type="button"
-              onClick={() => openSection('astral', 'esencia')}
-              className="glass-panel group p-4 sm:p-5 text-left rounded-3xl border border-white/10 hover:border-violet-400/45 transition-all flex flex-col justify-between min-h-[138px]"
-            >
-              <div className="flex items-center justify-between gap-2 w-full">
-                <div className="w-11 h-11 rounded-2xl bg-violet-500/12 border border-violet-400/30 flex items-center justify-center text-violet-200 group-hover:scale-105 transition-transform">
-                  <ZodiaAstrolabeIcon size={23} />
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-white">Privacidad & Verificación</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Estrella azul por selfie y modo fantasma reversible
+                  </p>
                 </div>
-                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-violet-200">
-                  Camino {lifePath}
-                </span>
-              </div>
-              <div className="mt-3">
-                <h4 className="text-base font-bold text-white flex items-center justify-between">
-                  <span>Carta & Numerología</span>
-                  <ChevronRight size={16} className="text-violet-300 group-hover:translate-x-0.5 transition-transform" />
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Luz/sombra, números natales, elementos y mandala.
-                </p>
-              </div>
-            </button>
-
-            {/* 3. Pasaporte & Guía del Día */}
-            <button
-              type="button"
-              onClick={() => openSection('extras')}
-              className="glass-panel group p-4 sm:p-5 text-left rounded-3xl border border-white/10 hover:border-amber-400/45 transition-all flex flex-col justify-between min-h-[138px]"
-            >
-              <div className="flex items-center justify-between gap-2 w-full">
-                <div className="w-11 h-11 rounded-2xl bg-amber-500/12 border border-amber-400/30 flex items-center justify-center text-amber-200 group-hover:scale-105 transition-transform">
-                  <ZodiaPassportIcon size={23} />
-                </div>
-                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200">
-                  Stories 9:16
-                </span>
-              </div>
-              <div className="mt-3">
-                <h4 className="text-base font-bold text-white flex items-center justify-between">
-                  <span>Pasaporte & Hoy</span>
-                  <ChevronRight size={16} className="text-amber-300 group-hover:translate-x-0.5 transition-transform" />
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Tarjeta compartible para redes y tu cápsula diaria.
-                </p>
-              </div>
-            </button>
-
-            {/* 4. Seguridad & Privacidad */}
-            <button
-              type="button"
-              onClick={() => openSection('seguridad')}
-              className="glass-panel group p-4 sm:p-5 text-left rounded-3xl border border-white/10 hover:border-emerald-400/45 transition-all flex flex-col justify-between min-h-[138px]"
-            >
-              <div className="flex items-center justify-between gap-2 w-full">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-500/12 border border-emerald-400/30 flex items-center justify-center text-emerald-200 group-hover:scale-105 transition-transform">
-                  <ZodiaShieldAstralIcon size={23} />
-                </div>
-                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
                   isVerified
-                    ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
-                    : 'bg-white/[0.06] border-white/10 text-slate-300'
+                    ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                    : isGhostMode
+                      ? 'bg-purple-500/15 border-purple-400/35 text-purple-200'
+                      : 'bg-white/[0.06] border-white/10 text-slate-300'
                 }`}>
-                  {isVerified ? 'Verificado ✓' : isGhostMode ? 'Fantasma' : 'Visible'}
+                  {isVerified ? 'Verificado' : isGhostMode ? 'Fantasma' : 'Visible'}
                 </span>
-              </div>
-              <div className="mt-3">
-                <h4 className="text-base font-bold text-white flex items-center justify-between">
-                  <span>Privacidad & Cuenta</span>
-                  <ChevronRight size={16} className="text-emerald-300 group-hover:translate-x-0.5 transition-transform" />
-                </h4>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Verificación selfie, modo fantasma y sesión.
-                </p>
-              </div>
-            </button>
-          </div>
+                <ChevronRight size={18} className="text-slate-500 group-hover:text-emerald-300 group-hover:translate-x-0.5 transition shrink-0" />
+              </button>
 
-          {/* Botón discreto de cerrar sesión */}
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="w-full py-3 rounded-2xl bg-rose-500/[0.07] hover:bg-rose-500/15 border border-rose-500/25 text-rose-300 transition flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider"
-          >
-            <LogOut size={14} /> Cerrar Sesión
-          </button>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/10 border border-rose-400/25 flex items-center justify-center text-rose-300 shrink-0">
+                  <LogOut size={19} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-rose-300">Cerrar Sesión</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Salir de tu cuenta en este dispositivo
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* ── BARRA DE RETORNO Y SUBMENÚS AL ENTRAR A UNA SECCIÓN ── */}
+      {/* ── CABECERA LIMPIA Y AIREADA AL ENTRAR A UNA SUB-SECCIÓN ── */}
       {profileSection && (
-        <div className="glass-panel p-3 rounded-2xl space-y-2.5 animate-fadeIn">
+        <div className="glass-panel p-4 rounded-3xl space-y-3.5 animate-fadeIn">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setProfileSection(null)}
-              className="min-h-[38px] px-3.5 rounded-xl bg-white/10 hover:bg-cyan-500/20 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5 transition"
+              className="min-h-[40px] px-4 rounded-xl bg-white/10 hover:bg-cyan-500/20 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5 transition"
             >
-              <ArrowLeft size={14} /> Mi Perfil
+              <ArrowLeft size={15} /> Mi Perfil
             </button>
-            <span className="text-xs font-bold text-cyan-200 truncate">
-              {profileSection === 'media' && 'Sobre Mí & Fotos'}
-              {profileSection === 'astral' && 'Carta & Numerología'}
-              {profileSection === 'extras' && 'Pasaporte & Hoy'}
-              {profileSection === 'seguridad' && 'Privacidad & Cuenta'}
-            </span>
+            <div className="text-right min-w-0">
+              <span className="text-sm font-bold text-white block truncate">
+                {profileSection === 'media' && (mediaSubTab === 'galeria' ? 'Galería & Video' : 'Sobre Mí & Gustos')}
+                {profileSection === 'astral' && 'Carta & Numerología'}
+                {profileSection === 'extras' && 'Pasaporte & Hoy'}
+                {profileSection === 'seguridad' && 'Privacidad & Verificación'}
+              </span>
+              <span className="text-[11px] text-slate-400">
+                {editName || user?.name} · {userSign}
+              </span>
+            </div>
           </div>
 
           {profileSection === 'media' && (
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setMediaSubTab('bio')}
-                className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
+                className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
                   mediaSubTab === 'bio'
-                    ? 'bg-cyan-400 text-[#05070e] border-cyan-300'
+                    ? 'bg-cyan-400 text-[#05070e] border-cyan-300 shadow-sm'
                     : 'bg-black/35 text-slate-300 border-white/10 hover:bg-white/[0.06]'
                 }`}
               >
-                <ZodiaBioIcon size={15} /> Bio & Gustos
+                <ZodiaBioIcon size={16} /> Bio & Gustos
               </button>
               <button
                 type="button"
