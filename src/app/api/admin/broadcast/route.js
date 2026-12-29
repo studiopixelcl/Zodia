@@ -3,6 +3,7 @@ import { getDB } from '../../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../../lib/db-init';
 import { sendNotification } from '../../../../lib/push-notifications';
 import { getAstralAvatarDataUri } from '../../../../lib/astral-avatar';
+import { logAdminAction } from '../../../../lib/admin-audit';
 
 export const runtime = 'edge';
 
@@ -15,7 +16,7 @@ export async function POST(request) {
   }
 
   try {
-    const { type, targetUserId, message, elementFilter = 'Todos', signFilter = 'Todos' } = await request.json();
+    const { type, targetUserId, message, elementFilter = 'Todos', signFilter = 'Todos', rpgOnly = false } = await request.json();
 
     if (!message || !message.trim()) {
       return new Response(JSON.stringify({ error: 'El contenido del mensaje no puede estar vacío.' }), { status: 400 });
@@ -66,15 +67,27 @@ export async function POST(request) {
         type: 'message'
       }).catch(() => {});
 
+      await db.prepare(`
+        INSERT INTO admin_broadcast_logs (type, audience, message, sent_count)
+        VALUES ('private', ?, ?, 1)
+      `).bind(`Usuario: ${targetUserId}`, cleanMessage).run().catch(() => {});
+      await logAdminAction(db, {
+        action: 'send_private_message',
+        targetType: 'user',
+        targetId: targetUserId,
+        details: cleanMessage.slice(0, 120)
+      });
+
       return new Response(JSON.stringify({ success: true, type: 'private', sentTo: targetUserId }), { status: 200 });
     }
 
-    // 2. Mensaje Masivo (Broadcast) segmentable por Elemento o Signo
+    // 2. Mensaje Masivo (Broadcast) segmentable por Elemento, Signo o Jugadores RPG
     if (type === 'broadcast') {
       let query = `
         SELECT u.id
         FROM users u
         LEFT JOIN astral_profiles p ON p.user_id = u.id
+        ${rpgOnly ? 'INNER JOIN rpg_profiles r ON r.user_id = u.id' : ''}
         WHERE u.id != ?
           AND u.id NOT LIKE 'candidate_%'
           AND u.id NOT LIKE 'guide_%'
@@ -113,6 +126,22 @@ export async function POST(request) {
           await db.batch(allStmts.slice(i, i + 50));
         }
       }
+
+      const audienceParts = [];
+      if (rpgOnly) audienceParts.push('Solo RPG/Zelios');
+      if (elementFilter && elementFilter !== 'Todos') audienceParts.push(`Elem: ${elementFilter}`);
+      if (signFilter && signFilter !== 'Todos') audienceParts.push(`Signo: ${signFilter}`);
+      const audienceLabel = audienceParts.length > 0 ? audienceParts.join(' · ') : 'Todos los activos';
+
+      await db.prepare(`
+        INSERT INTO admin_broadcast_logs (type, audience, message, sent_count)
+        VALUES ('broadcast', ?, ?, ?)
+      `).bind(audienceLabel, cleanMessage, userList.length).run().catch(() => {});
+      await logAdminAction(db, {
+        action: 'send_broadcast',
+        targetType: 'broadcast',
+        details: `${audienceLabel} (${userList.length} enviados): ${cleanMessage.slice(0, 90)}`
+      });
 
       return new Response(JSON.stringify({
         success: true,

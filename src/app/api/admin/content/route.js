@@ -2,6 +2,7 @@ import { checkAdminSession } from '../../../../lib/admin-auth';
 import { getDB, getR2Bucket } from '../../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../../lib/db-init';
 import { resolveAstralImage } from '../../../../lib/astral-avatar';
+import { logAdminAction } from '../../../../lib/admin-audit';
 
 export const runtime = 'edge';
 
@@ -39,7 +40,7 @@ export async function GET(request) {
 
   const db = await getDB();
   if (!db) {
-    return new Response(JSON.stringify({ posts: [], stories: [] }), {
+    return new Response(JSON.stringify({ posts: [], stories: [], comments: [] }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -49,7 +50,7 @@ export async function GET(request) {
     await ensureDatabaseSchema(db);
     const nowMs = Date.now();
 
-    const [postsRes, storiesRes] = await Promise.all([
+    const [postsRes, storiesRes, commentsRes] = await Promise.all([
       db.prepare(`
         SELECT p.*,
           (SELECT COUNT(*) FROM feed_comments c WHERE c.post_id = p.id) AS commentsCount,
@@ -63,7 +64,14 @@ export async function GET(request) {
         FROM astral_stories
         ORDER BY created_at DESC
         LIMIT 80
-      `).all()
+      `).all(),
+      db.prepare(`
+        SELECT c.*, p.content AS post_preview
+        FROM feed_comments c
+        LEFT JOIN feed_posts p ON p.id = c.post_id
+        ORDER BY c.created_at DESC
+        LIMIT 60
+      `).all().catch(() => ({ results: [] }))
     ]);
 
     const posts = (postsRes?.results || []).map(p => ({
@@ -78,7 +86,12 @@ export async function GET(request) {
         author_image: resolveAstralImage(s, 'avatar')
       }));
 
-    return new Response(JSON.stringify({ posts, stories }), {
+    const comments = (commentsRes?.results || []).map(c => ({
+      ...c,
+      author_image: resolveAstralImage(c, 'avatar')
+    }));
+
+    return new Response(JSON.stringify({ posts, stories, comments }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -117,14 +130,23 @@ export async function DELETE(request) {
         await db.batch([
           db.prepare("DELETE FROM feed_comments WHERE post_id = ?").bind(id),
           db.prepare("DELETE FROM feed_reactions WHERE post_id = ?").bind(id),
+          db.prepare("DELETE FROM feed_bookmarks WHERE post_id = ?").bind(id),
           db.prepare("DELETE FROM feed_posts WHERE id = ?").bind(id)
         ]);
+        await logAdminAction(db, { action: 'delete_post', targetType: 'post', targetId: id, details: 'Publicación eliminada por moderación' });
       } else if (type === 'story') {
         const story = await db.prepare("SELECT media_url FROM astral_stories WHERE id = ?").bind(id).first().catch(() => null);
         const r2Key = extractR2KeyFromUrl(story?.media_url);
         if (bucket && r2Key) await bucket.delete(r2Key).catch(() => {});
 
         await db.prepare("DELETE FROM astral_stories WHERE id = ?").bind(id).run();
+        await logAdminAction(db, { action: 'delete_story', targetType: 'story', targetId: id, details: 'Historia eliminada por moderación' });
+      } else if (type === 'comment') {
+        await db.batch([
+          db.prepare("DELETE FROM feed_comment_reactions WHERE comment_id = ?").bind(id),
+          db.prepare("DELETE FROM feed_comments WHERE id = ?").bind(id)
+        ]);
+        await logAdminAction(db, { action: 'delete_comment', targetType: 'comment', targetId: id, details: 'Comentario eliminado por moderación' });
       } else {
         return new Response(JSON.stringify({ error: 'type inválido' }), { status: 400 });
       }

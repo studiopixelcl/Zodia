@@ -206,7 +206,23 @@ export async function ensureDatabaseSchema(db) {
       UNIQUE(comment_id, user_id, type)
     )`,
 
-    // 11. Índices de rendimiento para consultas frecuentes
+    // 10c. Auditoría de administración e historial de comunicados
+    `CREATE TABLE IF NOT EXISTS admin_audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      action TEXT NOT NULL,
+      target_type TEXT,
+      target_id TEXT,
+      details TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS admin_broadcast_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL,
+      audience TEXT,
+      message TEXT NOT NULL,
+      sent_count INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
     "CREATE INDEX IF NOT EXISTS idx_messages_participants ON messages(sender_id, receiver_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_resonances_users ON resonances(user_a_id, user_b_id)",
     "CREATE INDEX IF NOT EXISTS idx_interactions_user_target ON interactions(user_id, target_id)",
@@ -215,7 +231,8 @@ export async function ensureDatabaseSchema(db) {
     "CREATE INDEX IF NOT EXISTS idx_stories_expires ON astral_stories(expires_at)",
     "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_feed_bookmarks_user ON feed_bookmarks(user_id, post_id)",
-    "CREATE INDEX IF NOT EXISTS idx_feed_comment_reactions ON feed_comment_reactions(comment_id, user_id)"
+    "CREATE INDEX IF NOT EXISTS idx_feed_comment_reactions ON feed_comment_reactions(comment_id, user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC)"
   ];
 
   for (const sql of statements) {

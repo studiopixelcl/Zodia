@@ -26,10 +26,10 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchStats = async () => {
+  const fetchStats = async (forceRefresh = false) => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/admin/stats');
+      const res = await apiFetch(forceRefresh ? '/api/admin/stats?refresh=1' : '/api/admin/stats');
       const data = await res.json();
       setStats(data);
     } catch (e) {
@@ -124,7 +124,7 @@ export default function AdminDashboardPage() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={fetchStats}
+            onClick={() => fetchStats(true)}
             disabled={loading}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-slate-100 border border-white/10 transition-colors"
           >
@@ -241,6 +241,63 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Distribución por Elemento & Top Signos (ideal para guiar IG/TikTok) */}
+      {((stats?.byElement || []).length > 0 || (stats?.bySign || []).length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="glass-panel p-5 rounded-3xl space-y-3">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-cyan-400" /> Distribución por Elemento
+            </h2>
+            <div className="space-y-2.5">
+              {(stats?.byElement || []).map((row) => {
+                const total = Math.max(1, Number(stats?.totalUsers || 1));
+                const pct = Math.min(100, Math.round((Number(row.count || 0) / total) * 100));
+                const colorMap = {
+                  Fuego: 'from-orange-400 to-rose-500',
+                  Tierra: 'from-emerald-400 to-teal-500',
+                  Aire: 'from-cyan-400 to-sky-500',
+                  Agua: 'from-blue-400 to-indigo-500',
+                };
+                return (
+                  <div key={row.element} className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-200 font-medium">{row.element}</span>
+                      <span className="font-mono text-slate-400">{row.count} ({pct}%)</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                      <div className={`h-full rounded-full bg-gradient-to-r ${colorMap[row.element] || 'from-slate-400 to-slate-500'}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="glass-panel p-5 rounded-3xl space-y-3">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Flame className="w-4 h-4 text-amber-400" /> Signos más Activos
+            </h2>
+            <div className="space-y-2.5">
+              {(stats?.bySign || []).map((row) => {
+                const total = Math.max(1, Number(stats?.totalUsers || 1));
+                const pct = Math.min(100, Math.round((Number(row.count || 0) / total) * 100));
+                return (
+                  <div key={row.sign} className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-200 font-medium">{row.sign}</span>
+                      <span className="font-mono text-slate-400">{row.count} ({pct}%)</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                      <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-cyan-400" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Quick Links / Actions */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

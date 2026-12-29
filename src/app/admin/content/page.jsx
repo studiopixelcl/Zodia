@@ -17,9 +17,10 @@ import { apiFetch } from '../../../lib/api';
 import { ViewportPortal } from '../../../components/ui/ViewportPortal';
 
 export default function AdminContentPage() {
-  const [activeTab, setActiveTab] = useState('posts'); // 'posts' | 'stories'
+  const [activeTab, setActiveTab] = useState('posts'); // 'posts' | 'stories' | 'comments'
   const [posts, setPosts] = useState([]);
   const [stories, setStories] = useState([]);
+  const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [confirmTarget, setConfirmTarget] = useState(null); // { type: 'post'|'story', id, label }
   const [deleting, setDeleting] = useState(false);
@@ -32,6 +33,7 @@ export default function AdminContentPage() {
       const data = await res.json();
       setPosts(data.posts || []);
       setStories(data.stories || []);
+      setComments(data.comments || []);
     } catch (e) {
       console.error('Error loading content:', e);
     } finally {
@@ -54,6 +56,8 @@ export default function AdminContentPage() {
       if (res.ok) {
         if (confirmTarget.type === 'post') {
           setPosts(prev => prev.filter(p => p.id !== confirmTarget.id));
+        } else if (confirmTarget.type === 'comment') {
+          setComments(prev => prev.filter(c => c.id !== confirmTarget.id));
         } else {
           setStories(prev => prev.filter(s => s.id !== confirmTarget.id));
         }
@@ -128,6 +132,18 @@ export default function AdminContentPage() {
           <Clock className="w-4 h-4" />
           <span>Historias 24h Activas ({stories.length})</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('comments')}
+          className={`pb-3 px-2 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 ${
+            activeTab === 'comments'
+              ? 'border-amber-400 text-amber-300'
+              : 'border-transparent text-slate-400 hover:text-white'
+          }`}
+        >
+          <MessageCircle className="w-4 h-4" />
+          <span>Comentarios ({comments.length})</span>
+        </button>
       </div>
 
       {loading ? (
@@ -193,11 +209,12 @@ export default function AdminContentPage() {
             ))}
           </div>
         )
-      ) : stories.length === 0 ? (
-        <div className="p-12 text-center text-xs text-slate-500 bg-[#0a0e22] rounded-2xl border border-slate-800">
-          No hay historias activas en las últimas 24 horas.
-        </div>
-      ) : (
+      ) : activeTab === 'stories' ? (
+        stories.length === 0 ? (
+          <div className="p-12 text-center text-xs text-slate-500 bg-[#0a0e22] rounded-2xl border border-slate-800">
+            No hay historias activas en las últimas 24 horas.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {stories.map((story) => (
             <div key={story.id} className="bg-[#0a0e22] border border-slate-800/80 rounded-2xl overflow-hidden flex flex-col justify-between">
@@ -235,12 +252,48 @@ export default function AdminContentPage() {
             </div>
           ))}
         </div>
+        )
+      ) : null}
+
+      {!loading && activeTab === 'comments' && (
+        comments.length === 0 ? (
+          <div className="p-12 text-center text-xs text-slate-500 glass-panel rounded-2xl">
+            No hay comentarios recientes en el muro.
+          </div>
+        ) : (
+          <div className="glass-panel rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
+            {comments.map((c) => (
+              <div key={c.id} className="p-4 flex items-start justify-between gap-3 hover:bg-white/[0.02]">
+                <div className="flex items-start gap-3 min-w-0">
+                  <img src={c.author_image} alt={c.author_name} className="w-8 h-8 rounded-full object-cover shrink-0 border border-white/10" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white">
+                      {c.author_name} <span className="text-[10px] text-slate-400 font-normal">· {c.author_sign || ''}</span>
+                    </div>
+                    <p className="text-xs text-slate-200 mt-0.5 break-words">{c.content}</p>
+                    {c.post_preview && (
+                      <p className="text-[10px] text-slate-500 mt-1 truncate">En: “{c.post_preview}”</p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmTarget({ type: 'comment', id: c.id, label: `comentario de ${c.author_name}` })}
+                  className="p-2 rounded-lg bg-white/[0.05] hover:bg-rose-600 text-slate-300 hover:text-white transition shrink-0"
+                  title="Eliminar comentario"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )
       )}
 
       {/* Modal de Confirmación */}
       {confirmTarget && (
         <ViewportPortal>
-        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center">
           <div className="w-full max-w-sm bg-[#0c1228] border border-rose-500/30 rounded-2xl p-6 space-y-4 shadow-2xl">
             <h3 className="text-base font-bold text-white">Confirmar Eliminación</h3>
             <p className="text-xs text-slate-300 leading-relaxed">

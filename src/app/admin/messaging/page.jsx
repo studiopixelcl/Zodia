@@ -22,6 +22,7 @@ export default function AdminMessagingPage() {
   const [broadcastMsg, setBroadcastMsg] = useState('');
   const [elementFilter, setElementFilter] = useState('Todos');
   const [signFilter, setSignFilter] = useState('Todos');
+  const [rpgOnly, setRpgOnly] = useState(false);
   const [confirmBroadcast, setConfirmBroadcast] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [sendResult, setSendResult] = useState(null);
@@ -69,7 +70,8 @@ export default function AdminMessagingPage() {
           type: 'broadcast',
           message: broadcastMsg.trim(),
           elementFilter,
-          signFilter
+          signFilter,
+          rpgOnly
         })
       });
 
@@ -230,6 +232,16 @@ export default function AdminMessagingPage() {
                   </select>
                 </div>
               </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rpgOnly}
+                  onChange={(e) => { setRpgOnly(e.target.checked); setConfirmBroadcast(false); }}
+                  className="rounded accent-amber-400"
+                />
+                <span>Enviar solo a jugadores de <strong>Zelios / Pack RPG</strong></span>
+              </label>
 
               <div>
                 <label className="block text-xs text-slate-300 mb-1.5 font-medium">

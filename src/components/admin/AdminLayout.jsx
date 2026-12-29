@@ -14,7 +14,9 @@ import {
   Sparkles,
   Menu,
   X,
-  Newspaper
+  Newspaper,
+  Gamepad2,
+  ShieldAlert
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { AppStarfieldBackground } from '../ui/AppStarfieldBackground';
@@ -73,9 +75,11 @@ export default function AdminLayout({ children }) {
   const navItems = [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { name: 'Sintonizadores (Cuentas)', href: '/admin/users', icon: Users },
+    { name: 'RPG & Zelios', href: '/admin/rpg', icon: Gamepad2 },
     { name: 'Moderación de Chats', href: '/admin/conversations', icon: MessageSquare },
     { name: 'Muro e Historias', href: '/admin/content', icon: Newspaper },
     { name: 'Mensajería y Difusión', href: '/admin/messaging', icon: Radio },
+    { name: 'Auditoría & Limpieza', href: '/admin/maintenance', icon: ShieldAlert },
   ];
 
   return (

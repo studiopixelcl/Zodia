@@ -5,6 +5,9 @@ import { resolveAstralImage } from '../../../../lib/astral-avatar';
 
 export const runtime = 'edge';
 
+let statsCache = { ts: 0, payload: null };
+const STATS_CACHE_TTL_MS = 15000;
+
 function isSystemUserId(id, email = '') {
   if (!id) return true;
   return (
@@ -20,6 +23,15 @@ function isSystemUserId(id, email = '') {
 export async function GET(request) {
   if (!(await checkAdminSession(request))) {
     return new Response(JSON.stringify({ error: 'No autorizado' }), { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const forceRefresh = searchParams.get('refresh') === '1';
+  if (!forceRefresh && statsCache.payload && Date.now() - statsCache.ts < STATS_CACHE_TTL_MS) {
+    return new Response(statsCache.payload, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', 'X-Zodia-Cache': 'HIT' }
+    });
   }
 
   const db = await getDB();
@@ -141,7 +153,9 @@ export async function GET(request) {
       bookmarksCountRes,
       reactionsByTypeRes,
       notifsCountRes,
-      rpgRowsRes
+      rpgRowsRes,
+      byElementRes,
+      bySignRes
     ] = await Promise.all([
       db.prepare(`
         SELECT COUNT(*) as count FROM users u
@@ -166,6 +180,27 @@ export async function GET(request) {
         LEFT JOIN users u ON u.id = r.user_id
         ORDER BY r.level DESC, r.exp DESC
         LIMIT 50
+      `).all().catch(() => ({ results: [] })),
+      db.prepare(`
+        SELECT COALESCE(p.element, 'Sin definir') as element, COUNT(*) as count
+        FROM users u
+        LEFT JOIN astral_profiles p ON p.user_id = u.id
+        WHERE u.id NOT LIKE 'candidate_%' AND u.id NOT LIKE 'guide_%'
+          AND u.id != 'zodia_bot' AND u.id != 'admin_zodia'
+          AND (u.email IS NULL OR u.email NOT LIKE '%@zodia.eter')
+        GROUP BY p.element
+        ORDER BY count DESC
+      `).all().catch(() => ({ results: [] })),
+      db.prepare(`
+        SELECT COALESCE(p.sign, 'Sin calcular') as sign, COUNT(*) as count
+        FROM users u
+        LEFT JOIN astral_profiles p ON p.user_id = u.id
+        WHERE u.id NOT LIKE 'candidate_%' AND u.id NOT LIKE 'guide_%'
+          AND u.id != 'zodia_bot' AND u.id != 'admin_zodia'
+          AND (u.email IS NULL OR u.email NOT LIKE '%@zodia.eter')
+        GROUP BY p.sign
+        ORDER BY count DESC
+        LIMIT 6
       `).all().catch(() => ({ results: [] }))
     ]);
 
@@ -213,7 +248,7 @@ export async function GET(request) {
       is_verified: u.is_verified === 1 || u.is_verified === true
     }));
 
-    return new Response(JSON.stringify({
+    const payload = JSON.stringify({
       totalUsers: usersCountRes?.count || 0,
       activeUsers: Math.max(0, (usersCountRes?.count || 0) - (bannedCountRes?.count || 0)),
       bannedUsers: bannedCountRes?.count || 0,
@@ -231,10 +266,15 @@ export async function GET(request) {
       avgHeroLevel: rpgList.length > 0 ? Math.round((levelSum / rpgList.length) * 10) / 10 : 0,
       totalZeliosClears,
       topHeroes,
+      byElement: byElementRes?.results || [],
+      bySign: bySignRes?.results || [],
       recentUsers
-    }), {
+    });
+    statsCache = { ts: Date.now(), payload };
+
+    return new Response(payload, {
       status: 200,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', 'X-Zodia-Cache': 'MISS' }
     });
 
   } catch (err) {
