@@ -18,6 +18,7 @@ import { AstralIcebreakerAssistant } from './AstralIcebreakerAssistant';
 import { BlindDateModal } from './BlindDateModal';
 import { AstralStoriesRail } from './AstralStoriesRail';
 import { AstralSynastryModal } from './AstralSynastryModal';
+import { DailyPickModal } from './DailyPickModal';
 import { ReportUserModal } from '../ui/ReportUserModal';
 import { ViewportPortal } from '../ui/ViewportPortal';
 import { showAppToast } from '../ui/ToastProvider';
@@ -70,6 +71,9 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   const [matchData, setMatchData] = useState(null); // Modal de celebración de match
   const [icebreakerModalCandidate, setIcebreakerModalCandidate] = useState(null); // Modal de rompehielos rápido
   const [isBlindDateOpen, setIsBlindDateOpen] = useState(false); // Modal de Cita a Ciegas Cósmica
+  const [isDailyPickOpen, setIsDailyPickOpen] = useState(false); // Modal de Destino del Día
+  const [dailyPickData, setDailyPickData] = useState(null);
+  const [loadingDailyPick, setLoadingDailyPick] = useState(false);
   const [synastryCandidate, setSynastryCandidate] = useState(null); // Modal de Sinastría Cósmica Profunda
   const [reportTarget, setReportTarget] = useState(null);
 
@@ -164,6 +168,19 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
       fetchIncomingLikesCount();
     }
   }, [viewMode, selectedElement, selectedSign, selectedIntent, minAffinity, selectedLocationScope, onlyRealPhotos, selectedAgeRange]);
+
+  const fetchDailyPick = async () => {
+    setLoadingDailyPick(true);
+    try {
+      const res = await apiFetch('/api/daily-pick');
+      if (res.ok) {
+        const data = await res.json();
+        setDailyPickData(data);
+      }
+    } catch {} finally {
+      setLoadingDailyPick(false);
+    }
+  };
 
   // Precargar la foto del siguiente perfil para que el swipe sea instantáneo
   useEffect(() => {
@@ -483,6 +500,20 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
             <span className="truncate">Radar</span>
           </button>
         </div>
+
+        {/* Acceso Rápido a Destino del Día */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsDailyPickOpen(true);
+            if (!dailyPickData) fetchDailyPick();
+          }}
+          className="px-2 py-1.5 sm:py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 hover:text-white text-[11px] font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+          title="Destino del Día"
+        >
+          <Star size={13} className="fill-amber-300 text-amber-300" />
+          <span className="hidden xs:inline">Hoy</span>
+        </button>
 
         {/* Acceso Rápido a Cita a Ciegas Cósmica */}
         <button
@@ -2246,6 +2277,22 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
           </div>
         </ViewportPortal>
       )}
+
+      {/* MODAL: DESTINO DEL DÍA (DAILY PICK COMPARTIBLE) */}
+      <DailyPickModal
+        isOpen={isDailyPickOpen}
+        onClose={() => setIsDailyPickOpen(false)}
+        dailyData={dailyPickData}
+        loading={loadingDailyPick}
+        onLike={(cand) => {
+          handleInteraction('like', cand);
+          setDailyPickData((prev) => prev ? { ...prev, pick: null, empty: true } : prev);
+        }}
+        onNote={(cand) => {
+          setLikeNoteText('');
+          setNoteModalTarget({ candidate: cand, promptRef: '', defaultType: 'like' });
+        }}
+      />
 
       {/* MODAL DE REPORTE / BLOQUEO DESDE CITAS */}
       <ReportUserModal

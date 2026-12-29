@@ -55,6 +55,7 @@ export async function GET(request) {
           gender: devUser?.gender || '',
           seeking: devUser?.seeking || 'todos',
           prompts: devUser?.prompts || '[]',
+          blind_date_opt_in: devUser?.blind_date_opt_in || 0,
           photos: devUser?.photos || '[]',
           video_url: devUser?.video_url || null,
           interests: devUser?.interests || JSON.stringify(['Música indie', 'Café de especialidad', 'Astrología']),
@@ -207,7 +208,8 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Payload inválido.' }, { status: 400 });
   }
 
-  const { dob, name, image, bio, intent, location, city, gender, seeking, prompts, photos, video_url, interests, is_verified, is_ghost_mode } = body;
+  const { dob, name, image, bio, intent, location, city, gender, seeking, prompts, blind_date_opt_in, photos, video_url, interests, is_verified, is_ghost_mode } = body;
+  const cleanBlindOptIn = blind_date_opt_in !== undefined ? (blind_date_opt_in ? 1 : 0) : undefined;
   const cleanPromptsStr = prompts !== undefined ? JSON.stringify(parseAstralPrompts(prompts)) : undefined;
   const ALLOWED_GENDERS = new Set(['', 'mujer', 'hombre', 'no_binario']);
   const ALLOWED_SEEKING = new Set(['todos', 'mujeres', 'hombres']);
@@ -449,7 +451,7 @@ export async function POST(request) {
   }
 
   // 3. Si es una actualización de detalles sin cambiar dob
-  if (name !== undefined || bio !== undefined || intent !== undefined || location !== undefined || city !== undefined || gender !== undefined || seeking !== undefined || prompts !== undefined || photos !== undefined || video_url !== undefined || interests !== undefined || image !== undefined || is_verified !== undefined || is_ghost_mode !== undefined) {
+  if (name !== undefined || bio !== undefined || intent !== undefined || location !== undefined || city !== undefined || gender !== undefined || seeking !== undefined || prompts !== undefined || blind_date_opt_in !== undefined || photos !== undefined || video_url !== undefined || interests !== undefined || image !== undefined || is_verified !== undefined || is_ghost_mode !== undefined) {
     if (db) {
       try {
         const firstPhoto = Array.isArray(photos) && photos.length > 0 ? photos[0] : (typeof photos === 'string' && photos.startsWith('[') ? JSON.parse(photos)[0] : null);
@@ -488,6 +490,7 @@ export async function POST(request) {
                 gender = COALESCE(?, gender),
                 seeking = COALESCE(?, seeking),
                 prompts = COALESCE(?, prompts),
+                blind_date_opt_in = COALESCE(?, blind_date_opt_in),
                 photos = COALESCE(?, photos),
                 video_url = COALESCE(?, video_url),
                 interests = COALESCE(?, interests),
@@ -502,6 +505,7 @@ export async function POST(request) {
             cleanGender ?? null,
             cleanSeeking ?? null,
             cleanPromptsStr ?? null,
+            cleanBlindOptIn ?? null,
             photos !== undefined ? photosStr : null,
             video_url !== undefined ? video_url : null,
             interests !== undefined ? interestsStr : null,
@@ -556,6 +560,7 @@ export async function POST(request) {
         gender: cleanGender ?? '',
         seeking: cleanSeeking ?? 'todos',
         prompts: cleanPromptsStr ?? '[]',
+        blind_date_opt_in: cleanBlindOptIn ?? 0,
         photos: photos !== undefined ? (typeof photos === 'string' ? photos : JSON.stringify(photos)) : '[]',
         video_url: video_url ?? null,
         interests: interests !== undefined ? (typeof interests === 'string' ? interests : JSON.stringify(interests)) : '[]',

@@ -57,6 +57,7 @@ export async function ensureDatabaseSchema(db) {
     "ALTER TABLE astral_profiles ADD COLUMN seeking TEXT DEFAULT 'todos'",
     "ALTER TABLE astral_profiles ADD COLUMN city TEXT DEFAULT ''",
     "ALTER TABLE astral_profiles ADD COLUMN prompts TEXT DEFAULT '[]'",
+    "ALTER TABLE astral_profiles ADD COLUMN blind_date_opt_in INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN last_seen_at DATETIME",
 
     // 3. Tabla resonances
@@ -252,6 +253,26 @@ export async function ensureDatabaseSchema(db) {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       UNIQUE(blocker_id, blocked_id)
     )`,
+
+    // 10e. Cita a Ciegas v2 con opt-in y revelación mutua real en D1
+    `CREATE TABLE IF NOT EXISTS blind_date_sessions (
+      id TEXT PRIMARY KEY,
+      user_a_id TEXT NOT NULL,
+      user_b_id TEXT NOT NULL,
+      user_a_revealed INTEGER DEFAULT 0,
+      user_b_revealed INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'active',
+      compatibility_score INTEGER DEFAULT 0,
+      compatibility_reason TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS blind_date_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
     "CREATE INDEX IF NOT EXISTS idx_messages_participants ON messages(sender_id, receiver_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_resonances_users ON resonances(user_a_id, user_b_id)",
     "CREATE INDEX IF NOT EXISTS idx_interactions_user_target ON interactions(user_id, target_id)",
@@ -263,7 +284,9 @@ export async function ensureDatabaseSchema(db) {
     "CREATE INDEX IF NOT EXISTS idx_feed_comment_reactions ON feed_comment_reactions(comment_id, user_id)",
     "CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_user_reports_status ON user_reports(status, created_at DESC)",
-    "CREATE INDEX IF NOT EXISTS idx_user_blocks_pair ON user_blocks(blocker_id, blocked_id)"
+    "CREATE INDEX IF NOT EXISTS idx_user_blocks_pair ON user_blocks(blocker_id, blocked_id)",
+    "CREATE INDEX IF NOT EXISTS idx_blind_sessions_users ON blind_date_sessions(user_a_id, user_b_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_blind_messages_session ON blind_date_messages(session_id, id)"
   ];
 
   for (const sql of statements) {

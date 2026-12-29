@@ -75,6 +75,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
   const [editGender, setEditGender]     = useState(profile?.gender ?? '');
   const [editSeeking, setEditSeeking]   = useState(profile?.seeking ?? 'todos');
   const [editPrompts, setEditPrompts]   = useState(() => parseAstralPrompts(profile?.prompts));
+  const [editBlindOptIn, setEditBlindOptIn] = useState(Boolean(profile?.blind_date_opt_in));
 
   // Intereses y pasiones
   const initialInterests = () => {
@@ -154,6 +155,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
       setEditGender(profile.gender ?? '');
       setEditSeeking(profile.seeking ?? 'todos');
       setEditPrompts(parseAstralPrompts(profile.prompts));
+      setEditBlindOptIn(Boolean(profile.blind_date_opt_in));
       setEditPhotos(initialPhotos());
       setEditVideoUrl(profile.video_url ?? null);
       setEditDob(profile.birth_date ?? profile.dob ?? '');
@@ -427,6 +429,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
           gender: editGender,
           seeking: editSeeking,
           prompts: editPrompts.filter((p) => p.answer && p.answer.trim()),
+          blind_date_opt_in: editBlindOptIn,
           photos: editPhotos,
           video_url: editVideoUrl,
           interests: editInterests
@@ -2010,6 +2013,20 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                 </div>
               )}
             </div>
+
+            {/* Disponibilidad para Cita a Ciegas v2 (opt-in explícito) */}
+            <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-purple-950/25 border border-purple-400/25 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={editBlindOptIn}
+                onChange={(e) => setEditBlindOptIn(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-purple-500 shrink-0"
+              />
+              <span className="text-xs leading-snug">
+                <strong className="block text-purple-100">Disponible para Cita a Ciegas Astral</strong>
+                <span className="text-[11px] text-gray-400">Tu nombre y foto permanecen ocultos hasta que ambos pulsen Revelar.</span>
+              </span>
+            </label>
 
             {/* Selector de Pasiones e Intereses */}
             <div className="space-y-3 pt-1">
