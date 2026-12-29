@@ -1,8 +1,8 @@
 "use client";
-import React, { useState } from 'react';
-import { 
-  Bell, BellRing, Sparkles, Heart, MessageCircle, Flame, 
-  X, CheckCheck, ChevronRight, ExternalLink, ShieldCheck, Clock
+import React, { useState, useEffect } from 'react';
+import {
+  ArrowLeft, Bell, BellRing, Sparkles, Heart, MessageCircle, Flame,
+  X, CheckCheck, ChevronRight, Clock
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { ViewportPortal } from './ViewportPortal';
@@ -29,8 +29,23 @@ export const NotificationCenterDrawer = ({
   onRefresh,
   onNavigate 
 }) => {
-  const [filter, setFilter] = useState('all'); // 'all' | 'match' | 'message' | 'like'
+  const [filter, setFilter] = useState('all'); // 'all' | 'match' | 'message' | 'like' | 'feed'
   const [markingAll, setMarkingAll] = useState(false);
+
+  // Cerrar con Escape y bloquear scroll de fondo mientras esté abierto
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -39,6 +54,7 @@ export const NotificationCenterDrawer = ({
     if (filter === 'match') return n.type === 'match';
     if (filter === 'message') return n.type === 'message';
     if (filter === 'like') return n.type === 'like' || n.type === 'superlike';
+    if (filter === 'feed') return n.type === 'feed_reaction' || n.type === 'feed_comment';
     return true;
   });
 
@@ -80,12 +96,14 @@ export const NotificationCenterDrawer = ({
         );
       case 'like':
       case 'superlike':
+      case 'feed_reaction':
         return (
           <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(6,182,212,0.4)]">
             <Heart size={18} className="text-white fill-white/30" />
           </div>
         );
       case 'message':
+      case 'feed_comment':
         return (
           <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.4)]">
             <MessageCircle size={18} className="text-white" />
@@ -111,57 +129,68 @@ export const NotificationCenterDrawer = ({
         className="w-full max-w-md h-full bg-[#05060e] border-l border-white/10 flex flex-col shadow-[0_0_60px_rgba(0,0,0,0.9)] animate-slideInRight"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabecera del Centro de Notificaciones */}
-        <div className="px-4 pt-4 pb-3 border-b border-white/10 flex items-center justify-between bg-black/40 backdrop-blur-xl">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 shadow-sm">
-              <BellRing size={18} className="animate-pulse" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="mystic-font text-base sm:text-lg font-bold text-white tracking-wide">
+        {/* Cabecera del Centro de Notificaciones con safe-area para iPhone 12 */}
+        <div
+          className="safe-x pb-3 border-b border-white/10 flex items-center justify-between gap-2 bg-[#070b18]/95 backdrop-blur-xl shrink-0"
+          style={{ paddingTop: 'max(0.85rem, env(safe-area-inset-top))' }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] px-3 rounded-xl bg-white/10 hover:bg-cyan-500/20 border border-white/15 hover:border-cyan-400/40 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition"
+              aria-label="Volver al menú"
+            >
+              <ArrowLeft size={16} />
+              <span>Volver</span>
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h3 className="mystic-font text-sm sm:text-base font-bold text-white tracking-wide truncate">
                   Señales Cósmicas
                 </h3>
                 {unreadCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-500 text-black shadow-[0_0_12px_rgba(6,182,212,0.6)]">
-                    {unreadCount} nuevas
+                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-cyan-500 text-black shrink-0">
+                    {unreadCount}
                   </span>
                 )}
               </div>
-              <p className="text-[10px] text-slate-400 font-light">
-                Resonancias, conexiones y mensajes en tu cielo
+              <p className="text-[10px] text-slate-400 font-light truncate">
+                Resonancias, matches y mensajes
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {unreadCount > 0 && (
               <button
                 type="button"
                 onClick={handleMarkAllRead}
                 disabled={markingAll}
                 title="Marcar todas como leídas"
-                className="p-2 rounded-xl text-slate-400 hover:text-cyan-300 hover:bg-white/5 transition flex items-center gap-1 text-xs"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-300 hover:text-cyan-300 hover:bg-white/10 transition"
               >
-                <CheckCheck size={16} />
+                <CheckCheck size={17} />
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition"
+              aria-label="Cerrar notificaciones"
+              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition"
             >
-              <X size={18} />
+              <X size={19} />
             </button>
           </div>
         </div>
 
         {/* Filtros de Categoría */}
-        <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-white/5 bg-black/20 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-white/5 bg-black/20 overflow-x-auto no-scrollbar shrink-0">
           {[
             { id: 'all', label: 'Todas' },
             { id: 'match', label: 'Matches ✨' },
             { id: 'message', label: 'Mensajes 💬' },
+            { id: 'feed', label: 'Muro 😂' },
             { id: 'like', label: 'Sintonías 💚' }
           ].map(tab => (
             <button
@@ -243,12 +272,19 @@ export const NotificationCenterDrawer = ({
           )}
         </div>
 
-        {/* Pie de Drawer con recordatorio místico */}
-        <div className="p-3 border-t border-white/5 bg-black/40 text-center">
-          <p className="text-[10px] text-slate-500 flex items-center justify-center gap-1">
-            <Sparkles size={11} className="text-cyan-400" />
-            Las estrellas se alinean con tu vibración actual
+        {/* Pie de Drawer con botón Volver accesible con el pulgar en iPhone 12 */}
+        <div className="safe-bottom safe-x pt-2.5 border-t border-white/10 bg-[#070b18]/95 shrink-0 flex items-center justify-between gap-2">
+          <p className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+            <Sparkles size={11} className="text-cyan-400 shrink-0" />
+            Señales en vivo de tu vibración
           </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[40px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white shrink-0 transition"
+          >
+            Volver al menú
+          </button>
         </div>
       </div>
     </div>

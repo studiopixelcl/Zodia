@@ -161,28 +161,30 @@ export function DailyRewardsModal({ isOpen, onClose, hero, onHeroUpdate, transit
     >
       
       {/* Cabecera del Modal */}
-      <div className="relative px-5 py-4 border-b border-indigo-500/20 bg-slate-900/80 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-gradient-to-br from-amber-500/20 to-indigo-500/20 border border-amber-500/30 text-amber-400">
-            <Calendar className="w-6 h-6" />
+      <div className="relative px-4 sm:px-5 py-3.5 border-b border-indigo-500/20 bg-slate-900/80 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2 rounded-xl bg-gradient-to-br from-amber-500/20 to-indigo-500/20 border border-amber-500/30 text-amber-400 shrink-0">
+            <Calendar className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2 font-serif">
-              Recompensas Cósmicas Diarias
-              <span className="text-xs font-sans px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300 font-normal">
-                Racha: {hero.dailyStreak || 0}d
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-xl font-bold text-white flex items-center flex-wrap gap-1.5 font-serif">
+              <span className="truncate">Misiones & Racha Diaria</span>
+              <span className="text-[11px] font-sans px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold shrink-0">
+                {hero.dailyStreak || 0}d
               </span>
             </h2>
-            <div className="flex items-center gap-2 text-xs text-indigo-300/80 mt-0.5">
-              <Clock className="w-3.5 h-3.5 text-indigo-400" />
+            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-indigo-300/80 mt-0.5">
+              <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
               <span>Reinicio en: <strong className="text-amber-300 font-mono">{timeLeft}</strong></span>
             </div>
           </div>
         </div>
         {!isInline && onClose && (
           <button 
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+            aria-label="Cerrar misiones y rachas"
+            className="min-w-[40px] min-h-[40px] shrink-0 flex items-center justify-center rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-slate-200 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -540,14 +542,15 @@ export function DailyRewardsModal({ isOpen, onClose, hero, onHeroUpdate, transit
         </div>
 
         {/* Pie del Modal */}
-        <div className="p-4 border-t border-indigo-500/20 bg-slate-900/60 flex items-center justify-between text-xs text-indigo-300/70">
-          <span>El cosmos renueva sus bendiciones cada 24 horas a medianoche.</span>
+        <div className="p-3.5 sm:p-4 border-t border-indigo-500/20 bg-slate-900/60 flex items-center justify-between gap-2 text-xs text-indigo-300/70">
+          <span className="truncate">El cosmos renueva sus bendiciones cada 24 horas.</span>
           {!isInline && onClose && (
             <button
+              type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition-colors cursor-pointer"
+              className="shrink-0 min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-100 font-bold transition-colors cursor-pointer"
             >
-              Cerrar
+              Volver
             </button>
           )}
         </div>
@@ -565,7 +568,7 @@ export function DailyRewardsModal({ isOpen, onClose, hero, onHeroUpdate, transit
 
   return createPortal(
     <div 
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-xl animate-fade-in select-none"
+      className="safe-modal fixed inset-0 z-[99999] flex items-center justify-center bg-black/85 backdrop-blur-xl animate-fade-in select-none"
       style={{ margin: 0, top: 0, left: 0, right: 0, bottom: 0 }}
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {

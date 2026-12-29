@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Coins,
+  Flame,
   FlaskConical,
   Footprints,
   Hammer,
@@ -38,16 +39,21 @@ import { apiFetch } from "@/src/lib/api";
 import {
   ELEMENTAL_AFFINITIES,
   ZODIAC_HERO_CLASSES,
+  getDailyResetInfo,
   getEquippedSkills,
   getHeroActivePet,
   getOrCreateHeroProfile,
+  getTodayDateString,
   getZodiacIcon,
+  initializeOrSyncDailyQuests,
   isValidImageUrl,
+  recordDailyQuestProgress,
   saveHeroProfile,
 } from "@/src/components/astral/rpg/rpg-data";
 import { calculateHeroTotalStats } from "@/src/components/astral/rpg/rpg-engine";
 import { SkillTreeModal } from "@/src/components/astral/rpg/SkillTreeModal";
 import { CosmicForgeModal } from "@/src/components/astral/rpg/CosmicForgeModal";
+import { DailyRewardsModal } from "@/src/components/astral/rpg/DailyRewardsModal";
 import PetSanctuaryModal from "@/src/components/astral/rpg/PetSanctuaryModal";
 import { ZELIOS_CHAPTERS } from "@/src/zelios/chapters";
 import { chooseZeliosAiAction } from "@/src/zelios/ai";
@@ -128,7 +134,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
   const [showOutcomeModal, setShowOutcomeModal] = useState(false);
   const [openModal, setOpenModal] = useState<
-    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | null
+    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | "daily" | null
   >(null);
   const [hubView, setHubView] = useState<"menu" | "campana">("menu");
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
@@ -215,12 +221,17 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     });
   }, []);
 
-  // Refrescar héroe si cambia el profile externo
+  // Refrescar héroe si cambia el profile externo y sincronizar misiones diarias
   useEffect(() => {
     if (profile) {
-      setHero(getOrCreateHeroProfile(profile as never));
+      const loaded = getOrCreateHeroProfile(profile as never);
+      setHero(initializeOrSyncDailyQuests(loaded));
     }
   }, [profile]);
+
+  useEffect(() => {
+    setHero((prev) => initializeOrSyncDailyQuests(prev));
+  }, []);
 
   const persistHero = useCallback(
     async (updatedHero: Record<string, unknown>) => {
@@ -401,11 +412,37 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     [turnTimerSec]
   );
 
-  // Al ganar un capítulo real (NO sandbox), otorgar recompensas en Chronicles
+  // Al ganar un capítulo real (NO sandbox), otorgar recompensas en Chronicles + Misiones/Racha Diarias
   useEffect(() => {
     if (!match || match.phase !== "victory" || match.isSandbox || !selectedChapter || rewardResult) return;
 
-    const rewards = calculateChapterRewards(selectedChapter, hero);
+    const baseRewards = calculateChapterRewards(selectedChapter, hero);
+    const todayStr = getTodayDateString();
+    const isFirstWinToday = hero.lastFirstWinDate !== todayStr;
+    const bonusPolvo = isFirstWinToday ? Math.round(baseRewards.polvoGained * 0.5) : 0;
+    const bonusExp = isFirstWinToday ? Math.round(baseRewards.expGained * 0.5) : 0;
+
+    // Recalcular nivel/exp con el bono x1.5 de Primera Victoria del Día si aplica
+    let newLevel = baseRewards.newLevel;
+    let newExp = baseRewards.newExp + bonusExp;
+    let newExpNext = baseRewards.newExpNext;
+    let leveledUp = baseRewards.leveledUp;
+    while (newExp >= newExpNext) {
+      newExp -= newExpNext;
+      newLevel += 1;
+      newExpNext = Math.round(newExpNext * 1.28);
+      leveledUp = true;
+    }
+
+    const rewards: ChapterRewardResult = {
+      ...baseRewards,
+      polvoGained: baseRewards.polvoGained + bonusPolvo,
+      expGained: baseRewards.expGained + bonusExp,
+      newLevel,
+      newExp,
+      newExpNext,
+      leveledUp,
+    };
     setRewardResult(rewards);
 
     const prevInv = Array.isArray(hero.inventory) ? [...hero.inventory] : [];
@@ -428,12 +465,13 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
       }
     }
 
-    const updatedHero = {
+    let updatedHero: Record<string, unknown> = {
       ...hero,
       level: rewards.newLevel,
       exp: rewards.newExp,
       expNext: rewards.newExpNext,
       polvoEstelar: Number(hero.polvoEstelar || 0) + rewards.polvoGained,
+      lastFirstWinDate: todayStr,
       inventory: nextInv,
       consumables: nextConsumables,
       zeliosClearedChapters: Array.from(
@@ -443,6 +481,12 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
         ])
       ),
     };
+
+    // Avanzar misiones diarias compartidas con Chronicles
+    updatedHero = recordDailyQuestProgress(updatedHero, "houses");
+    if (selectedChapter.difficulty === "Jefe" || selectedChapter.difficulty === "Élite") {
+      updatedHero = recordDailyQuestProgress(updatedHero, "tower");
+    }
 
     void persistHero(updatedHero);
   }, [match, selectedChapter, rewardResult, hero, persistHero]);
@@ -615,6 +659,19 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const clearedIds = Array.isArray(hero?.zeliosClearedChapters)
     ? (hero.zeliosClearedChapters as string[])
     : [];
+  const dailyResetInfo = getDailyResetInfo(hero as never) as {
+    canClaimStreak: boolean;
+    dailyStreak: number;
+    isFirstWinAvailable: boolean;
+  };
+  const dailyQuestsList = Array.isArray(hero?.dailyQuests)
+    ? (hero.dailyQuests as Array<{ completed?: boolean; claimed?: boolean }>)
+    : [];
+  const dailyCompletedCount = dailyQuestsList.filter((q) => q.completed).length;
+  const dailyClaimableCount = dailyQuestsList.filter((q) => q.completed && !q.claimed).length;
+  const dailyMasterReady = dailyCompletedCount >= 3 && !hero?.dailyMasterChestClaimed;
+  const dailyBadgeCount =
+    (dailyResetInfo.canClaimStreak ? 1 : 0) + dailyClaimableCount + (dailyMasterReady ? 1 : 0);
 
   // =========================================================================
   // VISTA 1: MENÚ PRINCIPAL ESTILO SMASH BROS ULTIMATE + SUBMENÚ CAMPAÑA
@@ -709,6 +766,24 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 >
                   {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenModal("daily")}
+                  className={`relative inline-flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition ${
+                    dailyBadgeCount > 0
+                      ? "border-amber-400/70 bg-amber-500/20 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.25)]"
+                      : "border-white/10 bg-white/5 text-amber-300 hover:border-amber-400/40"
+                  }`}
+                  title="Misiones y Racha Diaria (compartida con Chronicles)"
+                >
+                  <Flame className="h-3.5 w-3.5 text-amber-400" />
+                  <span>{Number(hero?.dailyStreak || 0)}d</span>
+                  {dailyBadgeCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                      {dailyBadgeCount}
+                    </span>
+                  )}
+                </button>
                 <div className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 font-mono text-sm font-black text-amber-300">
                   <Coins className="h-4 w-4" />
                   {Number(hero?.polvoEstelar || 0)}
@@ -716,6 +791,48 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               </div>
             </div>
           </div>
+
+          {/* Barra compacta de Misiones & Racha Diaria (compartida con Chronicles) */}
+          <button
+            type="button"
+            onClick={() => setOpenModal("daily")}
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition hover:brightness-110 active:scale-[0.99] ${
+              dailyBadgeCount > 0
+                ? "border-amber-400/60 bg-gradient-to-r from-amber-950/60 via-purple-950/40 to-[#0a1428] shadow-lg shadow-amber-500/10"
+                : "border-white/10 bg-[#081224]/85 hover:border-amber-400/35"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-300">
+                <Flame className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-black uppercase tracking-wider text-white sm:text-sm">
+                    Misiones & Racha Diaria
+                  </span>
+                  {dailyResetInfo.isFirstWinAvailable && (
+                    <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-black uppercase text-emerald-300">
+                      1ª Victoria x1.5
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-[11px] text-slate-300">
+                  Racha: <strong className="text-amber-300">{Number(hero?.dailyStreak || 0)}/7 días</strong> · Misiones:{" "}
+                  <strong className="text-cyan-300">{dailyCompletedCount}/4</strong>
+                  {dailyResetInfo.canClaimStreak ? " · ¡Recompensa de hoy lista!" : ""}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {dailyBadgeCount > 0 && (
+                <span className="rounded-full bg-amber-400 px-2.5 py-1 text-[10px] font-black uppercase text-black animate-pulse">
+                  Reclamar ({dailyBadgeCount})
+                </span>
+              )}
+              <ChevronRight className="h-4 w-4 text-amber-300" />
+            </div>
+          </button>
 
           {hubView === "menu" ? (
             /* GRID ASIMÉTRICO ESTILO SMASH BROS ULTIMATE */
@@ -1023,6 +1140,13 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           hero={hero}
           onClose={() => setOpenModal(null)}
           onUpdateHero={(h) => void persistHero(h)}
+        />
+        <DailyRewardsModal
+          isOpen={openModal === "daily"}
+          onClose={() => setOpenModal(null)}
+          hero={hero}
+          onHeroUpdate={(h: Record<string, unknown>) => void persistHero(h)}
+          transitBuff={null}
         />
         <ZeliosSandboxModal
           isOpen={openModal === "sandbox"}

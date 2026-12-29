@@ -66,6 +66,7 @@ export async function GET(request) {
         (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'fire') AS fireCount,
         (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'love') AS loveCount,
         (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'cosmos') AS cosmosCount,
+        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'laugh') AS laughCount,
         (SELECT GROUP_CONCAT(r.type) FROM feed_reactions r WHERE r.post_id = p.id AND r.user_id IN (?, ?)) AS myReactions
       FROM feed_posts p
       LEFT JOIN users u ON u.id = p.user_id
@@ -149,7 +150,8 @@ export async function GET(request) {
           resonate: row.resonateCount || 0,
           fire: row.fireCount || 0,
           love: row.loveCount || 0,
-          cosmos: row.cosmosCount || 0
+          cosmos: row.cosmosCount || 0,
+          laugh: row.laughCount || 0
         },
         userReactions: uniqueMyReactions
       };
@@ -238,7 +240,7 @@ export async function POST(request) {
       music_track: musicTrack || null,
       created_at: nowIso,
       commentsCount: 0,
-      reactions: { resonate: 0, fire: 0, love: 0, cosmos: 0 },
+      reactions: { resonate: 0, fire: 0, love: 0, cosmos: 0, laugh: 0 },
       userReactions: []
     };
 
@@ -320,7 +322,7 @@ export async function POST(request) {
   // ── 3. REACCIONAR (TOGGLE) ──
   if (action === 'react') {
     const { postId, type } = body;
-    const allowedTypes = new Set(['resonate', 'fire', 'love', 'cosmos']);
+    const allowedTypes = new Set(['resonate', 'fire', 'love', 'cosmos', 'laugh']);
     if (!postId || !allowedTypes.has(type)) {
       return NextResponse.json({ error: "Parámetros de reacción inválidos" }, { status: 400 });
     }
@@ -347,7 +349,7 @@ export async function POST(request) {
 
           const postOwner = await db.prepare(`SELECT user_id FROM feed_posts WHERE id = ?`).bind(postId).first();
           if (postOwner && postOwner.user_id !== myId && postOwner.user_id !== rawId) {
-            const reactionIcons = { love: '❤️', fire: '🔥', resonate: '✨', cosmos: '🔮' };
+            const reactionIcons = { love: '❤️', fire: '🔥', resonate: '✨', cosmos: '🔮', laugh: '😂' };
             await sendNotification({
               db,
               userId: postOwner.user_id,
@@ -367,7 +369,7 @@ export async function POST(request) {
 
     const targetPost = devFeed.find(p => p.id === postId);
     if (targetPost) {
-      if (!targetPost.reactions) targetPost.reactions = { resonate: 0, fire: 0, love: 0, cosmos: 0 };
+      if (!targetPost.reactions) targetPost.reactions = { resonate: 0, fire: 0, love: 0, cosmos: 0, laugh: 0 };
       if (!targetPost.userReactions) targetPost.userReactions = [];
 
       const hasReacted = targetPost.userReactions.includes(type);

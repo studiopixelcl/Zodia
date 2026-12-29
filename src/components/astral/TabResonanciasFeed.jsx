@@ -37,6 +37,7 @@ const ELEMENT_FILTERS = [
 
 const REACTION_CATALOG = [
   { type: 'love', emoji: '❤️', label: 'Me encanta', activeClass: 'bg-pink-500/25 text-pink-200 border-pink-400/50' },
+  { type: 'laugh', emoji: '😂', label: 'Risa', activeClass: 'bg-yellow-500/25 text-yellow-200 border-yellow-400/50' },
   { type: 'fire', emoji: '🔥', label: 'Fuego', activeClass: 'bg-amber-500/25 text-amber-200 border-amber-400/50' },
   { type: 'resonate', emoji: '✨', label: 'Conecto', activeClass: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50' },
   { type: 'cosmos', emoji: '🔮', label: 'Místico', activeClass: 'bg-purple-500/25 text-purple-200 border-purple-400/50' }
@@ -574,7 +575,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
       if (p.id !== postId) return p;
       const userReactions = p.userReactions || [];
       const hasReacted = userReactions.includes(reactionType);
-      const currentReactions = { ...(p.reactions || { resonate: 0, fire: 0, love: 0, cosmos: 0 }) };
+      const currentReactions = { ...(p.reactions || { resonate: 0, fire: 0, love: 0, cosmos: 0, laugh: 0 }) };
 
       if (hasReacted) {
         currentReactions[reactionType] = Math.max(0, (currentReactions[reactionType] || 1) - 1);
@@ -1204,7 +1205,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
                   {reactionPickerPostId === post.id && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="absolute bottom-11 left-0 z-20 flex items-center gap-1 p-1.5 rounded-2xl bg-[#0c1228]/95 border border-cyan-400/40 shadow-2xl animate-fadeIn"
+                      className="absolute bottom-11 left-0 z-20 flex flex-wrap max-w-[calc(100vw-3rem)] items-center gap-1 p-1.5 rounded-2xl bg-[#0c1228]/95 border border-cyan-400/40 shadow-2xl animate-fadeIn"
                     >
                       {REACTION_CATALOG.map(r => {
                         const active = userReactions.includes(r.type);

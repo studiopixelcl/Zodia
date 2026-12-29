@@ -487,6 +487,7 @@ export default function Dashboard() {
 
       {/* Gestor de Notificaciones Móviles y Toasts en Tiempo Real */}
       <NotificationManager
+        onNavigate={handleNavigateFromNotif}
         onNavigateToChat={(targetUserId) => {
           handleSelectUser(targetUserId);
         }}
