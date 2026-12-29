@@ -14,9 +14,11 @@ import { BottomNav }   from '../../components/astral/BottomNav';
 import { PWAInstallPrompt } from '../../components/ui/PWAInstallPrompt';
 import { NotificationManager } from '../../components/ui/NotificationManager';
 import { NotificationCenterDrawer } from '../../components/ui/NotificationCenterDrawer';
+import { AppStarfieldBackground } from '../../components/ui/AppStarfieldBackground';
 import { CosmicStreakModal } from '../../components/astral/CosmicStreakModal';
 import ZodiaLogo from '../../components/ui/ZodiaLogo';
 import { apiFetch } from '../../lib/api';
+import { writeSwrCache, readSwrCache } from '../../lib/swr-cache';
 import { calculateAstralProfile, getZodiacSymbol } from '../../lib/astrology';
 import { extractRealPhotos, isPlaceholderImageUrl } from '../../lib/astral-avatar';
 import { toggle432HzDrone, is432HzDronePlaying, triggerHaptic } from '../../lib/sound-effects';
@@ -91,6 +93,7 @@ export default function Dashboard() {
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list)) {
+            writeSwrCache('vinculos_list', list);
             const totalUnread = list.reduce((sum, item) => sum + Number(item.unreadCount || 0), 0);
             setUnreadMatchesCount(totalUnread);
           }
@@ -98,8 +101,24 @@ export default function Dashboard() {
       } catch {}
     };
     syncUnreadChats();
+    // Pre-calentar Citas y Muro en segundo plano para apertura instantánea al cambiar de pestaña
+    const prefetchTimer = setTimeout(() => {
+      if (!readSwrCache('feed_posts_all', 60 * 1000)) {
+        apiFetch('/api/feed').then(r => r.ok ? r.json() : null).then(d => {
+          if (d?.posts) writeSwrCache('feed_posts_all', d.posts);
+        }).catch(() => {});
+      }
+      if (!readSwrCache('eter_deck_Todos_Todos_Todos_0_Todos_Todos', 60 * 1000)) {
+        apiFetch('/api/resonances?mode=deck').then(r => r.ok ? r.json() : null).then(d => {
+          if (Array.isArray(d)) writeSwrCache('eter_deck_Todos_Todos_Todos_0_Todos_Todos', d);
+        }).catch(() => {});
+      }
+    }, 900);
     const timer = setInterval(syncUnreadChats, 15000);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(prefetchTimer);
+      clearInterval(timer);
+    };
   }, []);
 
   // ── Sincronización de URL inicial y control de retroceso en móviles ────────
@@ -346,10 +365,11 @@ export default function Dashboard() {
   // ── Render principal ───────────────────────────────────────────────────────
   return (
     <div className="h-[100dvh] max-h-[100dvh] w-full max-w-xl mx-auto flex flex-col justify-between overflow-hidden relative selection:bg-cyan-500 selection:text-black">
+      <AppStarfieldBackground />
       <PWAInstallPrompt />
 
-      {/* Header Fijo Arriba (con safe-area para iPhone / notch) */}
-      <header className="safe-top safe-x shrink-0 flex justify-between items-center pb-2 border-b border-white/5 bg-[#030308]/85 backdrop-blur-md z-30">
+      {/* Header Fijo Arriba (cristal translúcido sobrio + safe-area para iPhone) */}
+      <header className="safe-top safe-x shrink-0 flex justify-between items-center pb-2 border-b border-white/[0.08] bg-[#060912]/50 backdrop-blur-xl z-30">
         <div className="flex items-center gap-2.5">
           <ZodiaLogo size="xs" showText={false} />
           <div>
@@ -430,7 +450,7 @@ export default function Dashboard() {
       )}
 
       {/* Contenido Principal con Scroll Interno Independiente */}
-      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden p-1.5 sm:p-2 relative no-scrollbar">
+      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden p-1.5 sm:p-2 relative z-10 no-scrollbar">
         {activeTab === 'espejo' && (
           <TabEspejo
             profile={profile}
@@ -478,9 +498,9 @@ export default function Dashboard() {
         {activeTab === 'juegos'   && <TabJuegos profile={profile} onGameActiveChange={setIsGameActive} />}
       </main>
 
-      {/* Nav Inferior en su propio espacio (siempre visible fuera de un juego activo) */}
+      {/* Nav Inferior cristal translúcido en su propio espacio (siempre visible fuera de un juego activo) */}
       {!(activeTab === 'juegos' && isGameActive) && (
-        <footer className="safe-bottom safe-x shrink-0 w-full pt-1.5 z-30 bg-[#030308]/95 backdrop-blur-2xl border-t border-white/5">
+        <footer className="safe-bottom safe-x shrink-0 w-full pt-1.5 z-30 bg-[#060912]/55 backdrop-blur-2xl border-t border-white/[0.08]">
           <BottomNav activeTab={activeTab} setActiveTab={handleSwitchTab} unreadMatchesCount={unreadMatchesCount} />
         </footer>
       )}

@@ -11,6 +11,8 @@ import { getZodiacSymbol } from '../../lib/astrology';
 import { resolveAstralImage, extractRealPhotos, getAstralAvatarDataUri } from '../../lib/astral-avatar';
 import { generateAstrologicalIcebreakers } from '../../lib/dating';
 import { apiFetch } from '../../lib/api';
+import { readSwrCache, writeSwrCache } from '../../lib/swr-cache';
+import { ListRowSkeleton } from '../ui/CosmicSkeleton';
 import { compressImage } from '../../lib/media-processor';
 import { AstralIcebreakerAssistant } from './AstralIcebreakerAssistant';
 import { AstralSynastryModal } from './AstralSynastryModal';
@@ -457,6 +459,7 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data) ? data : [];
+        writeSwrCache('vinculos_list', list);
         setVinculos(list);
         syncTotalUnread(list);
         // Mantener activeUser enriquecido si ya está abierto
@@ -474,6 +477,13 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
   };
 
   useEffect(() => {
+    // Render instantáneo (0 ms) desde caché SWR compartida con el Header
+    const cached = readSwrCache('vinculos_list');
+    if (cached && Array.isArray(cached) && cached.length > 0) {
+      setVinculos(cached);
+      syncTotalUnread(cached);
+      setLoadingList(false);
+    }
     fetchVinculos();
     const interval = setInterval(fetchVinculos, 8000);
     return () => clearInterval(interval);
@@ -2474,8 +2484,11 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
         </h4>
 
         {loadingList ? (
-          <div className="text-center py-12 text-cyan-500 animate-pulse uppercase text-xs tracking-widest">
-            Cargando tus sintonías...
+          <div className="space-y-2">
+            <ListRowSkeleton />
+            <ListRowSkeleton />
+            <ListRowSkeleton />
+            <ListRowSkeleton />
           </div>
         ) : activeChats.length === 0 ? (
           <div className="glass-panel p-6 text-center space-y-2 border border-white/5">

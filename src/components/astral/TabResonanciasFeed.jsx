@@ -12,6 +12,7 @@ import { AstralPortalModal } from './AstralPortalModal';
 import { AstralSynastryModal } from './AstralSynastryModal';
 import { ViewportPortal } from '../ui/ViewportPortal';
 import { apiFetch } from '../../lib/api';
+import { readSwrCache, writeSwrCache } from '../../lib/swr-cache';
 import { resolveAstralImage, extractRealPhotos } from '../../lib/astral-avatar';
 import { playSwipeLikeSound, playMessageSentSound, triggerHaptic } from '../../lib/sound-effects';
 import { AstralStoriesRail } from './AstralStoriesRail';
@@ -204,13 +205,21 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
 
   const fetchFeed = async (isManual = false) => {
     try {
-      if (isManual) setRefreshing(true);
-      else setLoading(true);
+      const cached = !isManual ? readSwrCache('feed_posts_all') : null;
+      if (isManual) {
+        setRefreshing(true);
+      } else if (cached && Array.isArray(cached) && cached.length > 0) {
+        setPosts(cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
 
       const res = await apiFetch('/api/feed');
       if (res.ok) {
         const data = await res.json();
         const loadedPosts = Array.isArray(data.posts) ? data.posts : [];
+        writeSwrCache('feed_posts_all', loadedPosts);
         setPosts(loadedPosts);
         // Sincronizar guardados reales desde D1 si existen
         const cloudSaved = loadedPosts.filter(p => p.is_bookmarked).map(p => p.id);
@@ -225,7 +234,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
       }
     } catch (err) {
       console.error("Error al cargar feed:", err);
-      showToast('Error al cargar el muro', 'error');
+      if (!readSwrCache('feed_posts_all')) showToast('Error al cargar el muro', 'error');
     } finally {
       setLoading(false);
       setRefreshing(false);

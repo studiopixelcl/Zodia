@@ -10,6 +10,7 @@ import { getZodiacSymbol, ZODIAC_DETAILS } from '../../lib/astrology';
 import { getAstralAvatarDataUri, resolveAstralImage, extractRealPhotos } from '../../lib/astral-avatar';
 import { generateAstrologicalIcebreakers, DATING_INTERESTS } from '../../lib/dating';
 import { apiFetch } from '../../lib/api';
+import { readSwrCache, writeSwrCache } from '../../lib/swr-cache';
 import { ZodiacBadge } from './ZodiacBadge';
 import { MatchCelebrationModal } from './MatchCelebrationModal';
 import { AstralPortalModal } from './AstralPortalModal';
@@ -85,13 +86,23 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
     } catch {}
   };
 
-  // Cargar candidatos desde la API según el modo activo ('deck' | 'likes' | 'radar')
+  // Cargar candidatos con caché SWR instantánea (0 ms al volver a Citas) + refresco silencioso
   const fetchCandidates = async () => {
-    setLoading(true);
+    const apiMode = viewMode === 'likes' ? 'likes' : (viewMode === 'radar' ? 'radar' : 'deck');
+    const cacheKey = `eter_${apiMode}_${selectedElement}_${selectedSign}_${selectedIntent}_${minAffinity}_${selectedDistance}_${selectedAgeRange}${searchQuery.trim() ? `_${searchQuery.trim()}` : ''}`;
+    const cached = readSwrCache(cacheKey);
+
+    if (cached && Array.isArray(cached) && cached.length > 0) {
+      setCandidates(cached);
+      if (apiMode === 'likes') setIncomingLikesCount(cached.length);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
+
     try {
       const params = new URLSearchParams();
-      const apiMode = viewMode === 'likes' ? 'likes' : (viewMode === 'radar' ? 'radar' : 'deck');
       params.append('mode', apiMode);
       if (selectedElement !== 'Todos') params.append('element', selectedElement);
       if (selectedSign !== 'Todos') params.append('sign', selectedSign);
@@ -112,16 +123,19 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
       }
       const data = await res.json();
       const list = Array.isArray(data) ? data : [];
+      writeSwrCache(cacheKey, list);
       setCandidates(list);
       if (apiMode === 'likes') {
         setIncomingLikesCount(list.length);
       }
-      setSwipedHistory([]);
-      setCurrentIndex(0);
-      setMediaIndex(0);
-      setMediaProgress(0);
+      if (!cached) {
+        setSwipedHistory([]);
+        setCurrentIndex(0);
+        setMediaIndex(0);
+        setMediaProgress(0);
+      }
     } catch (err) {
-      setError(err.message || 'No se pudo alcanzar la red astral.');
+      if (!cached) setError(err.message || 'No se pudo alcanzar la red astral.');
     } finally {
       setLoading(false);
     }
@@ -129,8 +143,21 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
 
   useEffect(() => {
     fetchCandidates();
-    fetchIncomingLikesCount();
+    if (viewMode !== 'likes') {
+      fetchIncomingLikesCount();
+    }
   }, [viewMode, selectedElement, selectedSign, selectedIntent, minAffinity, selectedDistance, selectedAgeRange]);
+
+  // Precargar la foto del siguiente perfil para que el swipe sea instantáneo
+  useEffect(() => {
+    const nextCand = candidates[currentIndex + 1];
+    if (!nextCand || typeof window === 'undefined') return;
+    const nextUrl = resolveAstralImage(nextCand, 'card');
+    if (nextUrl && !nextUrl.startsWith('data:')) {
+      const img = new window.Image();
+      img.src = nextUrl;
+    }
+  }, [candidates, currentIndex]);
 
   // Manejar Like / Pass / Superlike
   const handleInteraction = async (type, candidateOverride = null) => {
@@ -575,11 +602,18 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
       {viewMode === 'swipe' && (
         <div className="flex-1 min-h-0 flex flex-col justify-between items-center w-full max-w-sm sm:max-w-md mx-auto select-none">
           {loading ? (
-            <div className="glass-panel p-12 text-center my-auto">
-              <div className="w-12 h-12 border-2 border-cyan-500/20 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4" />
-              <p className="text-cyan-400 text-xs tracking-widest uppercase font-semibold animate-pulse">
-                Alineando sintonías cósmicas...
-              </p>
+            <div className="w-full h-[64vh] max-h-[520px] my-auto rounded-3xl glass-panel p-5 flex flex-col justify-end space-y-3 animate-pulse">
+              <div className="flex-1 rounded-2xl bg-white/[0.04]" />
+              <div className="space-y-2">
+                <div className="h-5 w-40 rounded-full bg-white/10" />
+                <div className="h-3 w-28 rounded-full bg-white/5" />
+                <div className="h-3 w-56 rounded-full bg-white/5" />
+              </div>
+              <div className="flex justify-center gap-4 pt-2">
+                <div className="h-12 w-12 rounded-full bg-white/10" />
+                <div className="h-14 w-14 rounded-full bg-white/10" />
+                <div className="h-12 w-12 rounded-full bg-white/10" />
+              </div>
             </div>
           ) : !currentCandidate ? (
             <div className="glass-panel p-6 sm:p-8 text-center space-y-3 border border-cyan-500/20 my-auto">
