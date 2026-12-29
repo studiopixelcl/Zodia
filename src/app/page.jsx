@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { signIn, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { 
@@ -1055,6 +1056,8 @@ export default function LandingPage() {
             <a href="#universo" className="hover:text-cyan-300 transition-colors">Universo</a>
             <a href="#elementos" className="hover:text-cyan-300 transition-colors">Elementos</a>
             <a href="#calculadora" className="hover:text-cyan-300 transition-colors">Calculadora</a>
+            <Link href="/privacidad" className="hover:text-cyan-300 transition-colors">Privacidad</Link>
+            <Link href="/terminos" className="hover:text-cyan-300 transition-colors">Términos</Link>
             <button type="button" onClick={() => openModal('login')} className="hover:text-white transition-colors">
               Ingresar
             </button>

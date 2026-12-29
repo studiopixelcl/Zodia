@@ -51,21 +51,21 @@ export const metadata = {
     siteName: 'Zodia',
     images: [
       {
-        url: 'https://zodia.studiopixel.cl/zodia/assets/logo.png',
-        width: 1024,
-        height: 1024,
+        url: 'https://zodia.studiopixel.cl/zodia/assets/og-banner.png',
+        width: 1920,
+        height: 1080,
         type: 'image/png',
-        alt: 'Zodia Logo Oficial',
+        alt: 'Zodia | Astrología & Compatibilidad Consciente',
       },
     ],
     locale: 'es_CL',
     type: 'website',
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'Zodia | Astrología & Compatibilidad Consciente',
     description: 'Conexiones auténticas basadas en quién eres realmente. Descubre tu perfil astral, química de elementos y numerología.',
-    images: ['https://zodia.studiopixel.cl/zodia/assets/logo.png'],
+    images: ['https://zodia.studiopixel.cl/zodia/assets/og-banner.png'],
   },
 };
 
@@ -74,12 +74,12 @@ export default function RootLayout({ children }) {
     <html lang="es" className={`${cinzel.variable} ${spaceGrotesk.variable}`}>
       <head>
         {/* Fallback directo para crawlers de WhatsApp y mensajería */}
-        <meta property="og:image" content="https://zodia.studiopixel.cl/zodia/assets/logo.png" />
-        <meta property="og:image:secure_url" content="https://zodia.studiopixel.cl/zodia/assets/logo.png" />
+        <meta property="og:image" content="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
+        <meta property="og:image:secure_url" content="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
         <meta property="og:image:type" content="image/png" />
-        <meta property="og:image:width" content="1024" />
-        <meta property="og:image:height" content="1024" />
-        <link rel="image_src" href="https://zodia.studiopixel.cl/zodia/assets/logo.png" />
+        <meta property="og:image:width" content="1920" />
+        <meta property="og:image:height" content="1080" />
+        <link rel="image_src" href="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
       </head>
       <body>
         <AuthProvider>

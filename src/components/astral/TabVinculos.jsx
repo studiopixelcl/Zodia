@@ -5,7 +5,7 @@ import {
   Mic, Trash2, Check, CheckCheck, Loader2, Volume2, AlertCircle,
   Image as ImageIcon, Search, X, Palette, Eye, Lock, MoreVertical,
   Reply, Smile, User, ShieldCheck, MapPin, Ban, UserX, RefreshCw,
-  Compass, ChevronLeft, ChevronRight, Clock
+  Compass, ChevronLeft, ChevronRight, Clock, Flag
 } from 'lucide-react';
 import { getZodiacSymbol } from '../../lib/astrology';
 import { resolveAstralImage, extractRealPhotos, getAstralAvatarDataUri } from '../../lib/astral-avatar';
@@ -19,6 +19,7 @@ import { AstralSynastryModal } from './AstralSynastryModal';
 import { AstralPortalModal } from './AstralPortalModal';
 import { ZodiacBadge } from './ZodiacBadge';
 import { ViewportPortal } from '../ui/ViewportPortal';
+import { ReportUserModal } from '../ui/ReportUserModal';
 import { AstralStoriesRail } from './AstralStoriesRail';
 import { playMessageSentSound, playIncomingChimeSound } from '../../lib/sound-effects';
 
@@ -343,6 +344,7 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
   const [profilePhotoIdx, setProfilePhotoIdx]     = useState(0);
   const [showThemeModal, setShowThemeModal]       = useState(false);
   const [showOptionsModal, setShowOptionsModal]   = useState(false);
+  const [reportTarget, setReportTarget]           = useState(null);
   const [confirmUnmatchMode, setConfirmUnmatchMode] = useState(null); // null | 'unmatch' | 'block'
   const [isUnmatching, setIsUnmatching]           = useState(false);
 
@@ -2340,6 +2342,24 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
 
                 <button
                   type="button"
+                  onClick={() => {
+                    const target = activeUser;
+                    setShowOptionsModal(false);
+                    setReportTarget({
+                      targetType: 'user',
+                      targetId: target.id,
+                      targetUserId: target.id,
+                      targetLabel: target.name || 'Usuario'
+                    });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl bg-amber-950/30 hover:bg-amber-900/40 text-xs text-amber-200 flex items-center gap-2.5 transition cursor-pointer"
+                >
+                  <Flag size={15} className="text-amber-400" />
+                  <span>Reportar usuario</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setConfirmUnmatchMode('block')}
                   className="w-full px-3 py-2.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-xs text-rose-300 font-semibold flex items-center gap-2.5 transition cursor-pointer"
                 >
@@ -2393,6 +2413,21 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
             onClose={() => setShowOraculoModal(false)}
           />
         </AstralPortalModal>
+
+        {/* 9. MODAL DE REPORTE DE SEGURIDAD */}
+        <ReportUserModal
+          isOpen={Boolean(reportTarget)}
+          onClose={() => setReportTarget(null)}
+          targetType={reportTarget?.targetType || 'user'}
+          targetId={reportTarget?.targetId}
+          targetUserId={reportTarget?.targetUserId}
+          targetLabel={reportTarget?.targetLabel}
+          onReported={({ blocked }) => {
+            if (blocked) {
+              handleUnmatchOrBlock(true);
+            }
+          }}
+        />
       </div>
     );
   }

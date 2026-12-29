@@ -223,6 +223,26 @@ export async function ensureDatabaseSchema(db) {
       sent_count INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
+
+    // 10d. Reportes de seguridad y bloqueos entre usuarios
+    `CREATE TABLE IF NOT EXISTS user_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reporter_id TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      target_user_id TEXT,
+      reason TEXT NOT NULL,
+      details TEXT,
+      status TEXT DEFAULT 'pending',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS user_blocks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      blocker_id TEXT NOT NULL,
+      blocked_id TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(blocker_id, blocked_id)
+    )`,
     "CREATE INDEX IF NOT EXISTS idx_messages_participants ON messages(sender_id, receiver_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_resonances_users ON resonances(user_a_id, user_b_id)",
     "CREATE INDEX IF NOT EXISTS idx_interactions_user_target ON interactions(user_id, target_id)",
@@ -232,7 +252,9 @@ export async function ensureDatabaseSchema(db) {
     "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_feed_bookmarks_user ON feed_bookmarks(user_id, post_id)",
     "CREATE INDEX IF NOT EXISTS idx_feed_comment_reactions ON feed_comment_reactions(comment_id, user_id)",
-    "CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC)"
+    "CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_user_reports_status ON user_reports(status, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_user_blocks_pair ON user_blocks(blocker_id, blocked_id)"
   ];
 
   for (const sql of statements) {

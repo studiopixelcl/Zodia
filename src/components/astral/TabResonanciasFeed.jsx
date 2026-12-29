@@ -4,13 +4,14 @@ import {
   Sparkles, Heart, Compass, Send, MessageCircle, Image as ImageIcon,
   Share2, Filter, RotateCcw, Check, Plus, Loader2, Camera, X, Trash2,
   Maximize2, BarChart2, Music, Disc, MoreHorizontal, Bookmark, Edit3,
-  EyeOff, User, ShieldCheck, MapPin, ChevronLeft, ChevronRight, Smile, Search
+  EyeOff, User, ShieldCheck, MapPin, ChevronLeft, ChevronRight, Smile, Search, Flag
 } from 'lucide-react';
 import { FeedPostSkeleton } from '../ui/CosmicSkeleton';
 import { ZodiacBadge } from './ZodiacBadge';
 import { AstralPortalModal } from './AstralPortalModal';
 import { AstralSynastryModal } from './AstralSynastryModal';
 import { ViewportPortal } from '../ui/ViewportPortal';
+import { ReportUserModal } from '../ui/ReportUserModal';
 import { apiFetch } from '../../lib/api';
 import { readSwrCache, writeSwrCache } from '../../lib/swr-cache';
 import { resolveAstralImage, extractRealPhotos } from '../../lib/astral-avatar';
@@ -140,6 +141,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
 
   // Menú de opciones (•••) de publicación y confirmación de borrado
   const [menuPost, setMenuPost] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
   const [postToDelete, setPostToDelete] = useState(null);
   const [isDeletingPost, setIsDeletingPost] = useState(false);
 
@@ -1888,6 +1890,24 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
                   <EyeOff size={14} className="text-rose-400" />
                   <span>Ocultar esta publicación</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = menuPost;
+                    setMenuPost(null);
+                    setReportTarget({
+                      targetType: 'post',
+                      targetId: target.id,
+                      targetUserId: target.user_id,
+                      targetLabel: `Publicación de ${target.author_name || 'Sintonizador'}`
+                    });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-xs text-rose-300 font-semibold flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Flag size={14} className="text-rose-400" />
+                  <span>Reportar publicación</span>
+                </button>
               </div>
             )}
           </>
@@ -2184,6 +2204,23 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
           </button>
         </div>
       </AstralPortalModal>
+
+      {/* Modal de reporte de publicación / usuario */}
+      <ReportUserModal
+        isOpen={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        targetType={reportTarget?.targetType || 'post'}
+        targetId={reportTarget?.targetId}
+        targetUserId={reportTarget?.targetUserId}
+        targetLabel={reportTarget?.targetLabel}
+        onReported={({ targetId, targetUserId, blocked }) => {
+          if (blocked && targetUserId) {
+            setPosts((prev) => prev.filter((p) => p.user_id !== targetUserId));
+          } else if (targetId) {
+            hidePost(targetId);
+          }
+        }}
+      />
     </div>
   );
 }
