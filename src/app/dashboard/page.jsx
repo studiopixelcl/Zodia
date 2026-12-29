@@ -1,22 +1,65 @@
 "use client";
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { LogOut, Bell, Flame, Headphones, Radio, Sparkles, WifiOff } from 'lucide-react';
 
-import { TabEspejo }   from '../../components/astral/TabEspejo';
-import { TabEter }     from '../../components/astral/TabEter';
-import { TabOraculo }  from '../../components/astral/TabOraculo';
-import { TabVinculos } from '../../components/astral/TabVinculos';
-import { TabJuegos }   from '../../components/astral/TabJuegos';
-import { TabResonanciasFeed } from '../../components/astral/TabResonanciasFeed';
 import { BottomNav }   from '../../components/astral/BottomNav';
 import { PWAInstallPrompt } from '../../components/ui/PWAInstallPrompt';
 import { NotificationManager } from '../../components/ui/NotificationManager';
 import { NotificationCenterDrawer } from '../../components/ui/NotificationCenterDrawer';
 import { AppStarfieldBackground } from '../../components/ui/AppStarfieldBackground';
 import { CosmicStreakModal } from '../../components/astral/CosmicStreakModal';
+import { FeedPostSkeleton, ListRowSkeleton } from '../../components/ui/CosmicSkeleton';
 import ZodiaLogo from '../../components/ui/ZodiaLogo';
+
+const TabLoadingFallback = ({ variant = 'default' }) => (
+  <div className="px-3 sm:px-4 pt-2 space-y-3">
+    {variant === 'feed' ? (
+      <>
+        <FeedPostSkeleton />
+        <FeedPostSkeleton />
+      </>
+    ) : variant === 'list' ? (
+      <>
+        <ListRowSkeleton />
+        <ListRowSkeleton />
+        <ListRowSkeleton />
+      </>
+    ) : (
+      <div className="rounded-3xl border border-white/10 bg-[#0b1020]/50 p-10 flex flex-col items-center justify-center gap-3">
+        <div className="w-8 h-8 border-2 border-cyan-500/25 border-t-cyan-400 rounded-full animate-spin" />
+        <span className="text-[11px] uppercase tracking-[0.25em] text-cyan-300/70">Cargando módulo...</span>
+      </div>
+    )}
+  </div>
+);
+
+const TabEspejo = dynamic(() => import('../../components/astral/TabEspejo').then((m) => m.TabEspejo), {
+  ssr: false,
+  loading: () => <TabLoadingFallback />,
+});
+const TabEter = dynamic(() => import('../../components/astral/TabEter').then((m) => m.TabEter), {
+  ssr: false,
+  loading: () => <TabLoadingFallback />,
+});
+const TabOraculo = dynamic(() => import('../../components/astral/TabOraculo').then((m) => m.TabOraculo), {
+  ssr: false,
+  loading: () => <TabLoadingFallback />,
+});
+const TabVinculos = dynamic(() => import('../../components/astral/TabVinculos').then((m) => m.TabVinculos), {
+  ssr: false,
+  loading: () => <TabLoadingFallback variant="list" />,
+});
+const TabJuegos = dynamic(() => import('../../components/astral/TabJuegos').then((m) => m.TabJuegos), {
+  ssr: false,
+  loading: () => <TabLoadingFallback />,
+});
+const TabResonanciasFeed = dynamic(() => import('../../components/astral/TabResonanciasFeed').then((m) => m.TabResonanciasFeed), {
+  ssr: false,
+  loading: () => <TabLoadingFallback variant="feed" />,
+});
 import { apiFetch } from '../../lib/api';
 import { writeSwrCache, readSwrCache } from '../../lib/swr-cache';
 import { calculateAstralProfile, getZodiacSymbol } from '../../lib/astrology';
@@ -47,6 +90,8 @@ export default function Dashboard() {
   const [avatarSrc,      setAvatarSrc]      = useState(null);
   // La pantalla principal predeterminada al ingresar o actualizar es siempre el Perfil ('espejo')
   const [activeTab,      setActiveTab]      = useState('espejo');
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   const [selectedUserId, setSelectedUserId] = useState(null);
 
   // Estados de Notificaciones Cósmicas In-App y Mensajes No Leídos
@@ -87,7 +132,9 @@ export default function Dashboard() {
   // ── Sincronización ligera de mensajes no leídos para el badge de Matches ─────
   useEffect(() => {
     const syncUnreadChats = async () => {
+      // Evita duplicar peticiones mientras TabVinculos ya sondea en vivo o la pestaña está oculta
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (activeTabRef.current === 'vinculos') return;
       try {
         const res = await apiFetch('/api/vinculos');
         if (res.ok) {
@@ -113,8 +160,8 @@ export default function Dashboard() {
           if (Array.isArray(d)) writeSwrCache('eter_deck_Todos_Todos_Todos_0_Todos_Todos', d);
         }).catch(() => {});
       }
-    }, 900);
-    const timer = setInterval(syncUnreadChats, 15000);
+    }, 1200);
+    const timer = setInterval(syncUnreadChats, 25000);
     return () => {
       clearTimeout(prefetchTimer);
       clearInterval(timer);

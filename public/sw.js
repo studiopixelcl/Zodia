@@ -1,5 +1,5 @@
 // Service Worker Cósmico de Zodia para Web Push Notifications y PWA Offline
-const CACHE_NAME = 'zodia-cache-v23';
+const CACHE_NAME = 'zodia-cache-v24';
 const STATIC_ASSETS = [
   '/zodia/manifest.json',
   '/zodia/assets/logo.png',

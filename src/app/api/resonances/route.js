@@ -4,6 +4,7 @@ import { getDB } from '../../../lib/cloudflare';
 import { calculateResonance } from '../../../lib/astrology';
 import { extractRealPhotos, getAstralAvatarDataUri } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
+import { getBlockedUserIds } from '../../../lib/blocks';
 
 export const runtime = 'edge';
 
@@ -67,6 +68,7 @@ export async function GET(request) {
       `).bind(activeMyId, rawMyId, activeMyId, rawMyId, activeMyId, rawMyId).all().catch(() => ({ results: [] }));
 
       matchedIds = new Set((matchesRows?.results || []).map(r => r.other_id).filter(Boolean));
+      const blockedIds = await getBlockedUserIds(db, activeMyId, rawMyId);
 
       // 1.6 Obtener mis interacciones previas (like, superlike, pass) y los likes/superlikes recibidos
       const mySwipesRows = await db.prepare(`
@@ -86,7 +88,7 @@ export async function GET(request) {
       `).bind(activeMyId, rawMyId).all().catch(() => ({ results: [] }));
 
       for (const row of (incomingRows?.results || [])) {
-        if (row.user_id && !matchedIds.has(row.user_id)) {
+        if (row.user_id && !matchedIds.has(row.user_id) && !blockedIds.has(row.user_id)) {
           const prev = incomingLikesMap.get(row.user_id);
           if (!prev || row.type === 'superlike') {
             incomingLikesMap.set(row.user_id, row.type);
@@ -134,7 +136,7 @@ export async function GET(request) {
 
       othersList = (dbOthers.results || [])
         .filter(o => {
-          if (matchedIds.has(o.user_id)) return false;
+          if (matchedIds.has(o.user_id) || blockedIds.has(o.user_id)) return false;
           if (mode === 'likes') return incomingLikesMap.has(o.user_id);
           if (mode === 'deck') return !mySwipesMap.has(o.user_id);
           return true; // 'radar': muestra la comunidad no-matcheada completa

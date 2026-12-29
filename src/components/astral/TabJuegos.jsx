@@ -140,7 +140,7 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
                       }}
                     />
                   ) : (
-                    <img src={getZodiacIcon(heroSign)} alt="" className="w-10 h-10 object-contain" />
+                    <img src={getZodiacIcon(heroSign)} alt="" loading="lazy" decoding="async" className="w-10 h-10 object-contain" />
                   )}
                 </div>
                 <div className="absolute -bottom-1 -right-1 px-1.5 py-[1px] rounded-md bg-cyan-400 text-black text-[9px] font-black font-mono shadow">

@@ -28,6 +28,8 @@ export const ZodiacBadge = ({ sign, size = "md", className = "", zoom = 1.35 }) 
         <img
           src={iconPath}
           alt=""
+          loading="lazy"
+          decoding="async"
           onError={() => setImgError(true)}
           style={{ transform: `scale(${zoom})` }}
           className="w-full h-full object-cover rounded-full group-hover/badge:scale-[1.5] transition-transform duration-300"

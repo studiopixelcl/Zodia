@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Bell, BellRing, Sparkles, Heart, MessageCircle, X, Flame } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { ViewportPortal } from './ViewportPortal';
+import { showAppToast } from './ToastProvider';
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || 'BLyCUhTrXFc6wgy8nbDf6yfIzJzv0dcnYMqZvOUchXYn77SbXIPZrtWi8mXOwwirZs3euEGo-IL1mSZzsrikEVA';
 
@@ -99,7 +100,7 @@ export const NotificationManager = ({ onNavigateToChat, onNavigate, onNotificati
     };
 
     checkNotifications();
-    const interval = setInterval(checkNotifications, 8000);
+    const interval = setInterval(checkNotifications, 15000);
     return () => {
       clearInterval(interval);
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
@@ -109,7 +110,7 @@ export const NotificationManager = ({ onNavigateToChat, onNavigate, onNotificati
   // 4. Solicitar permiso y registrar suscripción Web Push
   const handleEnableNotifications = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      alert('Tu navegador no soporta notificaciones Web Push.');
+      showAppToast('Tu navegador no soporta notificaciones Web Push.', 'warning');
       return;
     }
 

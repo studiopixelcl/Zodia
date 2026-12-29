@@ -91,6 +91,9 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [hasMorePosts, setHasMorePosts] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // Navegación principal simplificada: 'para_ti' | 'afines' | 'guardados' | 'mios'
   const [activeFeedTab, setActiveFeedTab] = useState('para_ti');
@@ -223,6 +226,8 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
         const loadedPosts = Array.isArray(data.posts) ? data.posts : [];
         writeSwrCache('feed_posts_all', loadedPosts);
         setPosts(loadedPosts);
+        setHasMorePosts(Boolean(data.hasMore));
+        setNextCursor(data.nextCursor || null);
         // Sincronizar guardados reales desde D1 si existen
         const cloudSaved = loadedPosts.filter(p => p.is_bookmarked).map(p => p.id);
         if (cloudSaved.length > 0) {
@@ -240,6 +245,28 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const loadMorePosts = async () => {
+    if (!hasMorePosts || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await apiFetch(`/api/feed?before=${encodeURIComponent(nextCursor)}&limit=40`);
+      if (res.ok) {
+        const data = await res.json();
+        const extra = Array.isArray(data.posts) ? data.posts : [];
+        setPosts(prev => {
+          const existingIds = new Set(prev.map(p => p.id));
+          return [...prev, ...extra.filter(p => !existingIds.has(p.id))];
+        });
+        setHasMorePosts(Boolean(data.hasMore));
+        setNextCursor(data.nextCursor || null);
+      }
+    } catch {
+      showToast('No se pudieron cargar más publicaciones', 'error');
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -1174,6 +1201,8 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
                     <img
                       src={resolveAstralImage(post, 'avatar')}
                       alt={post.author_name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-10 h-10 rounded-full object-cover border border-cyan-400/45 shrink-0 group-hover:border-cyan-300 transition"
                     />
                     <div className="min-w-0">
@@ -1304,6 +1333,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
                       alt="Foto de publicación"
                       className="w-full h-full object-cover max-h-[390px] group-hover:opacity-95 transition"
                       loading="lazy"
+                      decoding="async"
                     />
                   </div>
                 )}
@@ -1525,6 +1555,25 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
               </article>
             );
           })}
+          {hasMorePosts && activeFeedTab === 'para_ti' && !searchQuery.trim() && (
+            <div className="pt-1 pb-2 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={loadMorePosts}
+                className="px-5 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-cyan-200 flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Cargando...</span>
+                  </>
+                ) : (
+                  <span>Cargar más publicaciones</span>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

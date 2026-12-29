@@ -4,6 +4,7 @@ import { getDB, getR2Bucket } from '../../../lib/cloudflare';
 import { resolveAstralImage, isPlaceholderImageUrl } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
+import { getBlockedUserIds } from '../../../lib/blocks';
 
 export const runtime = 'edge';
 
@@ -32,6 +33,9 @@ export async function GET(request) {
   const searchQuery = searchParams.get('q')?.trim().toLowerCase() || '';
   const savedOnly = searchParams.get('saved') === '1';
   const postIdFilter = searchParams.get('postId')?.trim() || '';
+  const beforeCursor = searchParams.get('before')?.trim() || '';
+  const rawLimit = parseInt(searchParams.get('limit') || '40', 10);
+  const pageLimit = Number.isFinite(rawLimit) ? Math.min(60, Math.max(1, rawLimit)) : 40;
 
   const db = await getDB();
   const rawId = resolveUserId(token);
@@ -53,6 +57,7 @@ export async function GET(request) {
   try {
     await ensureDatabaseSchema(db);
     const myId = (await resolveCanonicalUserId(db, token)) || rawId;
+    const blockedIds = await getBlockedUserIds(db, myId, rawId);
 
     let query = `
       SELECT
@@ -63,29 +68,31 @@ export async function GET(request) {
         COALESCE(ap.sign, p.author_sign, 'Cosmos') AS live_sign,
         COALESCE(ap.element, p.author_element, 'Éter') AS live_element,
         ap.photos AS live_photos,
-        COALESCE(ap.is_verified, 0) AS profile_verified,
-        (SELECT COUNT(*) FROM feed_comments c WHERE c.post_id = p.id) AS commentsCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'resonate') AS resonateCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'fire') AS fireCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'love') AS loveCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'cosmos') AS cosmosCount,
-        (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'laugh') AS laughCount,
-        (SELECT COUNT(*) FROM feed_bookmarks b WHERE b.post_id = p.id AND b.user_id IN (?, ?)) AS isBookmarked,
-        (SELECT GROUP_CONCAT(r.type) FROM feed_reactions r WHERE r.post_id = p.id AND r.user_id IN (?, ?)) AS myReactions
+        COALESCE(ap.is_verified, 0) AS profile_verified
       FROM feed_posts p
       LEFT JOIN users u ON u.id = p.user_id
       LEFT JOIN astral_profiles ap ON ap.user_id = p.user_id
     `;
 
-    const binds = [myId, rawId, myId, rawId];
+    const binds = [];
     const whereClauses = [
       "p.user_id NOT LIKE 'candidate_%'",
       "p.user_id != 'zodia_bot'"
     ];
 
+    if (blockedIds.size > 0) {
+      const blockedList = Array.from(blockedIds);
+      whereClauses.push(`p.user_id NOT IN (${blockedList.map(() => '?').join(',')})`);
+      binds.push(...blockedList);
+    }
+
     if (postIdFilter) {
       whereClauses.push(`p.id = ?`);
       binds.push(postIdFilter);
+    }
+    if (beforeCursor) {
+      whereClauses.push(`p.created_at < ?`);
+      binds.push(beforeCursor);
     }
     if (vibeFilter !== 'todos') {
       whereClauses.push(`LOWER(p.vibe_tag) LIKE ?`);
@@ -112,11 +119,72 @@ export async function GET(request) {
       query += ` WHERE ${whereClauses.join(' AND ')}`;
     }
 
-    query += ` ORDER BY p.created_at DESC LIMIT 60`;
+    query += ` ORDER BY p.created_at DESC LIMIT ?`;
+    binds.push(pageLimit + 1);
 
     const { results } = await db.prepare(query).bind(...binds).all();
+    const rawRows = results || [];
+    const hasMore = rawRows.length > pageLimit;
+    const rows = hasMore ? rawRows.slice(0, pageLimit) : rawRows;
 
-    const posts = (results || []).map(row => {
+    // Consultas agregadas en lote (evita 8 subconsultas correlacionadas por fila)
+    const reactionsByPost = new Map();
+    const myReactionsByPost = new Map();
+    const commentsByPost = new Map();
+    const bookmarkedSet = new Set();
+
+    if (rows.length > 0) {
+      const postIds = rows.map(r => r.id);
+      const ph = postIds.map(() => '?').join(',');
+
+      const [reactRes, myReactRes, commentRes, bookmarkRes] = await Promise.all([
+        db.prepare(`
+          SELECT post_id, type, COUNT(*) AS cnt
+          FROM feed_reactions
+          WHERE post_id IN (${ph})
+          GROUP BY post_id, type
+        `).bind(...postIds).all().catch(() => ({ results: [] })),
+        db.prepare(`
+          SELECT post_id, type
+          FROM feed_reactions
+          WHERE post_id IN (${ph}) AND user_id IN (?, ?)
+        `).bind(...postIds, myId, rawId).all().catch(() => ({ results: [] })),
+        db.prepare(`
+          SELECT post_id, COUNT(*) AS cnt
+          FROM feed_comments
+          WHERE post_id IN (${ph})
+          GROUP BY post_id
+        `).bind(...postIds).all().catch(() => ({ results: [] })),
+        db.prepare(`
+          SELECT post_id
+          FROM feed_bookmarks
+          WHERE post_id IN (${ph}) AND user_id IN (?, ?)
+        `).bind(...postIds, myId, rawId).all().catch(() => ({ results: [] }))
+      ]);
+
+      for (const r of (reactRes?.results || [])) {
+        if (!reactionsByPost.has(r.post_id)) {
+          reactionsByPost.set(r.post_id, { resonate: 0, fire: 0, love: 0, cosmos: 0, laugh: 0 });
+        }
+        const entry = reactionsByPost.get(r.post_id);
+        if (r.type in entry) entry[r.type] = Number(r.cnt || 0);
+      }
+
+      for (const r of (myReactRes?.results || [])) {
+        if (!myReactionsByPost.has(r.post_id)) myReactionsByPost.set(r.post_id, new Set());
+        myReactionsByPost.get(r.post_id).add(r.type);
+      }
+
+      for (const c of (commentRes?.results || [])) {
+        commentsByPost.set(c.post_id, Number(c.cnt || 0));
+      }
+
+      for (const b of (bookmarkRes?.results || [])) {
+        bookmarkedSet.add(b.post_id);
+      }
+    }
+
+    const posts = rows.map(row => {
       let poll = null;
       if (row.poll_data) {
         try {
@@ -142,9 +210,10 @@ export async function GET(request) {
         element: row.live_element
       }, 'avatar');
 
-      const uniqueMyReactions = row.myReactions
-        ? Array.from(new Set(row.myReactions.split(',').filter(Boolean)))
+      const uniqueMyReactions = myReactionsByPost.has(row.id)
+        ? Array.from(myReactionsByPost.get(row.id))
         : [];
+      const rx = reactionsByPost.get(row.id) || { resonate: 0, fire: 0, love: 0, cosmos: 0, laugh: 0 };
 
       return {
         id: row.id,
@@ -161,20 +230,15 @@ export async function GET(request) {
         poll,
         music_track,
         created_at: row.created_at,
-        commentsCount: row.commentsCount || 0,
-        reactions: {
-          resonate: row.resonateCount || 0,
-          fire: row.fireCount || 0,
-          love: row.loveCount || 0,
-          cosmos: row.cosmosCount || 0,
-          laugh: row.laughCount || 0
-        },
+        commentsCount: commentsByPost.get(row.id) || 0,
+        reactions: rx,
         userReactions: uniqueMyReactions,
-        is_bookmarked: Boolean(row.isBookmarked)
+        is_bookmarked: bookmarkedSet.has(row.id)
       };
     });
 
-    return NextResponse.json({ posts });
+    const nextCursor = hasMore && rows.length > 0 ? rows[rows.length - 1].created_at : null;
+    return NextResponse.json({ posts, hasMore, nextCursor });
   } catch (err) {
     console.error("Error obteniendo publicaciones del feed:", err);
     return NextResponse.json({ posts: [] });
@@ -603,7 +667,7 @@ export async function POST(request) {
         if (r2Key) {
           const bucket = await getR2Bucket();
           if (bucket) {
-            await bucket.delete(r2Key).catch(() => {});
+            await bucket.delete(r2Key).catch(() => { });
           }
         }
 

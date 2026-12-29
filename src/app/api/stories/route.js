@@ -3,6 +3,7 @@ import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib
 import { getDB, getR2Bucket } from '../../../lib/cloudflare';
 import { resolveAstralImage, isPlaceholderImageUrl } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
+import { getBlockedUserIds } from '../../../lib/blocks';
 
 export const runtime = 'edge';
 
@@ -57,6 +58,7 @@ export async function GET(request) {
   try {
     await ensureDatabaseSchema(db);
     const myId = token ? ((await resolveCanonicalUserId(db, token)) || rawId) : null;
+    const blockedIds = myId ? await getBlockedUserIds(db, myId, rawId) : new Set();
 
     // Traer historias recientes junto con los datos vivos del perfil del autor
     const { results } = await db.prepare(`
@@ -82,6 +84,7 @@ export async function GET(request) {
     const userMap = new Map();
 
     for (const s of rows) {
+      if (blockedIds.has(s.user_id)) continue;
       const expMs = parseUtcMs(s.expires_at);
       if (expMs > 0 && expMs <= nowMs) {
         expiredIds.push(s.id);

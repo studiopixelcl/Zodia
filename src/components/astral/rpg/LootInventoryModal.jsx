@@ -15,6 +15,7 @@ import {
 } from './rpg-data';
 import { calculateHeroTotalStats, getItemEffectiveStats } from './rpg-engine';
 import { playLootChestSound, playBattleShieldSound } from '../../../lib/sound-effects';
+import { showAppToast } from '../../ui/ToastProvider';
 
 export function LootInventoryModal({ isOpen, onClose, hero, onUpdateHero, onOpenForge, isInline = false }) {
   const [mounted, setMounted] = useState(false);
@@ -125,7 +126,7 @@ export function LootInventoryModal({ isOpen, onClose, hero, onUpdateHero, onOpen
   const handleOpenChest = () => {
     const cost = 80;
     if ((hero.polvoEstelar || 0) < cost) {
-      alert('Necesitas al menos 80 de Polvo Estelar para invocar un Cofre Astral.');
+      showAppToast('Necesitas al menos 80 de Polvo Estelar para invocar un Cofre Astral.', 'warning');
       return;
     }
 

@@ -3,6 +3,7 @@ import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib
 import { getDB, getR2Bucket } from '../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
+import { isPairBlocked } from '../../../lib/blocks';
 
 export const runtime = 'edge';
 
@@ -171,6 +172,15 @@ export async function GET(request) {
 
     if (otherUser?.id) otherCanonicalId = otherUser.id;
 
+    // Verificar si existe un bloqueo bidireccional entre ambos usuarios
+    if (await isPairBlocked(db, myId, otherCanonicalId, myRawId, withUserId)) {
+      return NextResponse.json(
+        hasAfterId
+          ? { messages: [], readUpToId: 0, recentSync: [], minRecentId: 0, hasAnyMessages: false, blocked: true }
+          : []
+      );
+    }
+
     // Marcar como leídos los mensajes recibidos del remitente
     await db.prepare(`
       UPDATE messages 
@@ -290,6 +300,10 @@ export async function POST(request) {
 
       if (targetUser?.id) {
         actualReceiverId = targetUser.id;
+      }
+
+      if (await isPairBlocked(db, myId, actualReceiverId, resolveUserId(token), receiverId)) {
+        return NextResponse.json({ error: "No es posible enviar mensajes a este usuario." }, { status: 403 });
       }
     } catch (e) {
       console.warn('[POST /api/messages] Resolver targetUser warning:', e.message);

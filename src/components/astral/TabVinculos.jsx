@@ -487,7 +487,7 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
       setLoadingList(false);
     }
     fetchVinculos();
-    const interval = setInterval(fetchVinculos, 8000);
+    const interval = setInterval(fetchVinculos, 15000);
     return () => clearInterval(interval);
   }, []);
 
@@ -672,7 +672,7 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
 
     const interval = setInterval(() => {
       fetchMessages(activeUser.id, true);
-    }, 2500);
+    }, 4000);
 
     const handleFocusOrVisible = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -1565,6 +1565,7 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
                               }}
                               className="rounded-xl max-h-60 w-auto object-cover cursor-pointer border border-white/15 hover:opacity-95 transition"
                               loading="lazy"
+                              decoding="async"
                             />
                             {imageData.caption && (
                               <p className="text-xs leading-relaxed whitespace-pre-wrap font-light">
@@ -2561,6 +2562,8 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
                         <img
                           src={resolveAstralImage(u, 'avatar')}
                           alt={u.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover object-[center_18%]"
                         />
                       </div>

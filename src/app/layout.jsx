@@ -52,8 +52,8 @@ export const metadata = {
     images: [
       {
         url: 'https://zodia.studiopixel.cl/zodia/assets/og-banner.png',
-        width: 1920,
-        height: 1080,
+        width: 1200,
+        height: 675,
         type: 'image/png',
         alt: 'Zodia | Astrología & Compatibilidad Consciente',
       },
@@ -77,8 +77,8 @@ export default function RootLayout({ children }) {
         <meta property="og:image" content="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
         <meta property="og:image:secure_url" content="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
         <meta property="og:image:type" content="image/png" />
-        <meta property="og:image:width" content="1920" />
-        <meta property="og:image:height" content="1080" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="675" />
         <link rel="image_src" href="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
       </head>
       <body>

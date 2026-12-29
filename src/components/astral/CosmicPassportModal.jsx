@@ -11,10 +11,10 @@ import { ViewportPortal } from '../ui/ViewportPortal';
 import { triggerHaptic, playMatchCelebrationSound } from '../../lib/sound-effects';
 
 export function CosmicPassportModal({ isOpen, onClose, profile, user }) {
-  if (!isOpen) return null;
-
   const [copied, setCopied] = useState(false);
   const cardRef = useRef(null);
+
+  if (!isOpen) return null;
 
   const userName = profile?.user_name || user?.name || 'Sintonizador Cósmico';
   const userSign = profile?.sign || 'Aries';

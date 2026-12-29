@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { cropAndExportImage } from '../../lib/media-processor';
 import { ViewportPortal } from './ViewportPortal';
+import { showAppToast } from './ToastProvider';
 
 /**
  * Modal Interactivo de Recorte Cósmico para Fotografías
@@ -195,7 +196,7 @@ export function MediaCropperModal({
       onClose();
     } catch (err) {
       console.error('Error al recortar:', err);
-      alert('Hubo un error al procesar el recorte. Por favor intenta de nuevo.');
+      showAppToast('Hubo un error al procesar el recorte. Por favor intenta de nuevo.', 'error');
     } finally {
       setIsProcessing(false);
     }

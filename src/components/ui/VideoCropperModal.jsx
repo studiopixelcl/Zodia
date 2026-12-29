@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { trimAndOptimizeVideo } from '../../lib/media-processor';
 import { ViewportPortal } from './ViewportPortal';
+import { showAppToast } from './ToastProvider';
 
 /**
  * Modal Interactivo para Selección de Rango (5.0s) y Encuadre de Video
@@ -97,7 +98,7 @@ export function VideoCropperModal({
       onClose();
     } catch (err) {
       console.error('Error al recortar video:', err);
-      alert(err.message || 'Error al procesar el mini video.');
+      showAppToast(err.message || 'Error al procesar el mini video.', 'error');
     } finally {
       setIsProcessing(false);
     }

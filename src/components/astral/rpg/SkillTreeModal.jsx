@@ -14,6 +14,7 @@ import {
   getZodiacIcon 
 } from './rpg-data';
 import { playBattleShieldSound, playBattleCritSound } from '../../../lib/sound-effects';
+import { showAppToast } from '../../ui/ToastProvider';
 
 export function SkillTreeModal({ isOpen, onClose, hero, onUpdateHero, isInline = false }) {
   const [mounted, setMounted] = useState(false);
@@ -99,7 +100,7 @@ export function SkillTreeModal({ isOpen, onClose, hero, onUpdateHero, isInline =
     let currentIds = [...(hero.equippedSkills || equippedList.map(s => s.id))];
     if (currentIds.length <= 1) {
       // Debe conservar al menos 1 habilidad activa
-      alert('Debes mantener al menos una habilidad activa equipada para el combate.');
+      showAppToast('Debes mantener al menos una habilidad activa equipada para el combate.', 'warning');
       return;
     }
 

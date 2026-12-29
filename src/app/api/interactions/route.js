@@ -3,6 +3,7 @@ import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib
 import { getDB } from '../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
+import { getBlockedUserIds, isPairBlocked } from '../../../lib/blocks';
 
 export const runtime = 'edge';
 
@@ -67,6 +68,7 @@ export async function GET(request) {
     `).bind(myId, myRawId, myId, myRawId, myId, myRawId).all();
 
     const matchedIds = new Set((dbMatches.results || []).map(m => m.match_id).filter(Boolean));
+    const blockedIds = await getBlockedUserIds(db, myId, myRawId);
 
     // Contar cuántos sintonizadores reales nos dieron Like o Superlike y aún no son Match
     const incomingRows = await db.prepare(`
@@ -79,7 +81,7 @@ export async function GET(request) {
         AND COALESCE(u.status, 'active') = 'active'
     `).bind(myId, myRawId, myId, myRawId).all().catch(() => ({ results: [] }));
 
-    const pendingIncoming = (incomingRows.results || []).filter(r => !matchedIds.has(r.user_id));
+    const pendingIncoming = (incomingRows.results || []).filter(r => !matchedIds.has(r.user_id) && !blockedIds.has(r.user_id));
 
     return NextResponse.json({
       swipedIds,
@@ -129,6 +131,10 @@ export async function POST(request) {
 
   if (actualTargetId === myId || actualTargetId === myRawId) {
     return NextResponse.json({ error: "No puedes interactuar con tu propio perfil." }, { status: 400 });
+  }
+
+  if (db && await isPairBlocked(db, myId, actualTargetId, myRawId, targetUserId)) {
+    return NextResponse.json({ error: "Interacción no disponible para este perfil." }, { status: 403 });
   }
 
   let isMatch = false;

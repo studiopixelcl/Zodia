@@ -25,6 +25,7 @@ import { compressImage, trimAndOptimizeVideo } from '../../lib/media-processor';
 import { resolveAstralImage, isPlaceholderImageUrl } from '../../lib/astral-avatar';
 import { AstralPortalModal } from './AstralPortalModal';
 import { ViewportPortal } from '../ui/ViewportPortal';
+import { showAppToast } from '../ui/ToastProvider';
 import { MediaCropperModal } from '../ui/MediaCropperModal';
 import { VideoCropperModal } from '../ui/VideoCropperModal';
 import { MandalaAstral } from './MandalaAstral';
@@ -218,7 +219,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
     } catch (err) {
       console.error('Error verifying profile:', err);
       setIsVerifying(false);
-      alert('Hubo un problema al validar tu perfil estelar. Intenta de nuevo.');
+      showAppToast('Hubo un problema al validar tu perfil estelar. Intenta de nuevo.', 'error');
     }
   };
 
@@ -233,7 +234,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
     const file = e.target.files?.[0];
     if (!file) return;
     if (editPhotos.length >= 5) {
-      alert('Has alcanzado el límite máximo de 5 fotografías.');
+      showAppToast('Has alcanzado el límite máximo de 5 fotografías.', 'warning');
       return;
     }
     setCropperState({
@@ -327,7 +328,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
       setTimeout(() => setSaveSuccessMsg(null), 3000);
     } catch (err) {
       console.error('Error subiendo foto a R2:', err);
-      alert(err.message || 'Ocurrió un error al subir la fotografía a Cloudflare R2.');
+      showAppToast(err.message || 'Ocurrió un error al subir la fotografía a Cloudflare R2.', 'error');
     } finally {
       setIsProcessingMedia(false);
       setMediaProgressMsg('');
@@ -379,7 +380,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
       setTimeout(() => setSaveSuccessMsg(null), 3000);
     } catch (err) {
       console.error('Error subiendo video a R2:', err);
-      alert(err.message || 'Error al subir el video a Cloudflare R2.');
+      showAppToast(err.message || 'Error al subir el video a Cloudflare R2.', 'error');
     } finally {
       setIsProcessingMedia(false);
       setMediaProgressMsg('');
@@ -456,11 +457,11 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
           window.location.reload();
         }, 700);
       } else {
-        alert(data?.error || 'No se pudieron guardar los cambios. Intenta nuevamente.');
+        showAppToast(data?.error || 'No se pudieron guardar los cambios. Intenta nuevamente.', 'error');
       }
     } catch (err) {
       console.error('Error guardando perfil:', err);
-      alert('Ocurrió un error al guardar los cambios.');
+      showAppToast('Ocurrió un error al guardar los cambios.', 'error');
     } finally {
       setIsSaving(false);
     }

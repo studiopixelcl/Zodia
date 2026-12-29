@@ -1,55 +1,55 @@
 "use client";
-import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Sparkles, MessageCircle, ArrowRight, Heart, Star, X } from 'lucide-react';
-import { ZodiacBadge } from './ZodiacBadge';
+import React, { useEffect } from 'react';
+import { Sparkles, MessageCircle, Heart, X } from 'lucide-react';
 import { getZodiacSymbol } from '../../lib/astrology';
 import { resolveAstralImage } from '../../lib/astral-avatar';
 import { playMatchCelebrationSound } from '../../lib/sound-effects';
+import { ViewportPortal } from '../ui/ViewportPortal';
 
 export const MatchCelebrationModal = ({
   matchData, // { candidate, userProfile, userAvatar }
   onClose,
   onStartChat
 }) => {
-  const [mounted, setMounted] = useState(false);
-
   useEffect(() => {
-    setMounted(true);
+    if (!matchData?.candidate) return;
     playMatchCelebrationSound();
     // Respuesta háptica en dispositivos compatibles
     if (typeof window !== 'undefined' && window.navigator?.vibrate) {
       window.navigator.vibrate([120, 60, 180]);
     }
-  }, []);
+  }, [matchData?.candidate]);
 
-  if (!matchData?.candidate || !mounted) return null;
+  if (!matchData?.candidate) return null;
   const { candidate, userProfile, userAvatar } = matchData;
 
   const candidateSymbol = getZodiacSymbol(candidate.sign);
   const mySymbol = getZodiacSymbol(userProfile?.sign || 'Capricornio');
 
-  return createPortal(
-    <div className="fixed inset-0 z-[99999] bg-black/90 backdrop-blur-2xl flex items-center justify-center p-4 animate-fadeIn select-none" style={{ margin: 0 }}>
-      {/* Fondo de nebulosa animada */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-gradient-to-r from-cyan-500/20 via-purple-500/25 to-pink-500/20 rounded-full blur-[100px] animate-pulseGlow" />
-        <div className="absolute inset-0 bg-[radial-gradient(#06b6d4_1px,transparent_1px)] [background-size:24px_24px] opacity-20" />
-      </div>
-
-      <div className="relative w-full max-w-md bg-[#090d1c]/95 border-2 border-cyan-500/50 rounded-3xl p-6 sm:p-8 text-center space-y-6 shadow-[0_0_80px_rgba(6,182,212,0.6)] z-10">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-gray-400 hover:text-white rounded-full bg-white/5 transition"
-        >
-          <X size={18} />
-        </button>
-
-        {/* Badge Superior */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-cyan-500/20 via-purple-500/20 to-pink-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold uppercase tracking-widest shadow-inner">
-          <Sparkles size={14} className="animate-spin text-amber-400" />
-          ¡Resonancia Cósmica!
+  return (
+    <ViewportPortal>
+      <div className="safe-modal fixed inset-0 z-[99999] bg-black/85 backdrop-blur-2xl flex items-center justify-center animate-fadeIn select-none" style={{ margin: 0 }}>
+        {/* Fondo de nebulosa animada */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-gradient-to-r from-cyan-500/20 via-purple-500/25 to-pink-500/20 rounded-full blur-[100px] animate-pulseGlow" />
+          <div className="absolute inset-0 bg-[radial-gradient(#06b6d4_1px,transparent_1px)] [background-size:24px_24px] opacity-20" />
         </div>
+
+        <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#090d1c]/95 border border-cyan-500/40 rounded-3xl p-6 sm:p-8 text-center space-y-6 shadow-[0_0_80px_rgba(6,182,212,0.35)] z-10">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="absolute top-3.5 right-3.5 w-10 h-10 flex items-center justify-center text-gray-400 hover:text-white rounded-full bg-white/5 hover:bg-white/10 border border-white/10 transition cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+
+          {/* Badge Superior */}
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-cyan-500/20 via-purple-500/20 to-pink-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold uppercase tracking-widest shadow-inner">
+            <Sparkles size={14} className="text-amber-300 animate-pulse" />
+            ¡Resonancia Cósmica!
+          </div>
 
         {/* Título */}
         <div>
@@ -133,8 +133,8 @@ export const MatchCelebrationModal = ({
             Seguir Descubriendo Perfiles
           </button>
         </div>
+        </div>
       </div>
-    </div>,
-    document.body
+    </ViewportPortal>
   );
 };

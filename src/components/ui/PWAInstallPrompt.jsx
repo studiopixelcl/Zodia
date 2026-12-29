@@ -125,9 +125,11 @@ export const PWAInstallPrompt = () => {
             )}
           </button>
           <button
+            type="button"
             onClick={handleDismiss}
-            className="p-1 text-gray-400 hover:text-white transition rounded-full"
+            className="w-10 h-10 flex items-center justify-center text-gray-400 hover:text-white transition rounded-full bg-white/5 hover:bg-white/10 shrink-0 cursor-pointer"
             title="Cerrar"
+            aria-label="Cerrar aviso de instalación"
           >
             <X size={16} />
           </button>
@@ -137,13 +139,18 @@ export const PWAInstallPrompt = () => {
       {/* Modal explicativo para iOS */}
       {showIOSModal && (
         <ViewportPortal>
-        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[#0b0f19] border border-cyan-500/40 rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-[0_0_50px_rgba(6,182,212,0.4)]">
+        <div className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-xl flex items-center justify-center animate-fadeIn">
+          <div className="bg-[#0b0f19] border border-cyan-500/40 rounded-3xl p-6 max-w-sm w-full max-h-[88dvh] overflow-y-auto space-y-4 shadow-[0_0_50px_rgba(6,182,212,0.3)]">
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Smartphone size={18} className="text-cyan-400" /> Instalar en iPhone / iPad
               </h3>
-              <button onClick={() => setShowIOSModal(false)} className="text-gray-400 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setShowIOSModal(false)}
+                aria-label="Cerrar"
+                className="w-10 h-10 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition cursor-pointer"
+              >
                 <X size={18} />
               </button>
             </div>

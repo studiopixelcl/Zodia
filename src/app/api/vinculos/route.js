@@ -4,6 +4,7 @@ import { getDB } from '../../../lib/cloudflare';
 import { calculateResonance } from '../../../lib/astrology';
 import { resolveAstralImage, extractRealPhotos, getAstralAvatarDataUri } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
+import { getBlockedUserIds, isPairBlocked } from '../../../lib/blocks';
 
 export const runtime = 'edge';
 
@@ -147,6 +148,9 @@ export async function GET(request) {
         `).bind(singleUserId, singleUserId.toLowerCase()).first();
 
         if (other) {
+          if (await isPairBlocked(db, myId, other.id, myRawId, singleUserId)) {
+            return NextResponse.json({ error: "Perfil no disponible." }, { status: 403 });
+          }
           return NextResponse.json({
             user: buildEnrichedCounterpart(other, myProfile, {
               unreadCount: 0,
@@ -233,8 +237,9 @@ export async function GET(request) {
         ...Array.from(msgSummaryMap.keys())
       ]);
 
+      const blockedIds = await getBlockedUserIds(db, myId, myRawId);
       const userIds = Array.from(rawConnectedIds).filter(
-        id => id && id !== myId && id !== myRawId && !isExcludedSystemId(id)
+        id => id && id !== myId && id !== myRawId && !isExcludedSystemId(id) && !blockedIds.has(id)
       );
 
       if (userIds.length > 0) {

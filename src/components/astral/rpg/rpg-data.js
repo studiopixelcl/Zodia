@@ -2190,7 +2190,7 @@ export const ZODIAC_ICON_SLUGS = {
 
 export function getZodiacIcon(sign) {
   const slug = ZODIAC_ICON_SLUGS[sign] || 'capricornio';
-  return `/zodia/assets/zodiac/${slug}.png`;
+  return `/zodia/assets/zodiac/${slug}.webp`;
 }
 
 export function isValidImageUrl(url) {
