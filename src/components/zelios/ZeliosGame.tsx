@@ -132,6 +132,10 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [timeLeft, setTimeLeft] = useState(30);
   const [showItemBar, setShowItemBar] = useState(false);
   const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
+  const [victoryMeta, setVictoryMeta] = useState<{
+    firstWinBonus: boolean;
+    questsAdvanced: string[];
+  }>({ firstWinBonus: false, questsAdvanced: [] });
   const [showOutcomeModal, setShowOutcomeModal] = useState(false);
   const [openModal, setOpenModal] = useState<
     "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | "daily" | null
@@ -233,6 +237,97 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     setHero((prev) => initializeOrSyncDailyQuests(prev));
   }, []);
 
+  // Hidratar y fusionar progreso RPG desde Cloudflare D1 (compartido entre PC e iPhone 12)
+  useEffect(() => {
+    let active = true;
+    async function syncFromCloud() {
+      try {
+        const res = await apiFetch("/api/rpg/profile");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!active || !data?.exists || !data?.profile) return;
+        const cloud = data.profile as Record<string, unknown>;
+        setHero((prev) => {
+          const prevLevel = Number(prev.level || 1);
+          const cloudLevel = Number(cloud.level || 1);
+          const mergedCleared = Array.from(
+            new Set([
+              ...(Array.isArray(prev.zeliosClearedChapters) ? prev.zeliosClearedChapters : []),
+              ...(Array.isArray(cloud.zeliosClearedChapters) ? cloud.zeliosClearedChapters : []),
+            ])
+          );
+          const prevComps = Array.isArray(prev.zeliosCompanions) ? prev.zeliosCompanions : [];
+          const cloudComps = Array.isArray(cloud.zeliosCompanions) ? cloud.zeliosCompanions : [];
+          const compMap = new Map<string, Record<string, unknown>>();
+          for (const c of [...prevComps, ...cloudComps]) {
+            if (c && typeof c === "object" && "id" in c) {
+              const id = String((c as Record<string, unknown>).id);
+              const existing = compMap.get(id);
+              if (!existing || Number((c as Record<string, unknown>).stars || 1) >= Number(existing.stars || 1)) {
+                compMap.set(id, c as Record<string, unknown>);
+              }
+            }
+          }
+          const cloudHasMoreProgress =
+            cloudLevel > prevLevel ||
+            (cloudLevel === prevLevel && Number(cloud.exp || 0) > Number(prev.exp || 0));
+
+          const merged: Record<string, unknown> = {
+            ...prev,
+            ...(cloudHasMoreProgress
+              ? {
+                  level: cloudLevel,
+                  exp: Number(cloud.exp || 0),
+                  expNext: Number(cloud.expNext || prev.expNext || 150),
+                  polvoEstelar: Math.max(Number(prev.polvoEstelar || 0), Number(cloud.polvoEstelar || 0)),
+                  maxHouseCleared: Math.max(Number(prev.maxHouseCleared || 0), Number(cloud.maxHouseCleared || 0)),
+                }
+              : {
+                  polvoEstelar: Math.max(Number(prev.polvoEstelar || 0), Number(cloud.polvoEstelar || 0)),
+                  maxHouseCleared: Math.max(Number(prev.maxHouseCleared || 0), Number(cloud.maxHouseCleared || 0)),
+                }),
+            dailyStreak: Math.max(Number(prev.dailyStreak || 0), Number(cloud.dailyStreak || 0)),
+            lastDailyClaimDate:
+              String(cloud.lastDailyClaimDate || "") > String(prev.lastDailyClaimDate || "")
+                ? cloud.lastDailyClaimDate
+                : prev.lastDailyClaimDate,
+            lastFirstWinDate:
+              String(cloud.lastFirstWinDate || "") > String(prev.lastFirstWinDate || "")
+                ? cloud.lastFirstWinDate
+                : prev.lastFirstWinDate,
+            zeliosClearedChapters: mergedCleared,
+            ...(compMap.size > 0 ? { zeliosCompanions: Array.from(compMap.values()) } : {}),
+            ...(cloud.activeCompanionId && !prev.activeCompanionId
+              ? { activeCompanionId: cloud.activeCompanionId }
+              : {}),
+            ...(Array.isArray(cloud.dailyQuests) &&
+            cloud.dailyQuests.length > 0 &&
+            String(cloud.dailyQuestsDate || "") > String(prev.dailyQuestsDate || "")
+              ? {
+                  dailyQuests: cloud.dailyQuests,
+                  dailyQuestsDate: cloud.dailyQuestsDate,
+                  dailyMasterChestClaimed: Boolean(cloud.dailyMasterChestClaimed),
+                }
+              : {}),
+            ...(Array.isArray(cloud.inventory) &&
+            cloud.inventory.length > (Array.isArray(prev.inventory) ? prev.inventory.length : 0)
+              ? { inventory: cloud.inventory }
+              : {}),
+          };
+          const synced = initializeOrSyncDailyQuests(merged);
+          saveHeroProfile(synced as never);
+          return synced;
+        });
+      } catch {
+        // Fallback offline
+      }
+    }
+    void syncFromCloud();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const persistHero = useCallback(
     async (updatedHero: Record<string, unknown>) => {
       setHero(updatedHero);
@@ -245,16 +340,32 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           body: JSON.stringify({
             level: updatedHero.level,
             exp: updatedHero.exp,
-            exp_next: updatedHero.expNext,
-            polvo_estelar: updatedHero.polvoEstelar,
+            expNext: updatedHero.expNext,
+            polvoEstelar: updatedHero.polvoEstelar,
             sign: updatedHero.sign,
             element: updatedHero.element,
-            max_house_cleared: updatedHero.maxHouseCleared || 0,
-            pvp_rank: updatedHero.pvpRank || "Bronce",
-            equipped_weapon: (updatedHero.equipped as Record<string, unknown> | undefined)?.weapon || null,
-            equipped_armor: (updatedHero.equipped as Record<string, unknown> | undefined)?.armor || null,
-            equipped_relic: (updatedHero.equipped as Record<string, unknown> | undefined)?.relic || null,
+            maxHouseCleared: updatedHero.maxHouseCleared || 0,
+            pvpRank: updatedHero.pvpRank || "Polvo Estelar I",
+            equipped: updatedHero.equipped || {},
             inventory: updatedHero.inventory || [],
+            dailyStreak: updatedHero.dailyStreak || 0,
+            lastDailyClaimDate: updatedHero.lastDailyClaimDate || null,
+            lastFirstWinDate: updatedHero.lastFirstWinDate || null,
+            dailyQuests: updatedHero.dailyQuests || [],
+            dailyQuestsDate: updatedHero.dailyQuestsDate || null,
+            dailyMasterChestClaimed: Boolean(updatedHero.dailyMasterChestClaimed),
+            zeliosClearedChapters: updatedHero.zeliosClearedChapters || [],
+            zeliosCompanions: updatedHero.zeliosCompanions || [],
+            activeCompanionId: updatedHero.activeCompanionId || null,
+            zeliosGachaPity: updatedHero.zeliosGachaPity || 0,
+            consumables: updatedHero.consumables || {},
+            potions: updatedHero.potions ?? 0,
+            pvpPoints: updatedHero.pvpPoints ?? 0,
+            equippedSkills: updatedHero.equippedSkills || [],
+            pets: updatedHero.pets || [],
+            activePetId: updatedHero.activePetId || null,
+            maxTowerFloor: updatedHero.maxTowerFloor || 1,
+            eclipseCleared: updatedHero.eclipseCleared || [],
           }),
         });
       } catch {
@@ -483,11 +594,33 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     };
 
     // Avanzar misiones diarias compartidas con Chronicles
+    const questsAdvanced: string[] = [];
+    const prevQuests = Array.isArray(updatedHero.dailyQuests)
+      ? (updatedHero.dailyQuests as Array<{ id: string; progress?: number; completed?: boolean }>)
+      : [];
     updatedHero = recordDailyQuestProgress(updatedHero, "houses");
-    if (selectedChapter.difficulty === "Jefe" || selectedChapter.difficulty === "Élite") {
-      updatedHero = recordDailyQuestProgress(updatedHero, "tower");
+    const afterHouses = Array.isArray(updatedHero.dailyQuests)
+      ? (updatedHero.dailyQuests as Array<{ id: string; progress?: number; completed?: boolean }>)
+      : [];
+    const qHousePrev = prevQuests.find((q) => q.id === "quest_houses");
+    const qHouseNext = afterHouses.find((q) => q.id === "quest_houses");
+    if (qHouseNext && (qHouseNext.progress || 0) > (qHousePrev?.progress || 0)) {
+      questsAdvanced.push("Purificación del Templo");
     }
 
+    if (selectedChapter.difficulty === "Jefe" || selectedChapter.difficulty === "Élite") {
+      const qTowerPrev = afterHouses.find((q) => q.id === "quest_shadows_tower");
+      updatedHero = recordDailyQuestProgress(updatedHero, "tower");
+      const afterTower = Array.isArray(updatedHero.dailyQuests)
+        ? (updatedHero.dailyQuests as Array<{ id: string; progress?: number; completed?: boolean }>)
+        : [];
+      const qTowerNext = afterTower.find((q) => q.id === "quest_shadows_tower");
+      if (qTowerNext && (qTowerNext.progress || 0) > (qTowerPrev?.progress || 0)) {
+        questsAdvanced.push("Prueba de Tenacidad");
+      }
+    }
+
+    setVictoryMeta({ firstWinBonus: isFirstWinToday, questsAdvanced });
     void persistHero(updatedHero);
   }, [match, selectedChapter, rewardResult, hero, persistHero]);
 
@@ -1395,6 +1528,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               rewards={rewardResult}
               hero={hero}
               soundEnabled={soundEnabled}
+              firstWinBonusApplied={victoryMeta.firstWinBonus}
+              questsAdvanced={victoryMeta.questsAdvanced}
               onEquipItem={(item) => {
                 const eq = { ...((hero.equipped as Record<string, unknown>) || {}) };
                 const prevEquipped = eq[item.type] as Record<string, unknown> | undefined;

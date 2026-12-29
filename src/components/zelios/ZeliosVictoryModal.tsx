@@ -46,6 +46,8 @@ interface ZeliosVictoryModalProps {
   onCloseToChapters: () => void;
   nextChapterTitle?: string | null;
   onNextChapter?: () => void;
+  firstWinBonusApplied?: boolean;
+  questsAdvanced?: string[];
 }
 
 const RARITY_STYLES: Record<
@@ -129,6 +131,8 @@ export function ZeliosVictoryModal({
   onCloseToChapters,
   nextChapterTitle,
   onNextChapter,
+  firstWinBonusApplied = false,
+  questsAdvanced = [],
 }: ZeliosVictoryModalProps) {
   const drops = useMemo(
     () => (rewards.droppedItems || []) as GearItem[],
@@ -252,6 +256,23 @@ export function ZeliosVictoryModal({
               ¡Victoria Zelio!
             </h2>
             <p className="text-xs text-slate-300">{chapterTitle}</p>
+            {(firstWinBonusApplied || questsAdvanced.length > 0) && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                {firstWinBonusApplied && (
+                  <span className="rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-200">
+                    ⚡ 1ª Victoria del Día ×1.5
+                  </span>
+                )}
+                {questsAdvanced.map((q) => (
+                  <span
+                    key={q}
+                    className="rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200"
+                  >
+                    ✓ Misión: {q}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="slim-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">

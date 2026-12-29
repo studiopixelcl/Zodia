@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft, Bell, BellRing, Sparkles, Heart, MessageCircle, Flame,
-  X, CheckCheck, ChevronRight, Clock
+  X, CheckCheck, ChevronRight, Clock, Trash2
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { ViewportPortal } from './ViewportPortal';
@@ -31,6 +31,7 @@ export const NotificationCenterDrawer = ({
 }) => {
   const [filter, setFilter] = useState('all'); // 'all' | 'match' | 'message' | 'like' | 'feed'
   const [markingAll, setMarkingAll] = useState(false);
+  const [clearingRead, setClearingRead] = useState(false);
 
   // Cerrar con Escape y bloquear scroll de fondo mientras esté abierto
   useEffect(() => {
@@ -58,6 +59,28 @@ export const NotificationCenterDrawer = ({
     return true;
   });
 
+  // Agrupar notificaciones consecutivas de reacciones del muro / sintonías con mismo tipo
+  const groupedNotifications = [];
+  for (const n of filteredNotifications) {
+    const canGroup = n.type === 'feed_reaction' || n.type === 'like';
+    const prev = groupedNotifications[groupedNotifications.length - 1];
+    if (canGroup && prev && prev.isGroupCandidate && prev.type === n.type && Boolean(prev.is_read) === Boolean(n.is_read)) {
+      prev.groupedIds.push(n.id);
+      prev.groupCount += 1;
+      prev.groupedItems.push(n);
+    } else {
+      groupedNotifications.push({
+        ...n,
+        isGroupCandidate: canGroup,
+        groupedIds: [n.id],
+        groupCount: 1,
+        groupedItems: [n],
+      });
+    }
+  }
+
+  const readCount = notifications.filter(n => Boolean(n.is_read)).length;
+
   const handleMarkAllRead = async () => {
     setMarkingAll(true);
     try {
@@ -68,6 +91,26 @@ export const NotificationCenterDrawer = ({
     } finally {
       setMarkingAll(false);
     }
+  };
+
+  const handleClearRead = async () => {
+    setClearingRead(true);
+    try {
+      await apiFetch('/api/notifications?clear_read=true', { method: 'DELETE' });
+      if (onRefresh) await onRefresh();
+    } catch (err) {
+      console.warn('Error al limpiar leídas:', err);
+    } finally {
+      setClearingRead(false);
+    }
+  };
+
+  const handleDeleteOne = async (e, ids) => {
+    e.stopPropagation();
+    try {
+      await Promise.all(ids.map((id) => apiFetch(`/api/notifications?id=${id}`, { method: 'DELETE' })));
+      if (onRefresh) await onRefresh();
+    } catch {}
   };
 
   const handleNotificationClick = async (notif) => {
@@ -225,8 +268,18 @@ export const NotificationCenterDrawer = ({
               </p>
             </div>
           ) : (
-            filteredNotifications.map((n) => {
+            groupedNotifications.map((n) => {
               const isUnread = !n.is_read;
+              const isGrouped = n.groupCount > 1;
+              const displayTitle = isGrouped
+                ? n.type === 'feed_reaction'
+                  ? `${n.groupCount} reacciones en tu Muro`
+                  : `${n.groupCount} nuevas sintonías`
+                : n.title;
+              const displayBody = isGrouped
+                ? `${n.groupedItems.slice(0, 2).map((item) => item.body).join(' · ')}${n.groupCount > 2 ? ` (+${n.groupCount - 2} más)` : ''}`
+                : n.body;
+
               return (
                 <div
                   key={n.id}
@@ -243,8 +296,13 @@ export const NotificationCenterDrawer = ({
                   {/* Contenido */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1">
-                      <h5 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-cyan-300 transition">
-                        {n.title}
+                      <h5 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-cyan-300 transition flex items-center gap-1.5">
+                        <span className="truncate">{displayTitle}</span>
+                        {isGrouped && (
+                          <span className="shrink-0 rounded-full bg-cyan-500/20 border border-cyan-400/40 px-1.5 py-[1px] text-[9px] font-black text-cyan-200">
+                            ×{n.groupCount}
+                          </span>
+                        )}
                       </h5>
                       <span className="text-[10px] text-slate-400 flex items-center gap-0.5 shrink-0 font-light">
                         <Clock size={10} /> {formatRelativeTime(n.created_at)}
@@ -252,13 +310,22 @@ export const NotificationCenterDrawer = ({
                     </div>
 
                     <p className="text-[11px] sm:text-xs text-slate-300 font-light mt-0.5 leading-relaxed line-clamp-2">
-                      {n.body}
+                      {displayBody}
                     </p>
 
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-[10px] text-cyan-400 font-semibold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                         Ver detalles <ChevronRight size={11} />
                       </span>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteOne(e, n.groupedIds)}
+                        title="Eliminar notificación"
+                        aria-label="Eliminar notificación"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10 transition"
+                      >
+                        <Trash2 size={13} />
+                      </button>
                     </div>
                   </div>
 
@@ -272,12 +339,24 @@ export const NotificationCenterDrawer = ({
           )}
         </div>
 
-        {/* Pie de Drawer con botón Volver accesible con el pulgar en iPhone 12 */}
+        {/* Pie de Drawer con Limpiar Leídas y botón Volver accesible con el pulgar en iPhone 12 */}
         <div className="safe-bottom safe-x pt-2.5 border-t border-white/10 bg-[#070b18]/95 shrink-0 flex items-center justify-between gap-2">
-          <p className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
-            <Sparkles size={11} className="text-cyan-400 shrink-0" />
-            Señales en vivo de tu vibración
-          </p>
+          {readCount > 0 ? (
+            <button
+              type="button"
+              disabled={clearingRead}
+              onClick={handleClearRead}
+              className="min-h-[38px] px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-[11px] font-bold text-rose-200 flex items-center gap-1.5 shrink-0 transition disabled:opacity-50"
+            >
+              <Trash2 size={13} />
+              {clearingRead ? 'Limpiando…' : `Limpiar leídas (${readCount})`}
+            </button>
+          ) : (
+            <p className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+              <Sparkles size={11} className="text-cyan-400 shrink-0" />
+              Señales en vivo
+            </p>
+          )}
           <button
             type="button"
             onClick={onClose}

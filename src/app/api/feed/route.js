@@ -29,6 +29,9 @@ export async function GET(request) {
   const vibeFilter = searchParams.get('vibe')?.toLowerCase() || 'todos';
   const elementFilter = searchParams.get('element')?.toLowerCase() || 'todos';
   const authorFilter = searchParams.get('userId')?.trim() || '';
+  const searchQuery = searchParams.get('q')?.trim().toLowerCase() || '';
+  const savedOnly = searchParams.get('saved') === '1';
+  const postIdFilter = searchParams.get('postId')?.trim() || '';
 
   const db = await getDB();
   const rawId = resolveUserId(token);
@@ -67,18 +70,23 @@ export async function GET(request) {
         (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'love') AS loveCount,
         (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'cosmos') AS cosmosCount,
         (SELECT COUNT(*) FROM feed_reactions r WHERE r.post_id = p.id AND r.type = 'laugh') AS laughCount,
+        (SELECT COUNT(*) FROM feed_bookmarks b WHERE b.post_id = p.id AND b.user_id IN (?, ?)) AS isBookmarked,
         (SELECT GROUP_CONCAT(r.type) FROM feed_reactions r WHERE r.post_id = p.id AND r.user_id IN (?, ?)) AS myReactions
       FROM feed_posts p
       LEFT JOIN users u ON u.id = p.user_id
       LEFT JOIN astral_profiles ap ON ap.user_id = p.user_id
     `;
 
-    const binds = [myId, rawId];
+    const binds = [myId, rawId, myId, rawId];
     const whereClauses = [
       "p.user_id NOT LIKE 'candidate_%'",
       "p.user_id != 'zodia_bot'"
     ];
 
+    if (postIdFilter) {
+      whereClauses.push(`p.id = ?`);
+      binds.push(postIdFilter);
+    }
     if (vibeFilter !== 'todos') {
       whereClauses.push(`LOWER(p.vibe_tag) LIKE ?`);
       binds.push(`%${vibeFilter}%`);
@@ -90,6 +98,14 @@ export async function GET(request) {
     if (authorFilter) {
       whereClauses.push(`p.user_id = ?`);
       binds.push(authorFilter);
+    }
+    if (searchQuery) {
+      whereClauses.push(`(LOWER(COALESCE(p.content, '')) LIKE ? OR LOWER(COALESCE(u.nombre_actual, u.name, p.author_name, '')) LIKE ?)`);
+      binds.push(`%${searchQuery}%`, `%${searchQuery}%`);
+    }
+    if (savedOnly) {
+      whereClauses.push(`EXISTS (SELECT 1 FROM feed_bookmarks b WHERE b.post_id = p.id AND b.user_id IN (?, ?))`);
+      binds.push(myId, rawId);
     }
 
     if (whereClauses.length > 0) {
@@ -153,7 +169,8 @@ export async function GET(request) {
           cosmos: row.cosmosCount || 0,
           laugh: row.laughCount || 0
         },
-        userReactions: uniqueMyReactions
+        userReactions: uniqueMyReactions,
+        is_bookmarked: Boolean(row.isBookmarked)
       };
     });
 
@@ -478,13 +495,15 @@ export async function POST(request) {
             COALESCE(NULLIF(u.nombre_actual, ''), NULLIF(u.nombre_completo, ''), NULLIF(u.name, ''), c.author_name, 'Sintonizador') AS live_name,
             COALESCE(u.avatar_url, u.image, c.author_image) AS live_image,
             COALESCE(ap.sign, c.author_sign, 'Cosmos') AS live_sign,
-            ap.photos AS live_photos
+            ap.photos AS live_photos,
+            (SELECT COUNT(*) FROM feed_comment_reactions cr WHERE cr.comment_id = c.id) AS likesCount,
+            (SELECT COUNT(*) FROM feed_comment_reactions cr WHERE cr.comment_id = c.id AND cr.user_id IN (?, ?)) AS likedByMe
           FROM feed_comments c
           LEFT JOIN users u ON u.id = c.user_id
           LEFT JOIN astral_profiles ap ON ap.user_id = c.user_id
           WHERE c.post_id = ?
           ORDER BY c.created_at ASC
-        `).bind(postId).all();
+        `).bind(myId, rawId, postId).all();
 
         const comments = (results || []).map(c => ({
           id: c.id,
@@ -500,6 +519,8 @@ export async function POST(request) {
           author_sign: c.live_sign,
           content: c.content,
           created_at: c.created_at,
+          likesCount: Number(c.likesCount || 0),
+          liked_by_me: Boolean(c.likedByMe),
           can_delete: Boolean(isPostOwner || c.user_id === myId || c.user_id === rawId)
         }));
 
@@ -669,6 +690,71 @@ export async function POST(request) {
     }
 
     return NextResponse.json({ success: true, poll: updatedPoll });
+  }
+
+  // ── 9. GUARDAR / QUITAR DE FAVORITOS (D1) ──
+  if (action === 'bookmark') {
+    const { postId } = body;
+    if (!postId) {
+      return NextResponse.json({ error: "postId requerido" }, { status: 400 });
+    }
+    if (db) {
+      try {
+        await ensureDatabaseSchema(db);
+        const myId = (await resolveCanonicalUserId(db, token)) || rawId;
+        const existing = await db.prepare(
+          `SELECT id FROM feed_bookmarks WHERE post_id = ? AND user_id IN (?, ?)`
+        ).bind(postId, myId, rawId).first();
+        if (existing) {
+          await db.prepare(
+            `DELETE FROM feed_bookmarks WHERE post_id = ? AND user_id IN (?, ?)`
+          ).bind(postId, myId, rawId).run();
+          return NextResponse.json({ success: true, bookmarked: false });
+        }
+        await db.prepare(
+          `INSERT INTO feed_bookmarks (post_id, user_id) VALUES (?, ?)`
+        ).bind(postId, myId).run();
+        return NextResponse.json({ success: true, bookmarked: true });
+      } catch (err) {
+        console.error("Error guardando bookmark en D1:", err);
+      }
+    }
+    return NextResponse.json({ success: true });
+  }
+
+  // ── 10. REACCIONAR ❤️ A UN COMENTARIO (D1) ──
+  if (action === 'react_comment') {
+    const { commentId } = body;
+    if (!commentId) {
+      return NextResponse.json({ error: "commentId requerido" }, { status: 400 });
+    }
+    if (db) {
+      try {
+        await ensureDatabaseSchema(db);
+        const myId = (await resolveCanonicalUserId(db, token)) || rawId;
+        const existing = await db.prepare(
+          `SELECT id FROM feed_comment_reactions WHERE comment_id = ? AND user_id IN (?, ?) AND type = 'love'`
+        ).bind(commentId, myId, rawId).first();
+        let added = false;
+        if (existing) {
+          await db.prepare(
+            `DELETE FROM feed_comment_reactions WHERE comment_id = ? AND user_id IN (?, ?) AND type = 'love'`
+          ).bind(commentId, myId, rawId).run();
+        } else {
+          await db.prepare(
+            `INSERT INTO feed_comment_reactions (comment_id, user_id, type) VALUES (?, ?, 'love')`
+          ).bind(commentId, myId).run();
+          added = true;
+        }
+        const countRow = await db.prepare(
+          `SELECT COUNT(*) AS cnt FROM feed_comment_reactions WHERE comment_id = ?`
+        ).bind(commentId).first();
+        return NextResponse.json({ success: true, added, likesCount: Number(countRow?.cnt || 0) });
+      } catch (err) {
+        console.error("Error reaccionando a comentario en D1:", err);
+      }
+    }
+    return NextResponse.json({ success: true });
   }
 
   return NextResponse.json({ error: "Acción no reconocida" }, { status: 400 });

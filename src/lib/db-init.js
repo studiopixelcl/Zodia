@@ -183,8 +183,27 @@ export async function ensureDatabaseSchema(db) {
       equipped_armor TEXT,
       equipped_relic TEXT,
       inventory TEXT DEFAULT '[]',
+      extra_state TEXT DEFAULT '{}',
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )`,
+    "ALTER TABLE rpg_profiles ADD COLUMN extra_state TEXT DEFAULT '{}'",
+
+    // 10b. Guardados del Muro y Reacciones en Comentarios
+    `CREATE TABLE IF NOT EXISTS feed_bookmarks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      post_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(post_id, user_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS feed_comment_reactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      comment_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'love',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(comment_id, user_id, type)
     )`,
 
     // 11. Índices de rendimiento para consultas frecuentes
@@ -194,7 +213,9 @@ export async function ensureDatabaseSchema(db) {
     "CREATE INDEX IF NOT EXISTS idx_interactions_target_type ON interactions(target_id, type)",
     "CREATE INDEX IF NOT EXISTS idx_feed_posts_created ON feed_posts(created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_stories_expires ON astral_stories(expires_at)",
-    "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC)"
+    "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_feed_bookmarks_user ON feed_bookmarks(user_id, post_id)",
+    "CREATE INDEX IF NOT EXISTS idx_feed_comment_reactions ON feed_comment_reactions(comment_id, user_id)"
   ];
 
   for (const sql of statements) {

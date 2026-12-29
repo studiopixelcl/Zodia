@@ -45,8 +45,14 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const markReadId = searchParams.get('id');
     const markAllRead = searchParams.get('mark_read') === 'true';
+    const clearRead = searchParams.get('clear_read') === 'true';
+    const deleteId = searchParams.get('delete_id');
 
-    if (markReadId) {
+    if (deleteId) {
+      await db.prepare(`DELETE FROM notifications WHERE user_id = ? AND id = ?`).bind(userId, deleteId).run().catch(() => {});
+    } else if (clearRead) {
+      await db.prepare(`DELETE FROM notifications WHERE user_id = ? AND (COALESCE(is_read, 0) = 1 OR COALESCE(read, 0) = 1)`).bind(userId).run().catch(() => {});
+    } else if (markReadId) {
       await db.prepare(`UPDATE notifications SET is_read = 1 WHERE user_id = ? AND id = ?`).bind(userId, markReadId).run().catch(() => {});
       await db.prepare(`UPDATE notifications SET read = 1 WHERE user_id = ? AND id = ?`).bind(userId, markReadId).run().catch(() => {});
     } else if (markAllRead) {
@@ -144,4 +150,36 @@ export async function POST(request) {
   }
 
   return NextResponse.json({ success: true, registered: true });
+}
+
+// ── DELETE /api/notifications ────────────────────────────────────────────────
+// Elimina una notificación individual o limpia todas las ya leídas
+export async function DELETE(request) {
+  const token = await getAuthUser(request);
+  if (!token) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  }
+
+  const db = await getDB();
+  const userId = resolveUserId(token);
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get('id');
+  const clearRead = searchParams.get('clear_read') === 'true';
+
+  if (db) {
+    try {
+      await ensureNotificationTables(db);
+      if (id) {
+        await db.prepare(`DELETE FROM notifications WHERE user_id = ? AND id = ?`).bind(userId, id).run();
+      } else if (clearRead) {
+        await db.prepare(`DELETE FROM notifications WHERE user_id = ? AND (COALESCE(is_read, 0) = 1 OR COALESCE(read, 0) = 1)`).bind(userId).run();
+      }
+      return NextResponse.json({ success: true });
+    } catch (err) {
+      console.error('[DELETE /api/notifications] Error:', err);
+      return NextResponse.json({ error: 'Error eliminando notificaciones' }, { status: 500 });
+    }
+  }
+
+  return NextResponse.json({ success: true });
 }

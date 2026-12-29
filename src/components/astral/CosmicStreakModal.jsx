@@ -18,7 +18,7 @@ export function CosmicStreakModal({ isOpen, onClose }) {
     <ViewportPortal>
     <div 
       onClick={onClose}
-      className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn"
+      className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-xl flex items-center justify-center animate-fadeIn"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
@@ -28,7 +28,8 @@ export function CosmicStreakModal({ isOpen, onClose }) {
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition"
+          aria-label="Cerrar racha cósmica"
+          className="absolute top-3.5 right-3.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-white/10 text-gray-200 hover:text-white hover:bg-white/20 transition"
         >
           <X size={18} />
         </button>

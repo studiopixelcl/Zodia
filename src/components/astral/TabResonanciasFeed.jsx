@@ -4,8 +4,9 @@ import {
   Sparkles, Heart, Compass, Send, MessageCircle, Image as ImageIcon,
   Share2, Filter, RotateCcw, Check, Plus, Loader2, Camera, X, Trash2,
   Maximize2, BarChart2, Music, Disc, MoreHorizontal, Bookmark, Edit3,
-  EyeOff, User, ShieldCheck, MapPin, ChevronLeft, ChevronRight, Smile
+  EyeOff, User, ShieldCheck, MapPin, ChevronLeft, ChevronRight, Smile, Search
 } from 'lucide-react';
+import { FeedPostSkeleton } from '../ui/CosmicSkeleton';
 import { ZodiacBadge } from './ZodiacBadge';
 import { AstralPortalModal } from './AstralPortalModal';
 import { AstralSynastryModal } from './AstralSynastryModal';
@@ -96,8 +97,10 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
   const [selectedElement, setSelectedElement] = useState('Todos');
   const [authorFilterUser, setAuthorFilterUser] = useState(null); // { id, name }
 
-  // Guardados y ocultos persistidos localmente
+  // Guardados y ocultos persistidos localmente + sincronizados con D1
   const [savedPostIds, setSavedPostIds] = useState([]);
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [hiddenPostIds, setHiddenPostIds] = useState([]);
   const [expandedTextIds, setExpandedTextIds] = useState({});
 
@@ -207,7 +210,17 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
       const res = await apiFetch('/api/feed');
       if (res.ok) {
         const data = await res.json();
-        setPosts(Array.isArray(data.posts) ? data.posts : []);
+        const loadedPosts = Array.isArray(data.posts) ? data.posts : [];
+        setPosts(loadedPosts);
+        // Sincronizar guardados reales desde D1 si existen
+        const cloudSaved = loadedPosts.filter(p => p.is_bookmarked).map(p => p.id);
+        if (cloudSaved.length > 0) {
+          setSavedPostIds(prev => {
+            const merged = Array.from(new Set([...prev, ...cloudSaved]));
+            try { localStorage.setItem('zodia_saved_posts_v1', JSON.stringify(merged)); } catch {}
+            return merged;
+          });
+        }
         if (isManual) showToast('Muro actualizado ✨', 'success');
       }
     } catch (err) {
@@ -260,9 +273,15 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
         return false;
       }
 
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        const hay = `${p.content || ''} ${p.author_name || ''} ${p.author_sign || ''} ${p.vibe_tag || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
       return true;
     });
-  }, [posts, activeFeedTab, selectedVibe, selectedElement, authorFilterUser, savedPostIds, hiddenPostIds, profile?.element]);
+  }, [posts, activeFeedTab, selectedVibe, selectedElement, authorFilterUser, savedPostIds, hiddenPostIds, profile?.element, searchQuery]);
 
   const activeFiltersCount = (selectedVibe !== 'Todos' ? 1 : 0) + (selectedElement !== 'Todos' ? 1 : 0);
 
@@ -517,7 +536,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
     }
   };
 
-  // ── Guardados, Ocultar y Eliminar Publicaciones ─────────────────────────────
+  // ── Guardados (D1 + caché local), Ocultar y Eliminar Publicaciones ─────────
   const toggleSavePost = (postId) => {
     setSavedPostIds(prev => {
       const exists = prev.includes(postId);
@@ -526,6 +545,45 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
       showToast(exists ? 'Quitado de guardados' : 'Guardado en tus favoritos 🔖', 'info');
       return next;
     });
+    apiFetch('/api/feed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'bookmark', postId })
+    }).catch(() => {});
+  };
+
+  const handleCommentLike = async (postId, commentId) => {
+    triggerHaptic('light');
+    setPostCommentsMap(prev => ({
+      ...prev,
+      [postId]: (prev[postId] || []).map(c => {
+        if (c.id !== commentId) return c;
+        const nextLiked = !c.liked_by_me;
+        return {
+          ...c,
+          liked_by_me: nextLiked,
+          likesCount: Math.max(0, Number(c.likesCount || 0) + (nextLiked ? 1 : -1))
+        };
+      })
+    }));
+    try {
+      const res = await apiFetch('/api/feed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'react_comment', commentId })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.likesCount === 'number') {
+          setPostCommentsMap(prev => ({
+            ...prev,
+            [postId]: (prev[postId] || []).map(c =>
+              c.id === commentId ? { ...c, likesCount: data.likesCount, liked_by_me: Boolean(data.added) } : c
+            )
+          }));
+        }
+      }
+    } catch {}
   };
 
   const hidePost = (postId) => {
@@ -648,6 +706,9 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
   };
 
   const handleSharePost = async (post) => {
+    const baseUrl = typeof window !== 'undefined'
+      ? `${window.location.origin}/zodia/dashboard?tab=feed&postId=${encodeURIComponent(post.id)}`
+      : '';
     const shareText = post.content
       ? `"${post.content}" — ${post.author_name} en Zodia`
       : `Publicación de ${post.author_name} en Zodia`;
@@ -657,15 +718,15 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
         await navigator.share({
           title: 'Zodia • Muro',
           text: shareText,
-          url: window.location.href
+          url: baseUrl
         });
         return;
       } catch {}
     }
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
-        await navigator.clipboard.writeText(`${shareText}\n${window.location.href}`);
-        showToast('Enlace copiado al portapapeles', 'success');
+        await navigator.clipboard.writeText(`${shareText}\n${baseUrl}`);
+        showToast('Enlace directo copiado al portapapeles', 'success');
       } catch {}
     }
   };
@@ -876,6 +937,19 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
+            onClick={() => setShowSearch(prev => !prev)}
+            className={`p-2 rounded-xl border transition cursor-pointer ${
+              showSearch || searchQuery.trim()
+                ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-200'
+                : 'bg-black/50 border-white/10 text-gray-400 hover:text-white'
+            }`}
+            title="Buscar en el muro"
+          >
+            <Search size={14} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowFiltersDrawer(prev => !prev)}
             className={`relative p-2 rounded-xl border transition cursor-pointer ${
               showFiltersDrawer || activeFiltersCount > 0
@@ -974,10 +1048,34 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
       )}
 
       {/* ── 4. FLUJO DE PUBLICACIONES LIMPIO Y LEGIBLE ── */}
+      {(showSearch || searchQuery.trim()) && (
+        <div className="flex items-center gap-2 rounded-2xl border border-cyan-400/30 bg-[#080d1e]/90 px-3 py-2 animate-fadeIn">
+          <Search size={14} className="text-cyan-400 shrink-0" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar por texto, autor o signo..."
+            className="flex-1 bg-transparent text-xs text-white placeholder:text-gray-500 outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="text-gray-400 hover:text-white p-1"
+              aria-label="Limpiar búsqueda"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      )}
+
       {loading ? (
-        <div className="glass-panel p-10 text-center rounded-3xl border border-white/10 space-y-2.5">
-          <div className="w-8 h-8 border-2 border-cyan-500/20 border-t-cyan-400 rounded-full animate-spin mx-auto" />
-          <p className="text-gray-400 text-xs">Cargando publicaciones...</p>
+        <div className="space-y-3.5">
+          <FeedPostSkeleton />
+          <FeedPostSkeleton />
+          <FeedPostSkeleton />
         </div>
       ) : visiblePosts.length === 0 ? (
         <div className="glass-panel p-8 text-center rounded-3xl border border-white/10 space-y-3 bg-[#080b18]/75">
@@ -1373,6 +1471,20 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
                                 <p className="text-xs text-gray-200 mt-0.5 leading-snug break-words">
                                   {comment.content}
                                 </p>
+                                <div className="mt-1.5 flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCommentLike(post.id, comment.id)}
+                                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                                      comment.liked_by_me
+                                        ? 'bg-pink-500/20 text-pink-300 border border-pink-400/40'
+                                        : 'text-gray-400 hover:text-pink-300 hover:bg-white/5 border border-transparent'
+                                    }`}
+                                  >
+                                    <Heart size={10} className={comment.liked_by_me ? 'fill-pink-400 text-pink-400' : ''} />
+                                    <span>{comment.likesCount > 0 ? comment.likesCount : 'Me gusta'}</span>
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           );
@@ -1985,7 +2097,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
         <ViewportPortal>
           <div
             onClick={() => setActiveLightboxPost(null)}
-            className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/95 backdrop-blur-xl flex flex-col justify-between p-4 sm:p-6 animate-fadeIn"
+            className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/95 backdrop-blur-xl flex flex-col justify-between animate-fadeIn"
           >
             <div className="flex items-center justify-between z-10" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-2.5">
@@ -2003,9 +2115,10 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
               <button
                 type="button"
                 onClick={() => setActiveLightboxPost(null)}
-                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                aria-label="Cerrar imagen"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/15 hover:bg-white/25 border border-white/15 text-white cursor-pointer"
               >
-                <X size={18} />
+                <X size={19} />
               </button>
             </div>
 

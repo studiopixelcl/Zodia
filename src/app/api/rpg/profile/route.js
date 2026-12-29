@@ -38,10 +38,21 @@ export async function GET(request) {
       return NextResponse.json({ exists: false });
     }
 
+    let extraState = {};
+    if (row.extra_state) {
+      try {
+        const parsed = typeof row.extra_state === 'string' ? JSON.parse(row.extra_state) : row.extra_state;
+        if (parsed && typeof parsed === 'object') extraState = parsed;
+      } catch {
+        extraState = {};
+      }
+    }
+
     return NextResponse.json({
       exists: true,
       fromCloud: true,
       profile: {
+        ...extraState,
         level: row.level,
         exp: row.exp,
         expNext: row.exp_next,
@@ -86,23 +97,67 @@ export async function POST(request) {
     await ensureDatabaseSchema(db);
 
     const level = body.level || 1;
-    const exp = body.exp || 0;
-    const expNext = body.expNext || 150;
-    const polvoEstelar = body.polvoEstelar || 0;
+    const exp = body.exp ?? 0;
+    const expNext = body.expNext ?? body.exp_next ?? 150;
+    const polvoEstelar = body.polvoEstelar ?? body.polvo_estelar ?? 0;
     const sign = body.sign || 'Aries';
     const element = body.element || 'Fuego';
-    const maxHouse = body.maxHouseCleared || 0;
-    const pvpRank = body.pvpRank || 'Polvo Estelar I';
-    const eqWeapon = body.equipped?.weapon ? JSON.stringify(body.equipped.weapon) : null;
-    const eqArmor = body.equipped?.armor ? JSON.stringify(body.equipped.armor) : null;
-    const eqRelic = body.equipped?.relic ? JSON.stringify(body.equipped.relic) : null;
+    const maxHouse = body.maxHouseCleared ?? body.max_house_cleared ?? 0;
+    const pvpRank = body.pvpRank ?? body.pvp_rank ?? 'Polvo Estelar I';
+
+    const eqWeaponRaw = body.equipped?.weapon ?? body.equipped_weapon ?? null;
+    const eqArmorRaw = body.equipped?.armor ?? body.equipped_armor ?? null;
+    const eqRelicRaw = body.equipped?.relic ?? body.equipped_relic ?? null;
+    const eqWeapon = eqWeaponRaw ? JSON.stringify(eqWeaponRaw) : null;
+    const eqArmor = eqArmorRaw ? JSON.stringify(eqArmorRaw) : null;
+    const eqRelic = eqRelicRaw ? JSON.stringify(eqRelicRaw) : null;
     const inventoryStr = JSON.stringify(body.inventory || []);
+
+    // Persistir campos extendidos de racha, misiones diarias, capítulos de Zelios, compañeros gacha, consumibles y mascotas
+    const existingRow = await db.prepare('SELECT extra_state FROM rpg_profiles WHERE user_id = ?').bind(userId).first().catch(() => null);
+    let prevExtra = {};
+    if (existingRow?.extra_state) {
+      try {
+        prevExtra = JSON.parse(existingRow.extra_state) || {};
+      } catch {
+        prevExtra = {};
+      }
+    }
+
+    const extraKeys = [
+      'dailyStreak',
+      'lastDailyClaimDate',
+      'lastFirstWinDate',
+      'dailyQuests',
+      'dailyQuestsDate',
+      'dailyMasterChestClaimed',
+      'zeliosClearedChapters',
+      'zeliosCompanions',
+      'activeCompanionId',
+      'zeliosGachaPity',
+      'consumables',
+      'potions',
+      'pvpPoints',
+      'equippedSkills',
+      'pets',
+      'activePetId',
+      'maxTowerFloor',
+      'eclipseCleared',
+    ];
+    const nextExtra = { ...prevExtra };
+    const sourceExtra = body.extraState && typeof body.extraState === 'object' ? { ...body, ...body.extraState } : body;
+    for (const k of extraKeys) {
+      if (sourceExtra[k] !== undefined) {
+        nextExtra[k] = sourceExtra[k];
+      }
+    }
+    const extraStateStr = JSON.stringify(nextExtra);
 
     await db.prepare(`
       INSERT INTO rpg_profiles (
         user_id, level, exp, exp_next, polvo_estelar, sign, element,
-        max_house_cleared, pvp_rank, equipped_weapon, equipped_armor, equipped_relic, inventory, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        max_house_cleared, pvp_rank, equipped_weapon, equipped_armor, equipped_relic, inventory, extra_state, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(user_id) DO UPDATE SET
         level = excluded.level,
         exp = excluded.exp,
@@ -114,10 +169,11 @@ export async function POST(request) {
         equipped_armor = excluded.equipped_armor,
         equipped_relic = excluded.equipped_relic,
         inventory = excluded.inventory,
+        extra_state = excluded.extra_state,
         updated_at = CURRENT_TIMESTAMP
     `).bind(
       userId, level, exp, expNext, polvoEstelar, sign, element,
-      maxHouse, pvpRank, eqWeapon, eqArmor, eqRelic, inventoryStr
+      maxHouse, pvpRank, eqWeapon, eqArmor, eqRelic, inventoryStr, extraStateStr
     ).run();
 
     return NextResponse.json({ success: true, fromCloud: true });
