@@ -7,7 +7,7 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/game/**/*.test.ts", "src/zelios/**/*.test.ts"],
+    include: ["src/game/**/*.test.ts", "src/zelios/**/*.test.ts", "src/lib/**/*.test.ts"],
   },
   resolve: {
     alias: {

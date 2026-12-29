@@ -50,7 +50,7 @@ export function BlindDateModal({ isOpen, onClose, onConnectPartner, userProfile 
               id: 'msg_welcome',
               sender: 'system',
               senderName: 'Sintonía Cósmica',
-              text: `✨ Conexión iniciada con un sintonizador real de ${partnerFirst.sign} (${partnerFirst.element}). Tienen un ${partnerFirst.affinity} de afinidad astral. Rompe el hielo enviándole un mensaje.`,
+              text: `✨ Conexión iniciada con un sintonizador real de ${partnerFirst.sign} (${partnerFirst.element}). Afinidad ${partnerFirst.affinity}${partnerFirst.compatibilityReason ? ` — ${partnerFirst.compatibilityReason}` : ''}. Al enviar un mensaje, iniciarás una conversación directa en Matches.`,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }
           ]);
@@ -209,7 +209,7 @@ export function BlindDateModal({ isOpen, onClose, onConnectPartner, userProfile 
 
   return (
     <ViewportPortal>
-    <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/90 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+    <div className="safe-modal fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/90 backdrop-blur-2xl flex items-center justify-center animate-fadeIn">
       <div className="w-full max-w-lg h-[92dvh] max-h-[800px] bg-gradient-to-b from-[#0e0a1f] via-black to-[#070914] border border-purple-500/40 rounded-3xl flex flex-col overflow-hidden shadow-[0_0_80px_rgba(168,85,247,0.3)] relative">
         
         {/* ── CABECERA CON TEMPORIZADOR Y CONTROLES ── */}

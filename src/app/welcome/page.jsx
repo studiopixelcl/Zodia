@@ -38,6 +38,8 @@ export default function WelcomePage() {
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [intent, setIntent] = useState('Citas y Pareja');
+  const [gender, setGender] = useState('');
+  const [seeking, setSeeking] = useState('todos');
   const [bio, setBio] = useState('');
   const [avatarSrc, setAvatarSrc] = useState(null);
   const [cropFile, setCropFile] = useState(null);
@@ -72,6 +74,8 @@ export default function WelcomePage() {
           setName(data.profile.user_name || activeUser?.name || '');
           if (data.profile.location) setLocation(data.profile.location);
           if (data.profile.intent) setIntent(data.profile.intent);
+          if (data.profile.gender) setGender(data.profile.gender);
+          if (data.profile.seeking) setSeeking(data.profile.seeking);
           if (data.profile.bio) setBio(data.profile.bio);
 
           const realPhotos = extractRealPhotos(data.profile.photos, data.profile.user_image || activeUser?.image);
@@ -210,6 +214,9 @@ export default function WelcomePage() {
           dob,
           name: name.trim() || session?.user?.name || 'Sintonizador',
           location: skipOptionalFields ? location.trim() : location.trim(),
+          city: location.split(',')[0].trim(),
+          gender,
+          seeking,
           intent,
           bio: bio.trim(),
           image: safeImage,
@@ -555,17 +562,82 @@ export default function WelcomePage() {
                 ))}
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-cyan-300 uppercase tracking-wider mb-1.5">
+                    Me identifico como
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'mujer', label: 'Mujer' },
+                      { id: 'hombre', label: 'Hombre' },
+                      { id: 'no_binario', label: 'Otro' }
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setGender(gender === opt.id ? '' : opt.id)}
+                        className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition ${
+                          gender === opt.id
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-cyan-300 uppercase tracking-wider mb-1.5">
+                    Quiero ver en Citas
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'mujeres', label: 'Mujeres' },
+                      { id: 'hombres', label: 'Hombres' },
+                      { id: 'todos', label: 'Todos' }
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSeeking(opt.id)}
+                        className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition ${
+                          seeking === opt.id
+                            ? 'bg-pink-500/20 border-pink-400 text-pink-200'
+                            : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[11px] font-bold text-cyan-300 uppercase tracking-wider mb-1.5 flex items-center gap-1">
                   <MapPin size={12} /> Ciudad o ubicación
                 </label>
                 <input
                   type="text"
+                  list="welcome-cities-list"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Ej: Santiago, Buenos Aires, Madrid..."
                   className="w-full bg-black/60 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white placeholder:text-gray-500 focus:border-cyan-400 outline-none transition"
                 />
+                <datalist id="welcome-cities-list">
+                  <option value="Santiago, Chile" />
+                  <option value="Valparaíso, Chile" />
+                  <option value="Viña del Mar, Chile" />
+                  <option value="Concepción, Chile" />
+                  <option value="La Serena, Chile" />
+                  <option value="Antofagasta, Chile" />
+                  <option value="Buenos Aires, Argentina" />
+                  <option value="Ciudad de México, México" />
+                  <option value="Madrid, España" />
+                </datalist>
               </div>
 
               <div>

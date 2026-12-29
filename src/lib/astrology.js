@@ -292,12 +292,12 @@ export const ELEMENT_DETAILS = {
   }
 };
 
-// Puntuación de compatibilidad por elemento (máx 40 pts)
+// Puntuación de compatibilidad por elemento (máx 38 pts)
 const ELEMENT_SCORES = {
-  Fuego:  { Fuego: 40, Aire: 32, Tierra: 16, Agua:   8 },
-  Tierra: { Tierra: 40, Agua: 32, Fuego:  16, Aire:   8 },
-  Aire:   { Aire: 40, Fuego: 32, Agua:   16, Tierra:  8 },
-  Agua:   { Agua: 40, Tierra: 32, Aire:   16, Fuego:   8 },
+  Fuego:  { Fuego: 34, Aire: 38, Tierra: 16, Agua: 10 },
+  Tierra: { Tierra: 34, Agua: 38, Fuego: 16, Aire: 10 },
+  Aire:   { Aire: 34, Fuego: 38, Agua: 16, Tierra: 10 },
+  Agua:   { Agua: 34, Tierra: 38, Aire: 16, Fuego: 10 },
 };
 
 // Números de vida compatibles según numerología tradicional
@@ -316,21 +316,113 @@ const COMPATIBLE_PATHS = {
   33: [6, 9, 33],
 };
 
-export function calculateResonance(profileA, profileB) {
-  const elementScore = ELEMENT_SCORES[profileA.element]?.[profileB.element] ?? 16;
+function parseInterestsArray(raw) {
+  if (Array.isArray(raw)) return raw.filter(Boolean).map(String);
+  if (typeof raw === 'string' && raw.trim()) {
+    if (raw.trim().startsWith('[')) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter(Boolean).map(String);
+      } catch {}
+    }
+    return raw.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
 
-  const pathA = profileA.life_path_number ?? profileA.lifePath;
-  const pathB = profileB.life_path_number ?? profileB.lifePath;
-  let lifePathScore = 12;
-  if (pathA === pathB) {
-    lifePathScore = 40;
-  } else if (COMPATIBLE_PATHS[pathA]?.includes(pathB)) {
-    lifePathScore = 30;
+function getElementSynergyLabel(elemA, elemB) {
+  if (!elemA || !elemB || elemA === 'Éter' || elemB === 'Éter') {
+    return 'Energía cósmica abierta';
+  }
+  if (elemA === elemB) {
+    return `Mismo elemento (${elemA}) · Fluyen igual`;
+  }
+  const pair = [elemA, elemB].sort().join('+');
+  if (pair === 'Aire+Fuego') return 'Fuego + Aire · Se potencian';
+  if (pair === 'Agua+Tierra') return 'Tierra + Agua · Se sostienen';
+  if (pair === 'Agua+Fuego') return 'Fuego + Agua · Química intensa';
+  if (pair === 'Aire+Tierra') return 'Tierra + Aire · Aprendizaje mutuo';
+  if (pair === 'Fuego+Tierra') return 'Fuego + Tierra · Pasión y calma';
+  if (pair === 'Agua+Aire') return 'Aire + Agua · Mente y emoción';
+  return `${elemA} + ${elemB}`;
+}
+
+/**
+ * Cálculo único y honesto de compatibilidad (rango real 35%–99%)
+ * compartido por Citas, Matches, Cita a Ciegas y Sinastría.
+ */
+export function calculateFullCompatibility(profileA = {}, profileB = {}) {
+  const elemA = profileA?.element || '';
+  const elemB = profileB?.element || '';
+  const elementScore = ELEMENT_SCORES[elemA]?.[elemB] ?? 20;
+
+  const pathA = Number(profileA?.life_path_number ?? profileA?.lifePath ?? 0) || null;
+  const pathB = Number(profileB?.life_path_number ?? profileB?.lifePath ?? 0) || null;
+  let lifePathScore = 10;
+  let pathRelation = 'Ritmos distintos';
+  if (pathA && pathB && pathA === pathB) {
+    lifePathScore = 32;
+    pathRelation = `Mismo camino de vida (${pathA})`;
+  } else if (pathA && pathB && COMPATIBLE_PATHS[pathA]?.includes(pathB)) {
+    lifePathScore = 24;
+    pathRelation = `Caminos afines (${pathA} & ${pathB})`;
+  } else if (pathA && pathB) {
+    lifePathScore = 10;
+    pathRelation = `Caminos ${pathA} & ${pathB}`;
   }
 
-  const archetypeScore = profileA.archetype === profileB.archetype ? 20 : 10;
+  const archA = profileA?.archetype || '';
+  const archB = profileB?.archetype || '';
+  const archetypeScore = (archA && archB && archA === archB) ? 12 : 6;
 
-  return Math.min(100, elementScore + lifePathScore + archetypeScore);
+  const interestsA = parseInterestsArray(profileA?.interests);
+  const interestsB = parseInterestsArray(profileB?.interests);
+  const lowerA = new Set(interestsA.map((i) => i.toLowerCase()));
+  const sharedInterests = interestsB.filter((i) => lowerA.has(i.toLowerCase()));
+  const interestsScore = Math.min(12, sharedInterests.length * 4);
+
+  const intentA = (profileA?.intent || '').trim().toLowerCase();
+  const intentB = (profileB?.intent || '').trim().toLowerCase();
+  const sameIntent = Boolean(intentA && intentB && intentA === intentB);
+  const intentScore = sameIntent ? 5 : 0;
+
+  const rawTotal = elementScore + lifePathScore + archetypeScore + interestsScore + intentScore;
+  const score = Math.min(99, Math.max(35, rawTotal));
+
+  const elementLabel = getElementSynergyLabel(elemA, elemB);
+  const highlights = [elementLabel];
+  if (sharedInterests.length > 0) {
+    highlights.push(
+      sharedInterests.length === 1
+        ? `1 gusto en común`
+        : `${sharedInterests.length} gustos en común`
+    );
+  }
+  if (pathA && pathB && COMPATIBLE_PATHS[pathA]?.includes(pathB)) {
+    highlights.push(pathRelation);
+  }
+  if (sameIntent) {
+    highlights.push('Buscan lo mismo');
+  }
+
+  return {
+    score,
+    percent: `${score}%`,
+    reason: highlights.slice(0, 2).join(' · '),
+    highlights,
+    sharedInterests,
+    breakdown: {
+      element: elementScore,
+      lifePath: lifePathScore,
+      archetype: archetypeScore,
+      interests: interestsScore,
+      intent: intentScore,
+    },
+  };
+}
+
+export function calculateResonance(profileA, profileB) {
+  return calculateFullCompatibility(profileA, profileB).score;
 }
 
 export const archetypes = {

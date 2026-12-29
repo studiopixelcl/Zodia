@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
 import { getDB } from '../../../lib/cloudflare';
-import { calculateResonance } from '../../../lib/astrology';
+import { calculateFullCompatibility } from '../../../lib/astrology';
 import { extractRealPhotos, getAstralAvatarDataUri } from '../../../lib/astral-avatar';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { getBlockedUserIds } from '../../../lib/blocks';
@@ -22,6 +22,8 @@ export async function GET(request) {
   const intentFilter = searchParams.get('intent')?.toLowerCase() || 'todos';
   const minScore = parseInt(searchParams.get('minScore') || '0', 10);
   const maxDistParam = searchParams.get('maxDist')?.toLowerCase() || 'todos';
+  const locationScope = searchParams.get('locationScope')?.toLowerCase() || 'todos'; // 'todos' | 'ciudad'
+  const onlyPhotos = searchParams.get('onlyPhotos') === '1';
   const minAge = parseInt(searchParams.get('minAge') || '18', 10);
   const maxAge = parseInt(searchParams.get('maxAge') || '99', 10);
 
@@ -110,6 +112,9 @@ export async function GET(request) {
           COALESCE(p.bio, '') as bio,
           COALESCE(p.intent, 'Citas y Pareja') as intent,
           COALESCE(p.location, '') as location,
+          COALESCE(p.city, '') as city,
+          COALESCE(p.gender, '') as gender,
+          COALESCE(p.seeking, 'todos') as seeking,
           COALESCE(p.photos, '[]') as photos,
           p.video_url,
           COALESCE(p.interests, '[]') as interests,
@@ -180,6 +185,9 @@ export async function GET(request) {
             bio: o.bio ?? '',
             intent: o.intent ?? 'Citas y Pareja',
             location: o.location ?? '',
+            city: o.city ?? '',
+            gender: o.gender ?? '',
+            seeking: o.seeking ?? 'todos',
             distanceKm: null,
             photos: cleanPhotos,
             video_url: o.video_url || null,
@@ -205,33 +213,54 @@ export async function GET(request) {
     }
   }
 
-  // Calcular afinidad astral personalizada y bono por intereses en común
-  let resonances = othersList.map(other => {
-    const otherInterests = Array.isArray(other.interests) ? other.interests : [];
-    const sharedInterests = myInterests.filter(myInt =>
-      otherInterests.some(otherInt => otherInt.toLowerCase() === myInt.toLowerCase())
-    );
+  // Filtro de compatibilidad por género / interés (respetuoso con perfiles aún sin configurar)
+  const myGender = String(myProfile?.gender || '').toLowerCase();
+  const mySeeking = String(myProfile?.seeking || 'todos').toLowerCase();
+  const myCityNorm = String(myProfile?.city || (myProfile?.location || '').split(',')[0] || '').trim().toLowerCase();
 
-    const baseAstralScore = calculateResonance(myProfile, {
-      element: other.element,
-      lifePath: other.path ?? other.life_path_number,
-      archetype: other.archetype
+  let resonances = othersList
+    .filter(other => {
+      const oGender = String(other.gender || '').toLowerCase();
+      const oSeeking = String(other.seeking || 'todos').toLowerCase();
+      if (mySeeking === 'mujeres' && oGender && oGender !== 'mujer') return false;
+      if (mySeeking === 'hombres' && oGender && oGender !== 'hombre') return false;
+      if (oSeeking === 'mujeres' && myGender && myGender !== 'mujer') return false;
+      if (oSeeking === 'hombres' && myGender && myGender !== 'hombre') return false;
+      return true;
+    })
+    .map(other => {
+      const compat = calculateFullCompatibility(myProfile, {
+        element: other.element,
+        life_path_number: other.path ?? other.life_path_number,
+        archetype: other.archetype,
+        interests: other.interests,
+        intent: other.intent
+      });
+
+      const otherCityNorm = String(other.city || (other.location || '').split(',')[0] || '').trim().toLowerCase();
+      const sameCity = Boolean(myCityNorm && otherCityNorm && (myCityNorm === otherCityNorm || otherCityNorm.includes(myCityNorm) || myCityNorm.includes(otherCityNorm)));
+
+      return {
+        ...other,
+        affinity: compat.percent,
+        affinityScore: compat.score,
+        baseAstralScore: compat.breakdown.element + compat.breakdown.lifePath + compat.breakdown.archetype,
+        compatibilityReason: compat.reason,
+        compatibilityHighlights: compat.highlights,
+        sharedInterests: compat.sharedInterests,
+        sameCity
+      };
     });
 
-    // Bono de +4% por cada interés compartido (máximo 99%)
-    const interestBonus = sharedInterests.length * 4;
-    const totalAffinity = Math.min(99, Math.max(60, baseAstralScore + interestBonus));
-
-    return {
-      ...other,
-      affinity: `${totalAffinity}%`,
-      affinityScore: totalAffinity,
-      baseAstralScore,
-      sharedInterests
-    };
-  });
-
   // Filtros dinámicos
+  if (onlyPhotos) {
+    resonances = resonances.filter(r => r.hasRealPhoto);
+  }
+
+  if (locationScope === 'ciudad' && myCityNorm) {
+    resonances = resonances.filter(r => r.sameCity);
+  }
+
   if (elementFilter && elementFilter !== 'todos') {
     resonances = resonances.filter(r => r.element?.toLowerCase() === elementFilter);
   }
@@ -274,7 +303,7 @@ export async function GET(request) {
     });
   }
 
-  // PRIORIDAD: 1) Quienes te enviaron Superlike, 2) Quienes te dieron Like, 3) Mayor afinidad astral
+  // PRIORIDAD: 1) Superlike recibido, 2) Like recibido, 3) Foto real, 4) Misma ciudad, 5) Mayor afinidad
   const getLikePriority = (item) => {
     if (item.likedMeType === 'superlike') return 2;
     if (item.likedMeType === 'like') return 1;
@@ -286,6 +315,10 @@ export async function GET(request) {
     if (likeDiff !== 0) return likeDiff;
     if (a.isRealUser && !b.isRealUser) return -1;
     if (!a.isRealUser && b.isRealUser) return 1;
+    if (a.hasRealPhoto && !b.hasRealPhoto) return -1;
+    if (!a.hasRealPhoto && b.hasRealPhoto) return 1;
+    if (a.sameCity && !b.sameCity) return -1;
+    if (!a.sameCity && b.sameCity) return 1;
     return b.affinityScore - a.affinityScore;
   });
 

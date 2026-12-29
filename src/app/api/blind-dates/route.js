@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, resolveUserId, resolveCanonicalUserId } from '../../../lib/auth-edge';
-import { calculateResonance } from '../../../lib/astrology';
+import { calculateFullCompatibility } from '../../../lib/astrology';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
+import { getBlockedUserIds } from '../../../lib/blocks';
 
 export const runtime = 'edge';
 
@@ -36,12 +37,15 @@ async function findRealCandidate(db, activeId, rawId, myEmail) {
       archetype: "El Ermitaño"
     };
 
-    // 2. Obtener IDs de usuarios con los que ya existe Match mutuo (resonances)
-    const matchesRows = await db.prepare(`
-      SELECT CASE WHEN user_a_id IN (?, ?) THEN user_b_id ELSE user_a_id END AS other_id
-      FROM resonances
-      WHERE user_a_id IN (?, ?) OR user_b_id IN (?, ?)
-    `).bind(activeId, rawId, activeId, rawId).all().catch(() => ({ results: [] }));
+    // 2. Obtener IDs de usuarios con los que ya existe Match mutuo (resonances) y bloqueos bidireccionales
+    const [matchesRows, blockedIds] = await Promise.all([
+      db.prepare(`
+        SELECT CASE WHEN user_a_id IN (?, ?) THEN user_b_id ELSE user_a_id END AS other_id
+        FROM resonances
+        WHERE user_a_id IN (?, ?) OR user_b_id IN (?, ?)
+      `).bind(activeId, rawId, activeId, rawId, activeId, rawId).all().catch(() => ({ results: [] })),
+      getBlockedUserIds(db, activeId, rawId)
+    ]);
     const matchedIds = new Set((matchesRows?.results || []).map(r => r.other_id).filter(Boolean));
 
     // 3. Obtener sintonizadores reales registrados
@@ -58,6 +62,9 @@ async function findRealCandidate(db, activeId, rawId, myEmail) {
         COALESCE(p.bio, '') as bio,
         COALESCE(p.intent, 'Citas y Pareja') as intent,
         COALESCE(p.location, 'Santiago, Chile') as location,
+        COALESCE(p.city, '') as city,
+        COALESCE(p.gender, '') as gender,
+        COALESCE(p.seeking, 'todos') as seeking,
         COALESCE(p.photos, '[]') as photos,
         COALESCE(p.interests, '["Astrología", "Música indie"]') as interests
       FROM users u
@@ -80,11 +87,39 @@ async function findRealCandidate(db, activeId, rawId, myEmail) {
       LIMIT 40
     `).bind(activeId, rawId, myEmail).all();
 
-    const candidates = (dbOthers.results || []).filter(o => !matchedIds.has(o.user_id));
+    const myGender = String(myProfile?.gender || '').toLowerCase();
+    const mySeeking = String(myProfile?.seeking || 'todos').toLowerCase();
+    const isSeekingCompatible = (candGender, candSeeking) => {
+      const g = String(candGender || '').toLowerCase();
+      const s = String(candSeeking || 'todos').toLowerCase();
+      if (mySeeking === 'mujeres' && g && g !== 'mujer') return false;
+      if (mySeeking === 'hombres' && g && g !== 'hombre') return false;
+      if (s === 'mujeres' && myGender && myGender !== 'mujer') return false;
+      if (s === 'hombres' && myGender && myGender !== 'hombre') return false;
+      return true;
+    };
+
+    const candidates = (dbOthers.results || []).filter(
+      o => !matchedIds.has(o.user_id) && !blockedIds.has(o.user_id) && isSeekingCompatible(o.gender, o.seeking)
+    );
     if (candidates.length === 0) return null;
 
-    // Seleccionar uno de los candidatos reales aleatoriamente
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    // Evaluar compatibilidad y elegir aleatoriamente entre los 5 más afines
+    const scored = candidates.map((o) => {
+      const compat = calculateFullCompatibility(myProfile, {
+        element: o.element,
+        life_path_number: o.life_path_number,
+        archetype: o.archetype,
+        interests: o.interests,
+        intent: o.intent
+      });
+      return { raw: o, compat };
+    }).sort((a, b) => b.compat.score - a.compat.score);
+
+    const topPool = scored.slice(0, Math.min(5, scored.length));
+    const picked = topPool[Math.floor(Math.random() * topPool.length)];
+    const chosen = picked.raw;
+    const compat = picked.compat;
 
     let age = 26;
     if (chosen.birth_date && chosen.birth_date.length >= 4) {
@@ -103,13 +138,6 @@ async function findRealCandidate(db, activeId, rawId, myEmail) {
     const { resolveAstralImage } = await import('../../../lib/astral-avatar');
     const resolvedImage = resolveAstralImage(chosen, 'avatar');
 
-    const baseScore = calculateResonance(myProfile, {
-      element: chosen.element,
-      lifePath: chosen.life_path_number,
-      archetype: chosen.archetype
-    });
-    const affinityScore = Math.min(99, Math.max(65, baseScore));
-
     return {
       id: chosen.user_id,
       name: chosen.name.split(' ')[0],
@@ -117,7 +145,9 @@ async function findRealCandidate(db, activeId, rawId, myEmail) {
       sign: chosen.sign,
       element: chosen.element,
       age,
-      affinity: `${affinityScore}%`,
+      affinity: compat.percent,
+      affinityScore: compat.score,
+      compatibilityReason: compat.reason,
       bio: chosen.bio || 'Sintonizando el cosmos en busca de conexiones auténticas.',
       interests: interestsList,
       image: resolvedImage,

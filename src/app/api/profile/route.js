@@ -50,6 +50,9 @@ export async function GET(request) {
           bio: devUser?.bio || 'Amante de la astrología, la música y las conversaciones profundas bajo las estrellas ✨',
           intent: devUser?.intent || 'Citas y Pareja',
           location: devUser?.location || 'Santiago, Chile',
+          city: devUser?.city || 'Santiago',
+          gender: devUser?.gender || '',
+          seeking: devUser?.seeking || 'todos',
           photos: devUser?.photos || '[]',
           video_url: devUser?.video_url || null,
           interests: devUser?.interests || JSON.stringify(['Música indie', 'Café de especialidad', 'Astrología']),
@@ -200,7 +203,14 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Payload inválido.' }, { status: 400 });
   }
 
-  const { dob, name, image, bio, intent, location, photos, video_url, interests, is_verified, is_ghost_mode } = body;
+  const { dob, name, image, bio, intent, location, city, gender, seeking, photos, video_url, interests, is_verified, is_ghost_mode } = body;
+  const ALLOWED_GENDERS = new Set(['', 'mujer', 'hombre', 'no_binario']);
+  const ALLOWED_SEEKING = new Set(['todos', 'mujeres', 'hombres']);
+  const cleanGender = gender !== undefined ? (ALLOWED_GENDERS.has(String(gender).toLowerCase()) ? String(gender).toLowerCase() : '') : undefined;
+  const cleanSeeking = seeking !== undefined ? (ALLOWED_SEEKING.has(String(seeking).toLowerCase()) ? String(seeking).toLowerCase() : 'todos') : undefined;
+  const cleanCity = city !== undefined
+    ? String(city || '').trim().slice(0, 60)
+    : (location !== undefined ? String(location || '').split(',')[0].trim().slice(0, 60) : undefined);
   const rawId     = resolveUserId(token);
   const userName  = name ?? token.name ?? 'Sintonizador';
   const userEmail = token.email ? token.email.toLowerCase().trim() : `${rawId}@zodia.eter`;
@@ -338,8 +348,8 @@ export async function POST(request) {
       try {
         await db.prepare(`
           INSERT INTO astral_profiles (
-            user_id, birth_date, sign, element, life_path_number, archetype, luz, sombra, bio, intent, location, photos, video_url, interests
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            user_id, birth_date, sign, element, life_path_number, archetype, luz, sombra, bio, intent, location, city, gender, seeking, photos, video_url, interests
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET
             birth_date = excluded.birth_date,
             sign = excluded.sign,
@@ -351,6 +361,9 @@ export async function POST(request) {
             bio = COALESCE(excluded.bio, astral_profiles.bio),
             intent = COALESCE(excluded.intent, astral_profiles.intent),
             location = COALESCE(excluded.location, astral_profiles.location),
+            city = COALESCE(excluded.city, astral_profiles.city),
+            gender = COALESCE(excluded.gender, astral_profiles.gender),
+            seeking = COALESCE(excluded.seeking, astral_profiles.seeking),
             photos = COALESCE(excluded.photos, astral_profiles.photos),
             video_url = COALESCE(excluded.video_url, astral_profiles.video_url),
             interests = COALESCE(excluded.interests, astral_profiles.interests)
@@ -366,6 +379,9 @@ export async function POST(request) {
           bio ?? null,
           intent ?? null,
           location ?? null,
+          cleanCity ?? null,
+          cleanGender ?? null,
+          cleanSeeking ?? null,
           resolvedPhotosParam,
           video_url !== undefined ? video_url : null,
           interestsStr
@@ -404,6 +420,9 @@ export async function POST(request) {
         bio: bio ?? '',
         intent: intent ?? 'Citas y Pareja',
         location: location ?? '',
+        city: cleanCity ?? '',
+        gender: cleanGender ?? '',
+        seeking: cleanSeeking ?? 'todos',
         photos: resolvedPhotosParam || (finalProfileImage ? JSON.stringify([finalProfileImage]) : '[]'),
         video_url: video_url ?? null,
         interests: interestsStr || '[]',
@@ -421,8 +440,8 @@ export async function POST(request) {
     });
   }
 
-  // 3. Si es una actualización de detalles sin cambiar dob (bio, intent, location, photos, video_url, interests, name, image, is_verified, is_ghost_mode)
-  if (name !== undefined || bio !== undefined || intent !== undefined || location !== undefined || photos !== undefined || video_url !== undefined || interests !== undefined || image !== undefined || is_verified !== undefined || is_ghost_mode !== undefined) {
+  // 3. Si es una actualización de detalles sin cambiar dob
+  if (name !== undefined || bio !== undefined || intent !== undefined || location !== undefined || city !== undefined || gender !== undefined || seeking !== undefined || photos !== undefined || video_url !== undefined || interests !== undefined || image !== undefined || is_verified !== undefined || is_ghost_mode !== undefined) {
     if (db) {
       try {
         const firstPhoto = Array.isArray(photos) && photos.length > 0 ? photos[0] : (typeof photos === 'string' && photos.startsWith('[') ? JSON.parse(photos)[0] : null);
@@ -457,6 +476,9 @@ export async function POST(request) {
             SET bio = COALESCE(?, bio),
                 intent = COALESCE(?, intent),
                 location = COALESCE(?, location),
+                city = COALESCE(?, city),
+                gender = COALESCE(?, gender),
+                seeking = COALESCE(?, seeking),
                 photos = COALESCE(?, photos),
                 video_url = COALESCE(?, video_url),
                 interests = COALESCE(?, interests),
@@ -467,6 +489,9 @@ export async function POST(request) {
             bio ?? null,
             intent ?? null,
             location ?? null,
+            cleanCity ?? null,
+            cleanGender ?? null,
+            cleanSeeking ?? null,
             photos !== undefined ? photosStr : null,
             video_url !== undefined ? video_url : null,
             interests !== undefined ? interestsStr : null,
@@ -517,6 +542,9 @@ export async function POST(request) {
         bio: bio ?? '',
         intent: intent ?? 'Citas y Pareja',
         location: location ?? '',
+        city: cleanCity ?? '',
+        gender: cleanGender ?? '',
+        seeking: cleanSeeking ?? 'todos',
         photos: photos !== undefined ? (typeof photos === 'string' ? photos : JSON.stringify(photos)) : '[]',
         video_url: video_url ?? null,
         interests: interests !== undefined ? (typeof interests === 'string' ? interests : JSON.stringify(interests)) : '[]',

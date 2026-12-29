@@ -4,7 +4,7 @@ import {
   Sparkles, Flame, Mountain, Wind, Droplets, Filter, ArrowRight, 
   MapPin, Heart, MessageCircle, X, Star, Shield, RotateCcw, 
   Zap, Search, ChevronRight, Check, Compass, SlidersHorizontal, Info, Eye,
-  Play, Video, CheckCircle2, Sun, Quote
+  Play, Video, CheckCircle2, Sun, Quote, Flag
 } from 'lucide-react';
 import { getZodiacSymbol, ZODIAC_DETAILS } from '../../lib/astrology';
 import { getAstralAvatarDataUri, resolveAstralImage, extractRealPhotos } from '../../lib/astral-avatar';
@@ -18,6 +18,7 @@ import { AstralIcebreakerAssistant } from './AstralIcebreakerAssistant';
 import { BlindDateModal } from './BlindDateModal';
 import { AstralStoriesRail } from './AstralStoriesRail';
 import { AstralSynastryModal } from './AstralSynastryModal';
+import { ReportUserModal } from '../ui/ReportUserModal';
 import { playSwipeLikeSound, playSwipePassSound, playSuperlikeSound } from '../../lib/sound-effects';
 
 export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
@@ -51,7 +52,8 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   const [selectedSign, setSelectedSign] = useState('Todos');
   const [selectedIntent, setSelectedIntent] = useState('Todos');
   const [minAffinity, setMinAffinity] = useState(0);
-  const [selectedDistance, setSelectedDistance] = useState('Todos'); // 'Todos' | '5' | '10' | '25' | '50'
+  const [selectedLocationScope, setSelectedLocationScope] = useState('Todos'); // 'Todos' | 'ciudad'
+  const [onlyRealPhotos, setOnlyRealPhotos] = useState(false);
   const [selectedAgeRange, setSelectedAgeRange] = useState('Todos'); // 'Todos' | '18-24' | '25-30' | '31-40' | '40+'
   const [showQuickFilters, setShowQuickFilters] = useState(false);
 
@@ -62,6 +64,7 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   const [icebreakerModalCandidate, setIcebreakerModalCandidate] = useState(null); // Modal de rompehielos rápido
   const [isBlindDateOpen, setIsBlindDateOpen] = useState(false); // Modal de Cita a Ciegas Cósmica
   const [synastryCandidate, setSynastryCandidate] = useState(null); // Modal de Sinastría Cósmica Profunda
+  const [reportTarget, setReportTarget] = useState(null);
 
   // Generador nativo de respaldo astral según signo/elemento (sin placeholders externos)
   const getCandidateFallbackPhoto = (candidate, variant = 'card') => {
@@ -89,7 +92,7 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   // Cargar candidatos con caché SWR instantánea (0 ms al volver a Citas) + refresco silencioso
   const fetchCandidates = async () => {
     const apiMode = viewMode === 'likes' ? 'likes' : (viewMode === 'radar' ? 'radar' : 'deck');
-    const cacheKey = `eter_${apiMode}_${selectedElement}_${selectedSign}_${selectedIntent}_${minAffinity}_${selectedDistance}_${selectedAgeRange}${searchQuery.trim() ? `_${searchQuery.trim()}` : ''}`;
+    const cacheKey = `eter_${apiMode}_${selectedElement}_${selectedSign}_${selectedIntent}_${minAffinity}_${selectedLocationScope}_${onlyRealPhotos ? '1' : '0'}_${selectedAgeRange}${searchQuery.trim() ? `_${searchQuery.trim()}` : ''}`;
     const cached = readSwrCache(cacheKey);
 
     if (cached && Array.isArray(cached) && cached.length > 0) {
@@ -109,7 +112,8 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
       if (selectedIntent !== 'Todos') params.append('intent', selectedIntent);
       if (searchQuery.trim()) params.append('search', searchQuery.trim());
       if (minAffinity > 0) params.append('minScore', minAffinity);
-      if (selectedDistance !== 'Todos') params.append('maxDist', selectedDistance);
+      if (selectedLocationScope === 'ciudad') params.append('locationScope', 'ciudad');
+      if (onlyRealPhotos) params.append('onlyPhotos', '1');
       if (selectedAgeRange !== 'Todos') {
         if (selectedAgeRange === '18-24') { params.append('minAge', '18'); params.append('maxAge', '24'); }
         else if (selectedAgeRange === '25-30') { params.append('minAge', '25'); params.append('maxAge', '30'); }
@@ -146,7 +150,7 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
     if (viewMode !== 'likes') {
       fetchIncomingLikesCount();
     }
-  }, [viewMode, selectedElement, selectedSign, selectedIntent, minAffinity, selectedDistance, selectedAgeRange]);
+  }, [viewMode, selectedElement, selectedSign, selectedIntent, minAffinity, selectedLocationScope, onlyRealPhotos, selectedAgeRange]);
 
   // Precargar la foto del siguiente perfil para que el swipe sea instantáneo
   useEffect(() => {
@@ -459,14 +463,14 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
         <button
           onClick={() => setShowQuickFilters(prev => !prev)}
           className={`p-1.5 sm:p-2 rounded-xl transition border text-xs flex items-center justify-center shrink-0 ${
-            showQuickFilters || selectedDistance !== 'Todos' || selectedAgeRange !== 'Todos' || minAffinity > 0 || selectedElement !== 'Todos'
+            showQuickFilters || selectedLocationScope !== 'Todos' || onlyRealPhotos || selectedAgeRange !== 'Todos' || minAffinity > 0 || selectedElement !== 'Todos'
               ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50 shadow-[0_0_12px_rgba(6,182,212,0.3)]'
               : 'bg-black/50 text-gray-400 hover:text-white border-white/10'
           }`}
           title="Filtros cósmicos y preferencias de sintonía"
         >
           <SlidersHorizontal size={14} />
-          {(selectedDistance !== 'Todos' || selectedAgeRange !== 'Todos' || minAffinity > 0 || selectedElement !== 'Todos') && (
+          {(selectedLocationScope !== 'Todos' || onlyRealPhotos || selectedAgeRange !== 'Todos' || minAffinity > 0 || selectedElement !== 'Todos') && (
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse ml-0.5" />
           )}
         </button>
@@ -540,30 +544,50 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
             </div>
           </div>
 
-          {/* Filtro por Distancia */}
-          <div className="space-y-1 pt-1 border-t border-white/5">
+          {/* Filtro real por Ciudad & Calidad de Perfil */}
+          <div className="space-y-1.5 pt-1 border-t border-white/5">
             <div className="flex items-center justify-between text-[11px] font-bold text-gray-300">
               <span className="flex items-center gap-1 text-cyan-300">
-                <MapPin size={12} className="text-cyan-400" /> Radio de Distancia:
+                <MapPin size={12} className="text-cyan-400" /> Alcance & Fotos:
               </span>
               <span className="text-cyan-400 font-mono text-[10px]">
-                {selectedDistance === 'Todos' ? 'Cualquier distancia' : `Hasta ${selectedDistance} km`}
+                {selectedLocationScope === 'ciudad' ? 'Solo tu ciudad' : 'Cualquier ciudad'}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-              {['Todos', '5', '10', '25', '50'].map(dist => (
-                <button
-                  key={dist}
-                  onClick={() => setSelectedDistance(dist)}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition whitespace-nowrap ${
-                    selectedDistance === dist
-                      ? 'bg-cyan-500 text-black shadow-[0_0_10px_rgba(6,182,212,0.5)]'
-                      : 'bg-black/50 text-gray-400 hover:text-white border border-white/10'
-                  }`}
-                >
-                  {dist === 'Todos' ? 'Sin límite' : `${dist} km`}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedLocationScope('Todos')}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition whitespace-nowrap cursor-pointer ${
+                  selectedLocationScope === 'Todos'
+                    ? 'bg-cyan-500 text-black shadow-[0_0_10px_rgba(6,182,212,0.5)]'
+                    : 'bg-black/50 text-gray-400 hover:text-white border border-white/10'
+                }`}
+              >
+                Todo el mapa
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedLocationScope('ciudad')}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition whitespace-nowrap cursor-pointer ${
+                  selectedLocationScope === 'ciudad'
+                    ? 'bg-cyan-500 text-black shadow-[0_0_10px_rgba(6,182,212,0.5)]'
+                    : 'bg-black/50 text-gray-400 hover:text-white border border-white/10'
+                }`}
+              >
+                Mi ciudad
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlyRealPhotos(prev => !prev)}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition whitespace-nowrap cursor-pointer border ${
+                  onlyRealPhotos
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                    : 'bg-black/50 text-gray-400 hover:text-white border-white/10'
+                }`}
+              >
+                {onlyRealPhotos ? '✓ Solo foto real' : 'Solo foto real'}
+              </button>
             </div>
           </div>
 
@@ -625,6 +649,23 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                 Los perfiles que ya evaluaste quedan guardados para no repetirse. Puedes volver a revisar tus descartes o explorar el Radar Cósmico.
               </p>
               <div className="flex flex-col sm:flex-row flex-wrap gap-2 justify-center pt-2">
+                {(selectedLocationScope !== 'Todos' || onlyRealPhotos || selectedAgeRange !== 'Todos' || minAffinity > 0 || selectedElement !== 'Todos') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedLocationScope('Todos');
+                      setOnlyRealPhotos(false);
+                      setSelectedAgeRange('Todos');
+                      setMinAffinity(0);
+                      setSelectedElement('Todos');
+                      setSelectedSign('Todos');
+                      setSelectedIntent('Todos');
+                    }}
+                    className="px-5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Filter size={14} /> Ampliar filtros
+                  </button>
+                )}
                 {swipedHistory.length > 0 && (
                   <button
                     onClick={handleRewind}
@@ -976,6 +1017,14 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                         </button>
                       </div>
                     </div>
+
+                  {/* Motivo breve de compatibilidad astral */}
+                  {currentCandidate.compatibilityReason && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cyan-950/60 border border-cyan-400/30 text-[10px] sm:text-[11px] font-medium text-cyan-100 backdrop-blur-sm max-w-full">
+                      <Sparkles size={11} className="text-amber-300 shrink-0" />
+                      <span className="truncate">{currentCandidate.compatibilityReason}</span>
+                    </div>
+                  )}
 
                   {/* Bio corta */}
                   {currentCandidate.bio && (
@@ -1766,6 +1815,16 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                 )}
 
                 {/* Intención en la app */}
+                {selectedCandidate.compatibilityReason && (
+                  <div className="p-3 rounded-xl bg-cyan-950/35 border border-cyan-400/30 flex items-center gap-2 text-xs text-cyan-100">
+                    <Sparkles size={14} className="text-amber-300 shrink-0" />
+                    <span className="leading-snug">
+                      <strong className="text-cyan-300">Por qué conectan ({selectedCandidate.affinity}):</strong>{' '}
+                      {selectedCandidate.compatibilityReason}
+                    </span>
+                  </div>
+                )}
+
                 <div className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
                   <span className="text-gray-300 font-medium">Buscando:</span>
                   <span className="px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-bold text-xs">
@@ -1858,6 +1917,25 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                 <Zap size={18} />
               </button>
             </div>
+
+            {/* Reportar perfil por seguridad */}
+            <button
+              type="button"
+              onClick={() => {
+                const cand = selectedCandidate;
+                setSelectedCandidate(null);
+                setReportTarget({
+                  targetType: 'user',
+                  targetId: cand.id,
+                  targetUserId: cand.id,
+                  targetLabel: cand.name || 'Sintonizador'
+                });
+              }}
+              className="w-full py-2 rounded-xl text-[11px] font-medium text-rose-300/80 hover:text-rose-200 hover:bg-rose-950/30 flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Flag size={12} />
+              <span>Reportar o bloquear este perfil</span>
+            </button>
           </div>
         )}
       </AstralPortalModal>
@@ -1939,6 +2017,20 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
         onIcebreaker={(cand) => {
           setIcebreakerModalCandidate(cand);
           setSynastryCandidate(null);
+        }}
+      />
+      {/* MODAL DE REPORTE / BLOQUEO DESDE CITAS */}
+      <ReportUserModal
+        isOpen={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        targetType="user"
+        targetId={reportTarget?.targetId}
+        targetUserId={reportTarget?.targetUserId}
+        targetLabel={reportTarget?.targetLabel}
+        onReported={({ targetUserId, blocked }) => {
+          if (blocked && targetUserId) {
+            setCandidates(prev => prev.filter(c => c.id !== targetUserId));
+          }
         }}
       />
     </div>

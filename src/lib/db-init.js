@@ -53,6 +53,9 @@ export async function ensureDatabaseSchema(db) {
     "ALTER TABLE astral_profiles ADD COLUMN interests TEXT",
     "ALTER TABLE astral_profiles ADD COLUMN is_verified INTEGER DEFAULT 0",
     "ALTER TABLE astral_profiles ADD COLUMN is_ghost_mode INTEGER DEFAULT 0",
+    "ALTER TABLE astral_profiles ADD COLUMN gender TEXT DEFAULT ''",
+    "ALTER TABLE astral_profiles ADD COLUMN seeking TEXT DEFAULT 'todos'",
+    "ALTER TABLE astral_profiles ADD COLUMN city TEXT DEFAULT ''",
 
     // 3. Tabla resonances
     `CREATE TABLE IF NOT EXISTS resonances (

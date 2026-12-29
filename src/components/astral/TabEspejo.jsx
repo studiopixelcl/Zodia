@@ -72,6 +72,8 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
   const [editBio, setEditBio]           = useState(profile?.bio ?? 'Amante de la astrología, la música y las conversaciones profundas bajo las estrellas ✨');
   const [editIntent, setEditIntent]     = useState(profile?.intent ?? 'Citas y Pareja');
   const [editLocation, setEditLocation] = useState(profile?.location ?? 'Santiago, Chile');
+  const [editGender, setEditGender]     = useState(profile?.gender ?? '');
+  const [editSeeking, setEditSeeking]   = useState(profile?.seeking ?? 'todos');
 
   // Intereses y pasiones
   const initialInterests = () => {
@@ -148,6 +150,8 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
       setEditBio(profile.bio ?? 'Amante de la astrología, la música y las conversaciones profundas bajo las estrellas ✨');
       setEditIntent(profile.intent ?? 'Citas y Pareja');
       setEditLocation(profile.location ?? 'Santiago, Chile');
+      setEditGender(profile.gender ?? '');
+      setEditSeeking(profile.seeking ?? 'todos');
       setEditPhotos(initialPhotos());
       setEditVideoUrl(profile.video_url ?? null);
       setEditDob(profile.birth_date ?? profile.dob ?? '');
@@ -417,6 +421,9 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
           bio: editBio,
           intent: editIntent,
           location: editLocation,
+          city: editLocation.split(',')[0].trim(),
+          gender: editGender,
+          seeking: editSeeking,
           photos: editPhotos,
           video_url: editVideoUrl,
           interests: editInterests
@@ -1823,11 +1830,84 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
               </label>
               <input
                 type="text"
+                list="zodia-cities-list"
                 placeholder="Ej: Santiago, Chile"
                 value={editLocation}
                 onChange={(e) => setEditLocation(e.target.value)}
                 className="w-full bg-black/60 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-cyan-400 outline-none text-sm"
               />
+              <datalist id="zodia-cities-list">
+                <option value="Santiago, Chile" />
+                <option value="Valparaíso, Chile" />
+                <option value="Viña del Mar, Chile" />
+                <option value="Concepción, Chile" />
+                <option value="La Serena, Chile" />
+                <option value="Antofagasta, Chile" />
+                <option value="Temuco, Chile" />
+                <option value="Puerto Montt, Chile" />
+                <option value="Rancagua, Chile" />
+                <option value="Talca, Chile" />
+                <option value="Iquique, Chile" />
+                <option value="Buenos Aires, Argentina" />
+                <option value="Ciudad de México, México" />
+                <option value="Madrid, España" />
+                <option value="Bogotá, Colombia" />
+                <option value="Lima, Perú" />
+              </datalist>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-cyan-400 uppercase mb-1.5 tracking-widest">
+                  Me identifico como (privado)
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'mujer', label: 'Mujer' },
+                    { id: 'hombre', label: 'Hombre' },
+                    { id: 'no_binario', label: 'Otro' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setEditGender(editGender === opt.id ? '' : opt.id)}
+                      className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${
+                        editGender === opt.id
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                          : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-cyan-400 uppercase mb-1.5 tracking-widest">
+                  En Citas quiero ver
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'mujeres', label: 'Mujeres' },
+                    { id: 'hombres', label: 'Hombres' },
+                    { id: 'todos', label: 'Todos' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setEditSeeking(opt.id)}
+                      className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${
+                        editSeeking === opt.id
+                          ? 'bg-pink-500/20 border-pink-400 text-pink-200'
+                          : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div>
