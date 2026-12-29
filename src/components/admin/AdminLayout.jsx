@@ -17,6 +17,7 @@ import {
   Newspaper
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { AppStarfieldBackground } from '../ui/AppStarfieldBackground';
 
 export default function AdminLayout({ children }) {
   const pathname = usePathname();
@@ -78,27 +79,38 @@ export default function AdminLayout({ children }) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#060812] text-slate-100 flex flex-col md:flex-row font-sans selection:bg-cyan-500/30">
-      
-      {/* Mobile Header */}
-      <div className="md:hidden flex items-center justify-between p-4 bg-[#0c1024] border-b border-cyan-500/20">
+    <div className="min-h-screen bg-[#05060c] text-slate-100 flex flex-col md:flex-row font-sans selection:bg-cyan-500/30 relative">
+      <AppStarfieldBackground />
+
+      {/* Mobile Header con safe-area para iPhone 12 */}
+      <div className="safe-top safe-x md:hidden flex items-center justify-between pb-3 bg-[#080c18]/75 backdrop-blur-xl border-b border-white/[0.08] sticky top-0 z-40">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400">
+          <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <span className="font-bold tracking-wider text-sm mystic-font text-white">ZODIA ADMIN</span>
         </div>
-        <button 
+        <button
+          type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+          className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-white/[0.07] border border-white/10 text-slate-200 hover:text-white"
+          aria-label="Abrir menú de administración"
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
 
-      {/* Sidebar Navigation */}
+      {/* Backdrop táctil en móvil para cerrar el drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Sidebar Navigation cristal translúcido */}
       <aside className={`
-        fixed md:static inset-y-0 left-0 z-50 w-64 bg-[#0a0e22] border-r border-cyan-500/15 flex flex-col justify-between
+        fixed md:static inset-y-0 left-0 z-50 w-64 bg-[#070b16]/85 backdrop-blur-2xl border-r border-white/[0.08] flex flex-col justify-between
         transform transition-transform duration-300 ease-in-out md:translate-x-0
         ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
@@ -145,11 +157,22 @@ export default function AdminLayout({ children }) {
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-800/80 space-y-2">
+        <div className="safe-bottom p-4 border-t border-white/[0.08] space-y-2">
+          <Link
+            href="/zelios"
+            target="_blank"
+            className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs text-cyan-200 hover:text-white bg-cyan-500/10 hover:bg-cyan-500/20 transition-colors border border-cyan-400/25"
+          >
+            <span className="flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+              Abrir Zelios RPG
+            </span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
           <Link
             href="/dashboard"
             target="_blank"
-            className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs text-slate-400 hover:text-white bg-slate-900/60 hover:bg-slate-800 transition-colors border border-slate-800"
+            className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] transition-colors border border-white/10"
           >
             <span className="flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
@@ -169,9 +192,9 @@ export default function AdminLayout({ children }) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto relative z-10">
         {/* Top bar for desktop */}
-        <header className="hidden md:flex items-center justify-between px-8 py-4 bg-[#0a0e22]/50 border-b border-cyan-500/10 backdrop-blur-md sticky top-0 z-40">
+        <header className="hidden md:flex items-center justify-between px-8 py-4 bg-[#070b16]/55 border-b border-white/[0.08] backdrop-blur-xl sticky top-0 z-40">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="text-cyan-400 font-mono">Consola de Administración</span>
             <span>/</span>

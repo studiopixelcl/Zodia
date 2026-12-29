@@ -14,7 +14,11 @@ import {
   RefreshCw,
   Eye,
   Newspaper,
-  CheckCircle2
+  CheckCircle2,
+  Gamepad2,
+  Trophy,
+  Heart,
+  Bookmark
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 
@@ -41,113 +45,201 @@ export default function AdminDashboardPage() {
 
   const cards = [
     {
-      title: 'Sintonizadores Totales',
+      title: 'Sintonizadores',
       value: stats?.totalUsers ?? '...',
-      sub: `${stats?.activeUsers ?? 0} activos en la red`,
+      sub: `${stats?.activeUsers ?? 0} activos · ${stats?.verifiedUsers ?? 0} verificados`,
       icon: Users,
-      color: 'from-cyan-500/20 to-blue-500/10',
-      border: 'border-cyan-500/30',
-      iconColor: 'text-cyan-400'
+      color: 'from-cyan-500/12 to-transparent',
+      border: 'border-cyan-400/25',
+      iconColor: 'text-cyan-300'
     },
     {
-      title: 'Resonancias Formadas',
+      title: 'Resonancias',
       value: stats?.totalMatches ?? '...',
-      sub: 'Afinidades astrales completas',
+      sub: 'Matches mutuos formados',
       icon: Flame,
-      color: 'from-rose-500/20 to-amber-500/10',
-      border: 'border-rose-500/30',
-      iconColor: 'text-rose-400'
+      color: 'from-rose-500/12 to-transparent',
+      border: 'border-rose-400/25',
+      iconColor: 'text-rose-300'
     },
     {
-      title: 'Mensajes Intercambiados',
+      title: 'Mensajes',
       value: stats?.totalMessages ?? '...',
-      sub: 'En el éter de Zodia',
+      sub: `${stats?.totalNotifications ?? 0} señales enviadas`,
       icon: MessageSquare,
-      color: 'from-indigo-500/20 to-purple-500/10',
-      border: 'border-indigo-500/30',
-      iconColor: 'text-indigo-400'
+      color: 'from-indigo-500/12 to-transparent',
+      border: 'border-indigo-400/25',
+      iconColor: 'text-indigo-300'
     },
     {
       title: 'Muro & Historias',
       value: stats?.totalPosts ?? '...',
-      sub: `${stats?.activeStories ?? 0} historias 24h activas`,
+      sub: `${stats?.activeStories ?? 0} historias · ${stats?.totalComments ?? 0} com.`,
       icon: Newspaper,
-      color: 'from-purple-500/20 to-pink-500/10',
-      border: 'border-purple-500/30',
-      iconColor: 'text-purple-400'
+      color: 'from-purple-500/12 to-transparent',
+      border: 'border-purple-400/25',
+      iconColor: 'text-purple-300'
     },
     {
-      title: 'Cuentas Sancionadas',
+      title: 'Héroes RPG / Zelios',
+      value: stats?.rpgPlayers ?? '...',
+      sub: `Nv. prom. ${stats?.avgHeroLevel ?? 0} · ${stats?.totalZeliosClears ?? 0} cap.`,
+      icon: Gamepad2,
+      color: 'from-amber-500/12 to-transparent',
+      border: 'border-amber-400/25',
+      iconColor: 'text-amber-300'
+    },
+    {
+      title: 'Sancionados',
       value: stats?.bannedUsers ?? 0,
-      sub: 'Bloqueadas por moderación',
+      sub: 'Bloqueados por moderación',
       icon: ShieldAlert,
-      color: 'from-amber-500/20 to-red-500/10',
-      border: 'border-amber-500/30',
-      iconColor: 'text-amber-400'
+      color: 'from-red-500/12 to-transparent',
+      border: 'border-red-400/25',
+      iconColor: 'text-red-300'
     }
   ];
 
+  const reactions = stats?.reactionsBreakdown || { love: 0, laugh: 0, fire: 0, resonate: 0, cosmos: 0 };
+
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
+    <div className="space-y-6 max-w-7xl mx-auto">
       
-      {/* Welcome Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-gradient-to-r from-cyan-950/40 via-[#0c122c] to-indigo-950/30 border border-cyan-500/20">
+      {/* Welcome Banner cristal translúcido */}
+      <div className="glass-panel flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2 py-0.5 rounded text-[11px] font-mono uppercase bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
               Panel Maestro
             </span>
-            <span className="text-xs text-slate-400">v1.2.0 Cósmico</span>
+            <span className="text-xs text-slate-400">v2.0 Cósmico</span>
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-wide">
+          <h1 className="text-2xl font-bold text-white tracking-wide mystic-font">
             Centro de Mando Zodia
           </h1>
-          <p className="text-sm text-slate-400 mt-0.5">
-            Supervisa perfiles astrales, modera interacciones y emite comunicados globales.
+          <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Supervisa usuarios, moderación del muro, actividad de Zelios y comunicados globales.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={fetchStats}
             disabled={loading}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-slate-100 border border-white/10 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Actualizar Métricas
+            Actualizar
           </button>
           <Link
             href="/admin/messaging"
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-xs font-medium text-white shadow-md shadow-cyan-500/20 transition-all"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 text-[#05070e] hover:brightness-110 text-xs font-extrabold shadow-md shadow-cyan-500/20 transition-all"
           >
             <Radio className="w-3.5 h-3.5" />
-            Nuevo Comunicado Masivo
+            Comunicado Masivo
           </Link>
         </div>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* KPI Cards Grid (6 métricas en vivo) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
         {cards.map((card, i) => {
           const Icon = card.icon;
           return (
             <div
               key={i}
-              className={`p-5 rounded-2xl bg-gradient-to-b ${card.color} ${card.border} border backdrop-blur-md relative overflow-hidden`}
+              className={`glass-panel p-4 rounded-2xl bg-gradient-to-b ${card.color} ${card.border} border`}
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-slate-400">{card.title}</span>
-                <div className={`p-2 rounded-xl bg-slate-900/60 ${card.iconColor}`}>
-                  <Icon className="w-4 h-4" />
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <span className="text-[11px] font-medium text-slate-300 truncate">{card.title}</span>
+                <div className={`p-1.5 rounded-lg bg-black/40 ${card.iconColor} shrink-0`}>
+                  <Icon className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <div className="text-3xl font-bold text-white tracking-tight mb-1 font-mono">
+              <div className="text-2xl font-bold text-white tracking-tight font-mono">
                 {card.value}
               </div>
-              <p className="text-xs text-slate-400">{card.sub}</p>
+              <p className="text-[10px] text-slate-400 mt-1 truncate">{card.sub}</p>
             </div>
           );
         })}
+      </div>
+
+      {/* Pulso del Muro (incluye nueva reacción 😂) + Top Héroes RPG */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 glass-panel p-5 rounded-3xl space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Heart className="w-4 h-4 text-pink-400" /> Pulso Social del Muro
+            </h2>
+            <span className="text-[11px] font-mono text-cyan-300">{stats?.totalReactions ?? 0} reacciones</span>
+          </div>
+
+          <div className="grid grid-cols-5 gap-2 text-center">
+            {[
+              { emoji: '❤️', val: reactions.love, label: 'Love' },
+              { emoji: '😂', val: reactions.laugh, label: 'Risa' },
+              { emoji: '🔥', val: reactions.fire, label: 'Fuego' },
+              { emoji: '✨', val: reactions.resonate, label: 'Conecto' },
+              { emoji: '🔮', val: reactions.cosmos, label: 'Místico' },
+            ].map((r) => (
+              <div key={r.label} className="rounded-2xl bg-black/35 border border-white/10 p-2.5">
+                <span className="text-lg block">{r.emoji}</span>
+                <span className="font-mono text-sm font-bold text-white block mt-0.5">{r.val}</span>
+                <span className="text-[9px] text-slate-400">{r.label}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-xs pt-1">
+            <div className="rounded-xl bg-black/30 border border-white/10 px-3 py-2 flex items-center justify-between">
+              <span className="text-slate-400">Comentarios</span>
+              <span className="font-mono font-bold text-white">{stats?.totalComments ?? 0}</span>
+            </div>
+            <div className="rounded-xl bg-black/30 border border-white/10 px-3 py-2 flex items-center justify-between">
+              <span className="text-slate-400 flex items-center gap-1"><Bookmark className="w-3 h-3 text-amber-300" /> Guardados</span>
+              <span className="font-mono font-bold text-white">{stats?.totalBookmarks ?? 0}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 glass-panel p-5 rounded-3xl space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-400" /> Top Héroes (Zelios & Chronicles)
+            </h2>
+            <span className="text-[11px] font-mono text-slate-400">{stats?.rpgPlayers ?? 0} jugadores en D1</span>
+          </div>
+
+          {stats?.topHeroes && stats.topHeroes.length > 0 ? (
+            <div className="divide-y divide-white/[0.06]">
+              {stats.topHeroes.map((h, idx) => (
+                <div key={h.user_id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-6 h-6 rounded-lg font-mono font-black text-[11px] flex items-center justify-center shrink-0 ${
+                      idx === 0 ? 'bg-amber-400 text-black' : 'bg-white/10 text-slate-300'
+                    }`}>
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <span className="font-semibold text-white truncate block">{h.name}</span>
+                      <span className="text-[10px] text-slate-400">{h.sign} · {h.element}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0 font-mono text-[11px]">
+                    <span className="text-cyan-300 font-bold">Nv.{h.level}</span>
+                    <span className="text-amber-300">{h.zeliosClears}/5 Cap.</span>
+                    <span className="text-orange-300 hidden sm:inline">🔥 {h.streak}d</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 py-6 text-center">
+              Aún no hay perfiles RPG sincronizados en D1.
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Quick Links / Actions */}
