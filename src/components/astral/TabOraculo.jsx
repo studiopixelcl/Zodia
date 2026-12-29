@@ -2,20 +2,137 @@
 import React, { useState } from 'react';
 import { 
   Calendar, BookOpen, Heart, Briefcase, Coins, Sparkles, 
-  ChevronRight, Compass, Shield, Flame, User, Info, ArrowRight,
-  Eye, CheckCircle2, RotateCw, Star
+  ChevronRight, Compass, ArrowLeft, Eye, Star, Info, ChevronDown
 } from 'lucide-react';
 import { 
   zodiacData, ZODIAC_SYMBOLS, ZODIAC_COMPREHENSIVE_READINGS,
   TREE_OF_LIFE_SEFIROT, getTemporalForecast, calculateAstralProfile
 } from '../../lib/astrology';
 import { ZodiacBadge } from './ZodiacBadge';
+import { ElementIcon } from '../ui/ElementIcon';
 import { MandalaAstral } from './MandalaAstral';
 import { DailyTransits } from './DailyTransits';
 import { DailyCosmicCapsule } from './DailyCosmicCapsule';
 import { UniversalSynastryCalculator } from './UniversalSynastryCalculator';
 import { TarotThreeCardSpread } from './TarotThreeCardSpread';
 import { CosmicWeeklyCalendar } from './CosmicWeeklyCalendar';
+
+const LECTURAS_CATEGORIES = [
+  {
+    id: 'hoy',
+    title: 'Hoy & Clima Astral',
+    shortDesc: 'Energía de hoy, luna, tránsitos en vivo y los próximos 7 días.',
+    badge: 'Día a día',
+    icon: Compass,
+    border: 'border-cyan-400/40 hover:border-cyan-300/70',
+    gradient: 'from-cyan-950/60 via-[#0a1326] to-[#060913]',
+    iconBg: 'bg-cyan-500/15 border-cyan-400/35 text-cyan-300',
+    accent: 'text-cyan-300',
+    defaultItem: 'transitos',
+    items: [
+      {
+        id: 'transitos',
+        label: 'Tránsitos',
+        icon: Compass,
+        hint: 'Cómo influyen el Sol, la Luna y los planetas hoy en tu energía personal.'
+      },
+      {
+        id: 'calendario',
+        label: '7 Días',
+        icon: Calendar,
+        hint: 'Calendario semanal en tiempo real para planificar tus mejores momentos.'
+      },
+      {
+        id: 'carta',
+        label: 'Carta Hoy',
+        icon: Star,
+        hint: 'Mensaje corto del día para empezar con claridad e intención.'
+      }
+    ]
+  },
+  {
+    id: 'perfil_astral',
+    title: 'Pronóstico & Tu Signo',
+    shortDesc: 'Amor, trabajo y dinero para tu signo, más guía de los 12 signos.',
+    badge: 'Personal',
+    icon: Sparkles,
+    border: 'border-amber-400/40 hover:border-amber-300/70',
+    gradient: 'from-amber-950/40 via-[#151222] to-[#060913]',
+    iconBg: 'bg-amber-500/15 border-amber-400/35 text-amber-300',
+    accent: 'text-amber-300',
+    defaultItem: 'pronostico',
+    items: [
+      {
+        id: 'pronostico',
+        label: 'Pronóstico',
+        icon: Calendar,
+        hint: 'Guía diaria, semanal, mensual y anual en amor, trabajo, dinero y energía.'
+      },
+      {
+        id: 'signo',
+        label: '12 Signos',
+        icon: Sparkles,
+        hint: 'Características, fortalezas y consejos de tu signo y cualquiera de los 12.'
+      }
+    ]
+  },
+  {
+    id: 'oraculo',
+    title: 'Compatibilidad & Tarot',
+    shortDesc: 'Calcula afinidad con alguien o realiza una tirada de 3 cartas.',
+    badge: 'Interactivo',
+    icon: Heart,
+    border: 'border-pink-400/40 hover:border-pink-300/70',
+    gradient: 'from-pink-950/40 via-[#181028] to-[#060913]',
+    iconBg: 'bg-pink-500/15 border-pink-400/35 text-pink-300',
+    accent: 'text-pink-300',
+    defaultItem: 'sinastria',
+    items: [
+      {
+        id: 'sinastria',
+        label: 'Sinastría',
+        icon: Heart,
+        hint: 'Sinastría: compara tu signo y fecha con otra persona para ver compatibilidad real.'
+      },
+      {
+        id: 'tarot_3',
+        label: 'Tarot (3)',
+        icon: Sparkles,
+        hint: 'Tirada de 3 cartas: una mirada simbólica a tu pasado, presente y próximo paso.'
+      }
+    ]
+  },
+  {
+    id: 'mapas',
+    title: 'Mapa Natal & Cábala',
+    shortDesc: 'Explora tu rueda astral interactiva y tu Árbol de la Vida.',
+    badge: 'Profundo',
+    icon: Eye,
+    border: 'border-violet-400/40 hover:border-violet-300/70',
+    gradient: 'from-violet-950/50 via-[#11102a] to-[#060913]',
+    iconBg: 'bg-violet-500/15 border-violet-400/35 text-violet-300',
+    accent: 'text-violet-300',
+    defaultItem: 'mandala',
+    items: [
+      {
+        id: 'mandala',
+        label: 'Mandala',
+        icon: Eye,
+        hint: 'Mandala Natal: representación visual de las energías y posiciones clave de tu carta.'
+      },
+      {
+        id: 'arbol',
+        label: 'Árbol Vida',
+        icon: BookOpen,
+        hint: 'Cábala: mapa de 10 cualidades (Sefirot) conectado a tu número de Camino de Vida.'
+      }
+    ]
+  }
+];
+
+function findCategoryForSection(sectionId) {
+  return LECTURAS_CATEGORIES.find(c => c.items.some(i => i.id === sectionId)) || LECTURAS_CATEGORIES[0];
+}
 
 // Coordenadas SVG precisas de las Sefirot del Árbol de la Vida (viewBox: 0 0 400 540)
 const SEFIROT_COORDS = [
@@ -59,15 +176,19 @@ const TREE_PATHS = [
 ];
 
 export const TabOraculo = ({ profile }) => {
-  // Pestaña principal: 'transitos' | 'mandala' | 'pronostico' | 'signo' | 'arbol'
-  const [mainSection, setMainSection] = useState('transitos');
+  // Vista actual: null = Menú principal de categorías | string = sección activa
+  const [activeCategoryId, setActiveCategoryId] = useState(null);
+  const [mainSection, setMainSection] = useState(null);
+  const [showGuide, setShowGuide] = useState(false);
 
   // Período de pronóstico: 'diario' | 'semanal' | 'mensual' | 'anual'
   const [forecastPeriod, setForecastPeriod] = useState('diario');
 
   // Datos base del perfil activo
   const userSign = profile?.sign || 'Aries';
+  const userElement = profile?.element || 'Fuego';
   const userLifePath = profile?.life_path_number || profile?.lifePath || 1;
+  const userArchetype = profile?.archetype || 'Tu arquetipo astral';
 
   // Signo seleccionado para inspeccionar en la pestaña Signo (permite explorar otros signos)
   const [selectedSign, setSelectedSign] = useState(userSign);
@@ -87,124 +208,213 @@ export const TabOraculo = ({ profile }) => {
   // Información de la Sefirá inspeccionada
   const sefiraData = TREE_OF_LIFE_SEFIROT[inspectedSefira] || TREE_OF_LIFE_SEFIROT[1];
 
-  return (
-    <div className="space-y-4 sm:space-y-6 animate-fadeIn pb-20 px-2 sm:px-4 max-w-2xl mx-auto">
-      
-      {/* ── CABECERA EDITORIAL Y SELECTOR DE SECCIÓN SOBRIA ── */}
-      <div className="card-clean p-3 sm:p-5 text-center">
-        <span className="text-[10px] font-bold text-sky-400 uppercase tracking-widest block mb-1">
-          Bitácora de Autoconocimiento
-        </span>
-        <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-          Oráculo & Sabiduría Astral
-        </h2>
-        <p className="text-xs text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
-          Tránsitos planetarios en vivo, mandala natal interactivo, sinastría y correspondencia cabalística.
-        </p>
+  const openCategory = (cat) => {
+    setActiveCategoryId(cat.id);
+    setMainSection(cat.defaultItem);
+  };
 
-        {/* Pestañas de navegación interna con scroll horizontal fluido */}
-        <div className="flex rounded-2xl bg-black/50 p-1 border border-white/[0.08] mt-3.5 max-w-xl mx-auto overflow-x-auto no-scrollbar gap-1">
-          <button
-            onClick={() => setMainSection('transitos')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'transitos' 
-                ? 'bg-sky-500 text-black font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Compass size={13} />
-            Tránsitos
-          </button>
-          <button
-            onClick={() => setMainSection('calendario')}
-            className={`flex-1 min-w-[125px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'calendario' 
-                ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-black font-extrabold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Calendar size={13} className={mainSection === 'calendario' ? 'text-black' : 'text-cyan-400'} />
-            Calendario & Semana
-          </button>
-          <button
-            onClick={() => setMainSection('mandala')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'mandala' 
-                ? 'bg-sky-500 text-black font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Eye size={13} />
-            Mandala
-          </button>
-          <button
-            onClick={() => setMainSection('pronostico')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'pronostico' 
-                ? 'bg-sky-500 text-black font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Calendar size={13} />
-            Pronóstico
-          </button>
-          <button
-            onClick={() => setMainSection('signo')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'signo' 
-                ? 'bg-sky-500 text-black font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sparkles size={13} />
-            Tu Signo
-          </button>
-          <button
-            onClick={() => setMainSection('arbol')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'arbol' 
-                ? 'bg-sky-500 text-black font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <BookOpen size={13} />
-            Árbol
-          </button>
-          <button
-            onClick={() => setMainSection('sinastria')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'sinastria' 
-                ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Heart size={13} className="text-pink-400" />
-            Sinastría Libre
-          </button>
-          <button
-            onClick={() => setMainSection('tarot_3')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'tarot_3' 
-                ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sparkles size={13} className="text-amber-300" />
-            Tirada 3 Cartas
-          </button>
-          <button
-            onClick={() => setMainSection('carta')}
-            className={`flex-1 min-w-[95px] py-1.5 sm:py-2 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              mainSection === 'carta' 
-                ? 'bg-sky-500 text-black font-bold shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Star size={13} />
-            Carta del Día
-          </button>
+  const openSectionDirect = (sectionId) => {
+    const cat = findCategoryForSection(sectionId);
+    setActiveCategoryId(cat.id);
+    setMainSection(sectionId);
+  };
+
+  const backToMenu = () => {
+    setActiveCategoryId(null);
+    setMainSection(null);
+  };
+
+  const activeCategory = activeCategoryId
+    ? LECTURAS_CATEGORIES.find(c => c.id === activeCategoryId) || findCategoryForSection(mainSection)
+    : null;
+  const activeItemMeta = activeCategory?.items.find(i => i.id === mainSection) || null;
+
+  return (
+    <div className="space-y-4 sm:space-y-5 animate-fadeIn pb-20 px-2 sm:px-4 max-w-2xl mx-auto">
+
+      {/* ── VISTA 1: MENÚ PRINCIPAL DE LECTURAS (CLARO, SIN PESTAÑAS CORTADAS) ── */}
+      {!mainSection ? (
+        <div className="space-y-4">
+          {/* Tarjeta personalizada de tu Signo */}
+          <div className="relative overflow-hidden rounded-3xl border border-cyan-400/35 bg-gradient-to-br from-[#071d33] via-[#091224] to-[#170c2b] p-5 shadow-xl">
+            <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-cyan-400/15 blur-3xl" />
+            <div className="relative z-10 flex items-center gap-3.5">
+              <div className="shrink-0">
+                <ZodiacBadge sign={userSign} size="lg" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <ElementIcon element={userElement} size={18} className="border border-white/20" />
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">
+                    Tu perfil astral · {userElement}
+                  </span>
+                </div>
+                <h2 className="mystic-font text-xl sm:text-2xl font-bold text-white leading-tight mt-0.5">
+                  Lecturas para {userSign}
+                </h2>
+                <p className="text-xs text-slate-300 mt-0.5 truncate">
+                  Camino de Vida <strong className="text-amber-300">{userLifePath}</strong> · {userArchetype}
+                </p>
+              </div>
+            </div>
+
+            {/* Acceso directo de 1 toque a la lectura de hoy */}
+            <button
+              type="button"
+              onClick={() => openSectionDirect('transitos')}
+              className="relative z-10 mt-4 w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-[#05070e] font-black text-xs uppercase tracking-wider px-4 flex items-center justify-between hover:brightness-110 active:scale-[0.99] transition shadow-lg"
+            >
+              <span className="flex items-center gap-2">
+                <Compass size={16} />
+                <span>Ver mi lectura de hoy ({userSign})</span>
+              </span>
+              <ChevronRight size={17} />
+            </button>
+          </div>
+
+          {/* Menú principal: 4 categorías grandes y autoexplicativas */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {LECTURAS_CATEGORIES.map((cat) => {
+              const Icon = cat.icon;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => openCategory(cat)}
+                  className={`group text-left rounded-3xl border bg-gradient-to-br p-4 sm:p-5 transition-all hover:-translate-y-0.5 active:scale-[0.99] flex flex-col justify-between min-h-[152px] ${cat.border} ${cat.gradient}`}
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${cat.iconBg}`}>
+                      <Icon size={20} />
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/10 text-slate-200">
+                      {cat.badge}
+                    </span>
+                  </div>
+
+                  <div className="mt-3.5">
+                    <h3 className="text-base sm:text-lg font-bold text-white flex items-center justify-between gap-1">
+                      <span>{cat.title}</span>
+                      <ChevronRight size={16} className={`${cat.accent} group-hover:translate-x-0.5 transition-transform shrink-0`} />
+                    </h3>
+                    <p className="text-xs text-slate-300/85 mt-1 leading-relaxed">
+                      {cat.shortDesc}
+                    </p>
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-white/[0.08] flex flex-wrap gap-1.5">
+                    {cat.items.map((sub) => (
+                      <span
+                        key={sub.id}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-black/40 text-slate-200 border border-white/10"
+                      >
+                        {sub.label}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Guía rápida opcional para todo público */}
+          <div className="rounded-2xl border border-white/10 bg-[#070d1c]/80 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowGuide(v => !v)}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left text-xs font-bold text-slate-200 hover:bg-white/[0.03] transition"
+            >
+              <span className="flex items-center gap-2">
+                <Info size={15} className="text-cyan-400 shrink-0" />
+                <span>¿Nuevo en astrología? Qué significa cada concepto</span>
+              </span>
+              <ChevronDown size={16} className={`text-slate-400 transition-transform ${showGuide ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showGuide && (
+              <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] text-slate-300 border-t border-white/5 animate-fadeIn">
+                <div className="rounded-xl bg-black/35 p-3 border border-white/5">
+                  <strong className="text-cyan-300 block mb-0.5">Signo Solar ({userSign})</strong>
+                  Tu esencia principal y cómo expresas tu personalidad en el día a día.
+                </div>
+                <div className="rounded-xl bg-black/35 p-3 border border-white/5">
+                  <strong className="text-emerald-300 block mb-0.5">Elemento ({userElement})</strong>
+                  Tu forma de conectar: Fuego (acción), Tierra (calma), Aire (mente), Agua (emoción).
+                </div>
+                <div className="rounded-xl bg-black/35 p-3 border border-white/5">
+                  <strong className="text-amber-300 block mb-0.5">Camino de Vida ({userLifePath})</strong>
+                  Número calculado con tu fecha de nacimiento que refleja tu propósito y aprendizajes.
+                </div>
+                <div className="rounded-xl bg-black/35 p-3 border border-white/5">
+                  <strong className="text-pink-300 block mb-0.5">Sinastría & Tránsitos</strong>
+                  La sinastría mide compatibilidad con alguien; los tránsitos muestran el clima del cielo hoy.
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        /* ── VISTA 2: SUBMENÚ DE CATEGORÍA + LECTURA ACTIVA ── */
+        <div className="space-y-3.5 animate-fadeIn">
+          <div className="rounded-3xl border border-white/10 bg-[#070d1c]/95 p-3.5 sm:p-4 space-y-3">
+            {/* Barra superior con botón Volver claro + signo activo */}
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={backToMenu}
+                className="min-h-[40px] px-3.5 rounded-xl bg-white/10 hover:bg-cyan-500/20 border border-white/15 hover:border-cyan-400/40 text-xs font-bold text-white flex items-center gap-1.5 transition shrink-0"
+              >
+                <ArrowLeft size={15} />
+                <span>Lecturas</span>
+              </button>
+
+              <div className="min-w-0 text-right">
+                <div className="text-xs font-extrabold text-white truncate">
+                  {activeCategory?.title}
+                </div>
+                <div className="text-[10px] text-cyan-300 flex items-center justify-end gap-1">
+                  <span>{ZODIAC_SYMBOLS[userSign]} {userSign}</span>
+                  <span>·</span>
+                  <span>{userElement}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Submenú limpio en grid (100% visible, nunca cortado) */}
+            {activeCategory && (
+              <div className={`grid gap-1.5 ${activeCategory.items.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {activeCategory.items.map((sub) => {
+                  const SubIcon = sub.icon;
+                  const active = mainSection === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setMainSection(sub.id)}
+                      className={`min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border ${
+                        active
+                          ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-[#05070e] border-cyan-300 shadow-md'
+                          : 'bg-black/40 text-slate-300 border-white/10 hover:bg-white/[0.06] hover:text-white'
+                      }`}
+                    >
+                      <SubIcon size={13} className="shrink-0" />
+                      <span className="truncate">{sub.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Explicación breve de qué es esta lectura */}
+            {activeItemMeta?.hint && (
+              <div className="flex items-start gap-2 rounded-xl bg-white/[0.04] border border-white/[0.07] px-3 py-2 text-[11px] text-slate-300 leading-snug">
+                <Info size={13} className="text-cyan-400 shrink-0 mt-0.5" />
+                <span>{activeItemMeta.hint}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ───────────────────────────────────────────────────────────── */}
       {/* ── SECCIÓN: SINASTRÍA LIBRE / ESPEJO DE RESONANCIA         ── */}
@@ -239,19 +449,6 @@ export const TabOraculo = ({ profile }) => {
       {/* ───────────────────────────────────────────────────────────── */}
       {mainSection === 'transitos' && (
         <div className="space-y-4 animate-fadeIn">
-          <button
-            type="button"
-            onClick={() => setMainSection('calendario')}
-            className="w-full p-3 rounded-2xl bg-gradient-to-r from-cyan-950/60 via-[#0a1236] to-black/70 border border-cyan-500/30 hover:border-cyan-400/60 transition flex items-center justify-between text-xs text-cyan-300 font-bold px-4 group shadow-md"
-          >
-            <span className="flex items-center gap-2">
-              <Calendar size={15} className="text-cyan-400" />
-              <span>Ver Calendario en Tiempo Real y Próximos 7 Días</span>
-            </span>
-            <span className="text-[11px] text-gray-400 group-hover:text-white flex items-center gap-1 font-normal">
-              Explorar <ArrowRight size={13} className="group-hover:translate-x-1 transition-transform" />
-            </span>
-          </button>
           <DailyTransits profile={profile} />
         </div>
       )}
