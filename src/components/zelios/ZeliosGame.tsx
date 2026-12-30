@@ -16,6 +16,7 @@ import {
   Music,
   Network,
   PawPrint,
+  Radio,
   RotateCcw,
   ScanSearch,
   Shield,
@@ -91,6 +92,7 @@ import { ZeliosSandboxModal, type SandboxLaunchConfig } from "./ZeliosSandboxMod
 import { ZeliosVictoryModal } from "./ZeliosVictoryModal";
 import { ZeliosCompanionModal } from "./ZeliosCompanionModal";
 import { ZeliosProgressionModal } from "./ZeliosProgressionModal";
+import { ZeliosMultiplayerModal } from "./ZeliosMultiplayerModal";
 import { getAvailableTreePoints } from "@/src/zelios/tree-of-life";
 import { ElementIcon } from "@/src/components/ui/ElementIcon";
 
@@ -145,7 +147,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   }>({ firstWinBonus: false, questsAdvanced: [] });
   const [showOutcomeModal, setShowOutcomeModal] = useState(false);
   const [openModal, setOpenModal] = useState<
-    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | "daily" | "progression" | null
+    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | "daily" | "progression" | "multiplayer" | null
   >(null);
   const [hubView, setHubView] = useState<"menu" | "campana">("menu");
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
@@ -1188,7 +1190,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
               <button
                 type="button"
                 onClick={() => setOpenModal("progression")}
-                className="group flex min-h-[84px] flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-emerald-400/45 bg-gradient-to-r from-[#07261f] via-[#0a162c] to-[#1a1033] px-5 py-4 text-left transition hover:border-emerald-300 active:scale-[0.99] md:col-span-12"
+                className="group flex min-h-[84px] flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-emerald-400/45 bg-gradient-to-r from-[#07261f] via-[#0a162c] to-[#1a1033] px-5 py-4 text-left transition hover:border-emerald-300 active:scale-[0.99] md:col-span-8"
               >
                 <div className="flex items-center gap-3.5">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/40 bg-emerald-500/20 text-emerald-200">
@@ -1215,6 +1217,27 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-400/90 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-black">
                   Abrir <ChevronRight className="h-4 w-4" />
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOpenModal("multiplayer")}
+                className="group flex min-h-[84px] flex-col justify-between rounded-3xl border-2 border-cyan-400/45 bg-gradient-to-br from-[#062238] via-[#0c1430] to-[#1d0b2b] px-5 py-4 text-left transition hover:border-cyan-300 active:scale-[0.99] md:col-span-4"
+              >
+                <div className="flex items-center justify-between text-cyan-300">
+                  <Radio className="h-5 w-5" />
+                  <span className="rounded-full bg-cyan-400/20 px-2 py-0.5 text-[9px] font-black uppercase text-cyan-200">
+                    En Vivo
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-base font-black uppercase tracking-wide text-white">
+                    Salas PvP / Raid
+                  </h3>
+                  <p className="text-[11px] text-slate-300">
+                    1v1–4v4 y Jefes Supremos vía WebSocket.
+                  </p>
+                </div>
               </button>
             </div>
           ) : (
@@ -1464,6 +1487,10 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           hero={hero}
           onClose={() => setOpenModal(null)}
           onUpdateHero={(h) => void persistHero(h)}
+        />
+        <ZeliosMultiplayerModal
+          isOpen={openModal === "multiplayer"}
+          onClose={() => setOpenModal(null)}
         />
         </div>
       </div>

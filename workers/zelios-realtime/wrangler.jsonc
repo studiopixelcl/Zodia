@@ -1,0 +1,29 @@
+{
+  "$schema": "https://unpkg.com/wrangler@3.114.17/config-schema.json",
+  "name": "zelios-realtime",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-11-11",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://zodia.studiopixel.cl,http://localhost:3000"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ZELIOS_ROOMS",
+        "class_name": "ZeliosRoomDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ZeliosRoomDO"
+      ]
+    }
+  ]
+}
