@@ -295,6 +295,15 @@ export async function ensureDatabaseSchema(db) {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS ludo_rooms (
+      code TEXT PRIMARY KEY,
+      mode TEXT NOT NULL DEFAULT 'duelo',
+      status TEXT NOT NULL DEFAULT 'waiting',
+      host_json TEXT NOT NULL,
+      players_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
     "CREATE INDEX IF NOT EXISTS idx_messages_participants ON messages(sender_id, receiver_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_resonances_users ON resonances(user_a_id, user_b_id)",
     "CREATE INDEX IF NOT EXISTS idx_interactions_user_target ON interactions(user_id, target_id)",

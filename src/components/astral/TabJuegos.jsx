@@ -1,6 +1,8 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { TabLudoAstral } from './TabLudoAstral';
+import { TabTriviaConectar } from './TabTriviaConectar';
+import { TabEscobaZodia } from './TabEscobaZodia';
 import { ChroniclesGame } from './rpg/ChroniclesGame';
 import { ZodiaArenaOverlay } from '../arena/ZodiaArenaOverlay';
 import { ZeliosOverlay } from '../zelios/ZeliosOverlay';
@@ -18,12 +20,13 @@ import {
   Sparkles,
   Gamepad2,
   Trophy,
-  Star,
   ChevronRight,
   Zap,
   Coins,
   Swords,
   ExternalLink,
+  Layers,
+  MessageCircle,
   Shield,
 } from 'lucide-react';
 
@@ -53,6 +56,14 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
 
   if (activeGame === 'ludo') {
     return <TabLudoAstral profile={profile} onBack={() => handleSelectGame(null)} />;
+  }
+
+  if (activeGame === 'trivia') {
+    return <TabTriviaConectar profile={profile} onBack={() => handleSelectGame(null)} />;
+  }
+
+  if (activeGame === 'escoba') {
+    return <TabEscobaZodia onBack={() => handleSelectGame(null)} />;
   }
 
   if (activeGame === 'chronicles') {
@@ -111,7 +122,7 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
             </p>
           </div>
           <span className="shrink-0 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200">
-            4 Juegos
+            6 Juegos
           </span>
         </div>
       </div>
@@ -208,9 +219,9 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
       {/* Selector de Categorías (estilo Smash Bros) */}
       <div className="grid grid-cols-3 gap-2">
         {[
-          { id: 'all', label: 'Todo (4)' },
+          { id: 'all', label: 'Todo (6)' },
           { id: 'rpg', label: 'Pack RPG (3)' },
-          { id: 'casual', label: 'Casuales (1)' },
+          { id: 'casual', label: 'Casuales (3)' },
         ].map((item) => (
           <button
             key={item.id}
@@ -370,27 +381,53 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
               </button>
             </div>
 
-            {/* Desafío del Firmamento */}
-            <div className="glass-panel p-5 border border-white/10 opacity-60 bg-gradient-to-b from-purple-950/15 to-black/85 flex flex-col justify-between">
+            {/* Preguntados "Conectar" (Trivia Social) */}
+            <div className="glass-panel p-5 border border-rose-400/45 hover:border-rose-300 transition-all bg-gradient-to-b from-rose-950/30 to-black/85 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <div className="w-11 h-11 rounded-2xl bg-purple-500/15 border border-purple-400/20 flex items-center justify-center text-purple-300">
-                    <Star size={20} />
+                  <div className="w-11 h-11 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-rose-300">
+                    <MessageCircle size={20} />
                   </div>
-                  <span className="bg-white/10 text-gray-300 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                    Próximamente
+                  <span className="bg-rose-500/20 border border-rose-400/30 text-rose-200 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                    Puente a Chat
                   </span>
                 </div>
-                <h5 className="mystic-font text-lg text-white font-bold">DESAFÍO DEL FIRMAMENTO</h5>
-                <p className="text-xs text-gray-400 font-light mt-1 mb-4">
-                  Trivia y duelos rápidos sobre constelaciones, arcanos mayores y casas solares.
+                <h5 className="mystic-font text-lg text-white font-bold">PREGUNTADOS «CONECTAR»</h5>
+                <p className="text-xs text-gray-300 font-light mt-1 mb-4">
+                  Trivia de astrología y rompehielos. Envía tu resultado directo al chat de tus vínculos.
                 </p>
               </div>
               <button
-                disabled
-                className="w-full min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-gray-500 font-bold text-xs uppercase tracking-wider cursor-not-allowed"
+                type="button"
+                onClick={() => handleSelectGame('trivia')}
+                className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-rose-400 to-fuchsia-400 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:brightness-110 transition"
               >
-                BLOQUEADO
+                <Sparkles size={15} /> JUGAR TRIVIA
+              </button>
+            </div>
+
+            {/* La Escoba Zodia */}
+            <div className="glass-panel p-5 border border-amber-400/45 hover:border-amber-300 transition-all bg-gradient-to-b from-amber-950/25 to-black/85 flex flex-col justify-between sm:col-span-2">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
+                    <Layers size={20} />
+                  </div>
+                  <span className="bg-amber-500/20 border border-amber-400/30 text-amber-200 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                    Cartas · Suma 15
+                  </span>
+                </div>
+                <h5 className="mystic-font text-lg text-white font-bold">LA ESCOBA ZODIA</h5>
+                <p className="text-xs text-gray-300 font-light mt-1 mb-4">
+                  Clásico juego de cartas con baraja de 40 cartas elementales (Soles, Mareas, Cristales y Plumas). Limpia la mesa y busca el 7 de Fuego.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectGame('escoba')}
+                className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:brightness-110 transition"
+              >
+                <Sparkles size={15} /> REPARTIR CARTAS
               </button>
             </div>
           </div>
