@@ -1,6 +1,8 @@
 import { hashPassword } from '../../../../lib/auth-edge';
 import { getDB } from '../../../../lib/cloudflare';
 import { sendPasswordResetEmail } from '../../../../lib/resend';
+import { ensureDatabaseSchema } from '../../../../lib/db-init';
+import { getClientIp, checkRateLimit, verifyTurnstileToken } from '../../../../lib/security';
 
 export const runtime = 'edge';
 
@@ -32,6 +34,25 @@ export async function POST(request) {
     }
 
     const db = await getDB();
+    if (db) {
+      await ensureDatabaseSchema(db);
+      const rl = await checkRateLimit(db, `auth:recover:${getClientIp(request)}`, 10, 900);
+      if (!rl.allowed) {
+        return new Response(JSON.stringify({
+          error: 'Demasiados intentos de recuperación. Espera unos minutos.'
+        }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': String(rl.retryAfter || 60) } });
+      }
+    }
+
+    if (action === 'request') {
+      const tsCheck = await verifyTurnstileToken(request, body.turnstileToken || body['cf-turnstile-response'] || '', 'recover');
+      if (!tsCheck.ok) {
+        return new Response(JSON.stringify({ error: tsCheck.reason || 'Verificación anti-bot fallida.' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
 
     // ─── PASO 1: SOLICITAR CÓDIGO DE RECUPERACIÓN ──────────────────────────────
     if (action === 'request') {

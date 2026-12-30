@@ -6,6 +6,7 @@ import { isPlaceholderImageUrl, extractRealPhotos } from '../../../lib/astral-av
 import { parseAstralPrompts } from '../../../lib/dating';
 import { sendWelcomeEmail } from '../../../lib/resend';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
+import { TERMS_VERSION } from '../../../lib/site-config';
 
 export const runtime = 'edge';
 
@@ -15,7 +16,7 @@ async function attachRefreshedSessionCookie(response, sessionPayload) {
   try {
     const signed = await signSessionToken(sessionPayload);
     response.headers.append('Set-Cookie', buildSessionCookieHeader(SESSION_COOKIE_NAME, signed));
-  } catch {}
+  } catch { }
   return response;
 }
 
@@ -129,7 +130,7 @@ export async function GET(request) {
             await db.prepare(`
               INSERT INTO users (id, email, name, image, password_hash) VALUES (?, ?, ?, ?, ?)
             `).bind(searchId, fallbackEmail, fallbackName, fallbackImage, fallbackHash).run();
-          } catch {}
+          } catch { }
         }
 
         u = await db.prepare("SELECT * FROM users WHERE id = ?").bind(searchId).first();
@@ -173,7 +174,7 @@ export async function GET(request) {
 
     if (profile) {
       // Actualizar marca de actividad reciente sin bloquear la respuesta
-      db.prepare(`UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(profile.user_id).run().catch(() => {});
+      db.prepare(`UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(profile.user_id).run().catch(() => { });
       const realPhotos = extractRealPhotos(profile.photos, profile.user_image);
       if (realPhotos.length > 0 && isPlaceholderImageUrl(profile.user_image)) {
         profile.user_image = realPhotos[0];
@@ -208,7 +209,8 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Payload inválido.' }, { status: 400 });
   }
 
-  const { dob, name, image, bio, intent, location, city, gender, seeking, prompts, blind_date_opt_in, photos, video_url, interests, is_verified, is_ghost_mode } = body;
+  const { dob, name, image, bio, intent, location, city, gender, seeking, prompts, blind_date_opt_in, acceptedTerms, termsVersion, photos, video_url, interests, is_verified, is_ghost_mode } = body;
+  const acceptedTermsVer = acceptedTerms ? String(termsVersion || TERMS_VERSION).slice(0, 32) : '';
   const cleanBlindOptIn = blind_date_opt_in !== undefined ? (blind_date_opt_in ? 1 : 0) : undefined;
   const cleanPromptsStr = prompts !== undefined ? JSON.stringify(parseAstralPrompts(prompts)) : undefined;
   const ALLOWED_GENDERS = new Set(['', 'mujer', 'hombre', 'no_binario']);
@@ -218,8 +220,8 @@ export async function POST(request) {
   const cleanCity = city !== undefined
     ? String(city || '').trim().slice(0, 60)
     : (location !== undefined ? String(location || '').split(',')[0].trim().slice(0, 60) : undefined);
-  const rawId     = resolveUserId(token);
-  const userName  = name ?? token.name ?? 'Sintonizador';
+  const rawId = resolveUserId(token);
+  const userName = name ?? token.name ?? 'Sintonizador';
   const userEmail = token.email ? token.email.toLowerCase().trim() : `${rawId}@zodia.eter`;
   const cleanImage = (image && typeof image === 'string' && !isPlaceholderImageUrl(image)) ? image : null;
 
@@ -268,7 +270,7 @@ export async function POST(request) {
           } else {
             try {
               await db.prepare("INSERT INTO users (id, email, name, image, password_hash, fecha_nacimiento) VALUES (?, ?, ?, ?, ?, ?)").bind(actualUserId, userEmail, userName, cleanImage, fallbackHash, effectiveDob).run();
-            } catch {}
+            } catch { }
           }
         }
       }
@@ -295,7 +297,7 @@ export async function POST(request) {
           const currentReal = extractRealPhotos(existingAstralPhotos.photos);
           if (currentReal.length === 0) {
             await db.prepare("UPDATE astral_profiles SET photos = ? WHERE user_id = ?")
-              .bind(JSON.stringify([cleanImage]), actualUserId).run().catch(() => {});
+              .bind(JSON.stringify([cleanImage]), actualUserId).run().catch(() => { });
           }
         }
 
@@ -345,9 +347,11 @@ export async function POST(request) {
               nombre_actual = COALESCE(?, nombre_actual),
               nombre_completo = COALESCE(?, nombre_completo),
               image = COALESCE(?, image),
-              avatar_url = COALESCE(?, avatar_url)
+              avatar_url = COALESCE(?, avatar_url),
+              accepted_terms_at = CASE WHEN ? != '' THEN CURRENT_TIMESTAMP ELSE accepted_terms_at END,
+              accepted_terms_version = CASE WHEN ? != '' THEN ? ELSE accepted_terms_version END
           WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))
-        `).bind(dob, name ?? null, name ?? null, name ?? null, cleanImage, cleanImage, actualUserId, userEmail).run();
+        `).bind(dob, name ?? null, name ?? null, name ?? null, cleanImage, cleanImage, acceptedTermsVer, acceptedTermsVer, acceptedTermsVer, actualUserId, userEmail).run();
       } catch (uErr) {
         console.warn('[POST /api/profile] Error actualizando users con dob:', uErr.message);
       }

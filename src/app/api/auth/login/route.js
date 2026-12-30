@@ -3,6 +3,8 @@ import { hashPassword, verifyPassword, signSessionToken, buildSessionCookieHeade
 import { getDB } from '../../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../../lib/db-init';
 import { sendWelcomeEmail } from '../../../../lib/resend';
+import { getClientIp, checkRateLimit, verifyTurnstileToken } from '../../../../lib/security';
+import { TERMS_VERSION } from '../../../../lib/site-config';
 
 export const runtime = 'edge';
 
@@ -40,6 +42,22 @@ export async function POST(request) {
     // Asegurar esquema si la base de datos está disponible
     if (db) {
       await ensureDatabaseSchema(db);
+      const ip = getClientIp(request);
+      const rl = await checkRateLimit(db, `auth:${mode}:${ip}`, mode === 'register' ? 12 : 25, 900);
+      if (!rl.allowed) {
+        return new Response(JSON.stringify({
+          error: 'Demasiados intentos en poco tiempo. Espera unos minutos e intenta nuevamente.'
+        }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': String(rl.retryAfter || 60) } });
+      }
+    }
+
+    const turnstileToken = body.turnstileToken || body['cf-turnstile-response'] || '';
+    const tsCheck = await verifyTurnstileToken(request, turnstileToken, mode === 'register' ? 'signup' : 'login');
+    if (!tsCheck.ok) {
+      return new Response(JSON.stringify({ error: tsCheck.reason || 'Verificación anti-bot fallida.' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     // ─── MODO REGISTRO ────────────────────────────────────────────────────────
@@ -66,6 +84,7 @@ export async function POST(request) {
       const userImage = `https://ui-avatars.com/api/?name=${encodeURIComponent(trimmedName)}&background=06b6d4&color=fff&bold=true`;
 
       const passwordHash = await hashPassword(password);
+      const acceptedTermsVersion = body.acceptedTerms ? String(body.termsVersion || TERMS_VERSION).slice(0, 32) : '';
 
       if (db) {
         try {
@@ -80,10 +99,10 @@ export async function POST(request) {
             }), { status: 403, headers: { 'Content-Type': 'application/json' } });
           }
 
-          // Insertar o actualizar usuario
+          // Insertar o actualizar usuario (incluyendo timestamp de aceptación legal si fue enviada)
           await db.prepare(`
-            INSERT INTO users (id, email, name, nombre_completo, nombre_actual, fecha_nacimiento, image, avatar_url, status, password_hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+            INSERT INTO users (id, email, name, nombre_completo, nombre_actual, fecha_nacimiento, image, avatar_url, status, password_hash, accepted_terms_at, accepted_terms_version)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, CASE WHEN ? != '' THEN CURRENT_TIMESTAMP ELSE NULL END, ?)
             ON CONFLICT(id) DO UPDATE SET
               name = excluded.name,
               nombre_completo = excluded.nombre_completo,
@@ -92,8 +111,10 @@ export async function POST(request) {
               email = excluded.email,
               password_hash = COALESCE(excluded.password_hash, users.password_hash),
               image = COALESCE(users.image, excluded.image),
-              avatar_url = COALESCE(users.avatar_url, excluded.avatar_url)
-          `).bind(userId, userEmail, trimmedName, trimmedName, trimmedName, dob, userImage, userImage, passwordHash).run();
+              avatar_url = COALESCE(users.avatar_url, excluded.avatar_url),
+              accepted_terms_at = COALESCE(excluded.accepted_terms_at, users.accepted_terms_at),
+              accepted_terms_version = CASE WHEN excluded.accepted_terms_version != '' THEN excluded.accepted_terms_version ELSE users.accepted_terms_version END
+          `).bind(userId, userEmail, trimmedName, trimmedName, trimmedName, dob, userImage, userImage, passwordHash, acceptedTermsVersion, acceptedTermsVersion).run();
 
           // Perfil astral
           const astral = calculateAstralProfile(dob);

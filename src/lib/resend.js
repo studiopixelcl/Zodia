@@ -117,7 +117,7 @@ export async function sendPasswordResetEmail({ to, name = 'Sintonizador', resetC
         </div>
 
         <div class="footer">
-          © 2026 Zodia • Astrología Consciente & Conexiones Profundas<br>
+          © 2026 Zodia — Astrología • Numerología • Conexiones<br>
           <a href="https://zodia.studiopixel.cl/zodia" style="color: #06b6d4; text-decoration: none;">zodia.studiopixel.cl</a>
         </div>
       </div>
@@ -192,7 +192,7 @@ export async function sendWelcomeEmail({ to, name = 'Sintonizador', sign = 'Arie
         </div>
 
         <div class="footer">
-          © 2026 Zodia • Astrología Consciente & Conexiones Profundas<br>
+          © 2026 Zodia — Astrología • Numerología • Conexiones<br>
           <a href="https://zodia.studiopixel.cl/zodia" style="color: #06b6d4; text-decoration: none;">zodia.studiopixel.cl</a>
         </div>
       </div>

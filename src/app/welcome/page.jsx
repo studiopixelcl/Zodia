@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { apiFetch } from '../../lib/api';
+import { TERMS_VERSION } from '../../lib/site-config';
 import { CATEGORIZED_INTERESTS } from '../../lib/dating';
 import { calculateAstralProfile } from '../../lib/astrology';
 import { compressImage } from '../../lib/media-processor';
@@ -41,6 +42,7 @@ export default function WelcomePage() {
   const [gender, setGender] = useState('');
   const [seeking, setSeeking] = useState('todos');
   const [bio, setBio] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [avatarSrc, setAvatarSrc] = useState(null);
   const [cropFile, setCropFile] = useState(null);
   const [selectedInterests, setSelectedInterests] = useState([]);
@@ -77,6 +79,7 @@ export default function WelcomePage() {
           if (data.profile.gender) setGender(data.profile.gender);
           if (data.profile.seeking) setSeeking(data.profile.seeking);
           if (data.profile.bio) setBio(data.profile.bio);
+          if (data.profile.accepted_terms_at) setAcceptedTerms(true);
 
           const realPhotos = extractRealPhotos(data.profile.photos, data.profile.user_image || activeUser?.image);
           if (realPhotos.length > 0) {
@@ -198,6 +201,10 @@ export default function WelcomePage() {
       setStepError('Tu nombre y fecha de nacimiento son necesarios para calcular tu carta astral.');
       return;
     }
+    if (!acceptedTerms) {
+      setStepError('Debes aceptar los Términos de Uso, Política de Privacidad y Normas de Comunidad para entrar.');
+      return;
+    }
 
     setIsSaving(true);
     setStepError('');
@@ -219,6 +226,8 @@ export default function WelcomePage() {
           seeking,
           intent,
           bio: bio.trim(),
+          acceptedTerms: true,
+          termsVersion: TERMS_VERSION,
           image: safeImage,
           photos: safeImage ? [safeImage] : undefined,
           interests: selectedInterests
@@ -718,6 +727,25 @@ export default function WelcomePage() {
       {/* ── BARRA INFERIOR FIJA DE NAVEGACIÓN (THUMBS-FRIENDLY EN MÓVIL) ── */}
       <footer className="sticky bottom-0 w-full bg-[#050505]/95 backdrop-blur-xl border-t border-white/10 px-4 py-3.5 shrink-0">
         <div className="max-w-xl mx-auto space-y-2">
+          {stepIndex === STEPS.length - 1 && (
+            <label className="flex items-start gap-2.5 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-[11px] text-gray-300 leading-snug cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => {
+                  setAcceptedTerms(e.target.checked);
+                  if (e.target.checked) setStepError('');
+                }}
+                className="mt-0.5 w-4 h-4 accent-cyan-400 shrink-0"
+              />
+              <span>
+                Confirmo ser mayor de 18 años y acepto los{' '}
+                <a href="/zodia/terminos" target="_blank" rel="noreferrer" className="text-cyan-300 underline">Términos de Uso</a>,{' '}
+                <a href="/zodia/privacidad" target="_blank" rel="noreferrer" className="text-cyan-300 underline">Privacidad</a> y{' '}
+                <a href="/zodia/normas" target="_blank" rel="noreferrer" className="text-cyan-300 underline">Normas de Comunidad</a>.
+              </span>
+            </label>
+          )}
           <div className="flex items-center gap-2.5">
             {stepIndex > 0 && (
               <button

@@ -59,6 +59,8 @@ export async function ensureDatabaseSchema(db) {
     "ALTER TABLE astral_profiles ADD COLUMN prompts TEXT DEFAULT '[]'",
     "ALTER TABLE astral_profiles ADD COLUMN blind_date_opt_in INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN last_seen_at DATETIME",
+    "ALTER TABLE users ADD COLUMN accepted_terms_at DATETIME",
+    "ALTER TABLE users ADD COLUMN accepted_terms_version TEXT DEFAULT ''",
 
     // 3. Tabla resonances
     `CREATE TABLE IF NOT EXISTS resonances (
@@ -273,6 +275,25 @@ export async function ensureDatabaseSchema(db) {
       content TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
+
+    // 10f. Rate limiting y canal de soporte interno
+    `CREATE TABLE IF NOT EXISTS rate_limits (
+      bucket_key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL DEFAULT 1,
+      reset_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS support_tickets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT,
+      email TEXT,
+      category TEXT NOT NULL DEFAULT 'general',
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT DEFAULT 'open',
+      admin_reply TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
     "CREATE INDEX IF NOT EXISTS idx_messages_participants ON messages(sender_id, receiver_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_resonances_users ON resonances(user_a_id, user_b_id)",
     "CREATE INDEX IF NOT EXISTS idx_interactions_user_target ON interactions(user_id, target_id)",
@@ -286,7 +307,8 @@ export async function ensureDatabaseSchema(db) {
     "CREATE INDEX IF NOT EXISTS idx_user_reports_status ON user_reports(status, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_user_blocks_pair ON user_blocks(blocker_id, blocked_id)",
     "CREATE INDEX IF NOT EXISTS idx_blind_sessions_users ON blind_date_sessions(user_a_id, user_b_id, status)",
-    "CREATE INDEX IF NOT EXISTS idx_blind_messages_session ON blind_date_messages(session_id, id)"
+    "CREATE INDEX IF NOT EXISTS idx_blind_messages_session ON blind_date_messages(session_id, id)",
+    "CREATE INDEX IF NOT EXISTS idx_support_status ON support_tickets(status, created_at DESC)"
   ];
 
   for (const sql of statements) {

@@ -16,6 +16,8 @@ import { ViewportPortal } from '../components/ui/ViewportPortal';
 import { ElementIcon } from '../components/ui/ElementIcon';
 import { SpaceHeroBackground } from '../components/landing/SpaceHeroBackground';
 import { ScrollReveal } from '../components/landing/ScrollReveal';
+import { TurnstileWidget } from '../components/ui/TurnstileWidget';
+import { SITE_SLOGAN, TERMS_VERSION, SUPPORT_EMAIL } from '../lib/site-config';
 import { apiFetch } from '../lib/api';
 
 const ELEMENT_SHOWCASE = [
@@ -107,6 +109,8 @@ export default function LandingPage() {
   
   // Formulario de login y registro
   const [formData, setFormData] = useState({ name: '', email: '', password: '', dob: '' });
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
@@ -256,7 +260,7 @@ export default function LandingPage() {
       const res = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'login', identifier, password })
+        body: JSON.stringify({ mode: 'login', identifier, password, turnstileToken })
       });
 
       const data = await res.json();
@@ -311,6 +315,10 @@ export default function LandingPage() {
       setErrorMsg('Por favor selecciona tu fecha de nacimiento.');
       return;
     }
+    if (!acceptedTerms) {
+      setErrorMsg('Debes aceptar los Términos, Privacidad y Normas de Comunidad.');
+      return;
+    }
 
     setIsSaving(true);
     setErrorMsg(null);
@@ -324,7 +332,10 @@ export default function LandingPage() {
           name: inputName,
           email: inputEmail,
           password: inputPassword,
-          dob: inputDob
+          dob: inputDob,
+          acceptedTerms: true,
+          termsVersion: TERMS_VERSION,
+          turnstileToken
         })
       });
 
@@ -370,7 +381,7 @@ export default function LandingPage() {
       const res = await apiFetch('/api/auth/recover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'request', email })
+        body: JSON.stringify({ action: 'request', email, turnstileToken })
       });
 
       const data = await res.json();
@@ -563,7 +574,7 @@ export default function LandingPage() {
           {/* Badge de Marcha Blanca */}
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-cyan-400/30 bg-[#0D101C]/70 backdrop-blur-md text-cyan-200 text-[11px] font-semibold tracking-wider uppercase mb-7 shadow-[0_0_24px_rgba(6,182,212,0.18)] animate-fadeIn">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Marcha Blanca · Astrología · Social · RPG</span>
+            <span>{SITE_SLOGAN}</span>
           </div>
 
           {/* Título principal Cinzel */}
@@ -1058,6 +1069,8 @@ export default function LandingPage() {
             <a href="#calculadora" className="hover:text-cyan-300 transition-colors">Calculadora</a>
             <Link href="/privacidad" className="hover:text-cyan-300 transition-colors">Privacidad</Link>
             <Link href="/terminos" className="hover:text-cyan-300 transition-colors">Términos</Link>
+            <Link href="/normas" className="hover:text-cyan-300 transition-colors">Normas</Link>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-cyan-300 transition-colors">Soporte</a>
             <button type="button" onClick={() => openModal('login')} className="hover:text-white transition-colors">
               Ingresar
             </button>
@@ -1225,6 +1238,8 @@ export default function LandingPage() {
                   </div>
                 </div>
 
+                <TurnstileWidget action="login" onToken={setTurnstileToken} />
+
                 <button
                   type="submit"
                   disabled={isSaving}
@@ -1338,6 +1353,23 @@ export default function LandingPage() {
                   </div>
                 )}
 
+                <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-300 leading-snug cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-sky-400 shrink-0"
+                  />
+                  <span>
+                    Confirmo ser +18 y acepto{' '}
+                    <Link href="/terminos" className="text-sky-300 underline">Términos</Link>,{' '}
+                    <Link href="/privacidad" className="text-sky-300 underline">Privacidad</Link> y{' '}
+                    <Link href="/normas" className="text-sky-300 underline">Normas</Link>.
+                  </span>
+                </label>
+
+                <TurnstileWidget action="signup" onToken={setTurnstileToken} />
+
                 <button
                   type="submit"
                   disabled={isSaving}
@@ -1396,6 +1428,8 @@ export default function LandingPage() {
                         />
                       </div>
                     </div>
+
+                    <TurnstileWidget action="recover" onToken={setTurnstileToken} />
 
                     <button
                       type="submit"

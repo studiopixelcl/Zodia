@@ -4,12 +4,12 @@ import { zodiacData, archetypes, getZodiacSymbol, ZODIAC_DETAILS, LIFE_PATH_DETA
 import { CATEGORIZED_INTERESTS, ASTRAL_PROMPTS_CATALOG, parseAstralPrompts } from '../../lib/dating';
 import { ZodiacBadge } from './ZodiacBadge';
 import { apiFetch } from '../../lib/api';
-import { 
-  Flame, Mountain, Wind, Droplets, Shield, Compass, Star, Edit3, 
-  MapPin, Heart, Plus, Trash2, X, Check, Camera, Image as ImageIcon, 
+import {
+  Flame, Mountain, Wind, Droplets, Shield, Compass, Star, Edit3,
+  MapPin, Heart, Plus, Trash2, X, Check, Camera, Image as ImageIcon,
   Sparkles, Info, BookOpen, UserCheck, Zap, Eye, Maximize2, Sun, Moon,
   Video, Play, Film, UploadCloud, Loader2, Calendar, AlertTriangle, ChevronRight, LogOut,
-  CheckCircle2, EyeOff, ShieldCheck, ArrowLeft
+  CheckCircle2, EyeOff, ShieldCheck, ArrowLeft, LifeBuoy
 } from 'lucide-react';
 import { ElementIcon } from '../ui/ElementIcon';
 import {
@@ -25,6 +25,7 @@ import { compressImage, trimAndOptimizeVideo } from '../../lib/media-processor';
 import { resolveAstralImage, isPlaceholderImageUrl } from '../../lib/astral-avatar';
 import { AstralPortalModal } from './AstralPortalModal';
 import { ViewportPortal } from '../ui/ViewportPortal';
+import { SupportTicketModal } from '../ui/SupportTicketModal';
 import { showAppToast } from '../ui/ToastProvider';
 import { MediaCropperModal } from '../ui/MediaCropperModal';
 import { VideoCropperModal } from '../ui/VideoCropperModal';
@@ -47,10 +48,10 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
 
   // Configuración visual de Elementos
   const elementIcons = {
-    Fuego:  { icon: <Flame className="text-amber-400" size={20} />, color: 'from-amber-500/20 via-red-950/30 to-black', border: 'border-amber-500/30', glow: 'shadow-[0_0_30px_rgba(251,191,36,0.15)]' },
+    Fuego: { icon: <Flame className="text-amber-400" size={20} />, color: 'from-amber-500/20 via-red-950/30 to-black', border: 'border-amber-500/30', glow: 'shadow-[0_0_30px_rgba(251,191,36,0.15)]' },
     Tierra: { icon: <Mountain className="text-emerald-400" size={20} />, color: 'from-emerald-500/20 via-teal-950/30 to-black', border: 'border-emerald-500/30', glow: 'shadow-[0_0_30px_rgba(16,185,129,0.15)]' },
-    Aire:   { icon: <Wind className="text-cyan-400" size={20} />, color: 'from-cyan-500/20 via-blue-950/30 to-black', border: 'border-cyan-500/30', glow: 'shadow-[0_0_30px_rgba(6,182,212,0.15)]' },
-    Agua:   { icon: <Droplets className="text-indigo-400" size={20} />, color: 'from-indigo-500/20 via-purple-950/30 to-black', border: 'border-indigo-500/30', glow: 'shadow-[0_0_30px_rgba(99,102,241,0.15)]' },
+    Aire: { icon: <Wind className="text-cyan-400" size={20} />, color: 'from-cyan-500/20 via-blue-950/30 to-black', border: 'border-cyan-500/30', glow: 'shadow-[0_0_30px_rgba(6,182,212,0.15)]' },
+    Agua: { icon: <Droplets className="text-indigo-400" size={20} />, color: 'from-indigo-500/20 via-purple-950/30 to-black', border: 'border-indigo-500/30', glow: 'shadow-[0_0_30px_rgba(99,102,241,0.15)]' },
   };
 
   const currentElementUI = elementIcons[userElement] || elementIcons.Tierra;
@@ -58,23 +59,24 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
   // Estados de Modales Explicativos y Previsualización
   const activeKnowledgeModalState = useState(null);
   const [activeKnowledgeModal, setActiveKnowledgeModal] = activeKnowledgeModalState;
-  const [isPublicPreviewOpen, setIsPublicPreviewOpen]   = useState(false);
-  const [activeLightboxImg, setActiveLightboxImg]       = useState(null);
-  const [isMandalaOpen, setIsMandalaOpen]               = useState(false);
+  const [isPublicPreviewOpen, setIsPublicPreviewOpen] = useState(false);
+  const [activeLightboxImg, setActiveLightboxImg] = useState(null);
+  const [isMandalaOpen, setIsMandalaOpen] = useState(false);
 
   // Estados de edición del perfil social
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isSaving, setIsSaving]               = useState(false);
-  const [saveSuccessMsg, setSaveSuccessMsg]   = useState(null);
+  const [isSupportOpen, setIsSupportOpen]     = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccessMsg, setSaveSuccessMsg] = useState(null);
 
   // Campos editables
-  const [editName, setEditName]         = useState(profile?.user_name ?? user?.name ?? '');
-  const [editBio, setEditBio]           = useState(profile?.bio ?? 'Amante de la astrología, la música y las conversaciones profundas bajo las estrellas ✨');
-  const [editIntent, setEditIntent]     = useState(profile?.intent ?? 'Citas y Pareja');
+  const [editName, setEditName] = useState(profile?.user_name ?? user?.name ?? '');
+  const [editBio, setEditBio] = useState(profile?.bio ?? 'Amante de la astrología, la música y las conversaciones profundas bajo las estrellas ✨');
+  const [editIntent, setEditIntent] = useState(profile?.intent ?? 'Citas y Pareja');
   const [editLocation, setEditLocation] = useState(profile?.location ?? 'Santiago, Chile');
-  const [editGender, setEditGender]     = useState(profile?.gender ?? '');
-  const [editSeeking, setEditSeeking]   = useState(profile?.seeking ?? 'todos');
-  const [editPrompts, setEditPrompts]   = useState(() => parseAstralPrompts(profile?.prompts));
+  const [editGender, setEditGender] = useState(profile?.gender ?? '');
+  const [editSeeking, setEditSeeking] = useState(profile?.seeking ?? 'todos');
+  const [editPrompts, setEditPrompts] = useState(() => parseAstralPrompts(profile?.prompts));
   const [editBlindOptIn, setEditBlindOptIn] = useState(Boolean(profile?.blind_date_opt_in));
 
   // Intereses y pasiones
@@ -89,7 +91,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
     }
   };
   const [editInterests, setEditInterests] = useState(initialInterests());
-  
+
   // Fotos y Video de presentación (Galería)
   const initialPhotos = () => {
     if (!profile?.photos) return [];
@@ -137,8 +139,8 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
 
   // Navegación ordenada por Menú → Submenús para evitar sobrecarga visual
   const [profileSection, setProfileSection] = useState(null); // null | 'media' | 'astral' | 'extras' | 'seguridad'
-  const [mediaSubTab, setMediaSubTab]       = useState('bio'); // 'bio' | 'galeria'
-  const [astralSubTab, setAstralSubTab]     = useState('esencia'); // 'esencia' | 'numerologia' | 'elementos'
+  const [mediaSubTab, setMediaSubTab] = useState('bio'); // 'bio' | 'galeria'
+  const [astralSubTab, setAstralSubTab] = useState('esencia'); // 'esencia' | 'numerologia' | 'elementos'
 
   const openSection = (sectionId, sub = null) => {
     setProfileSection(sectionId);
@@ -204,20 +206,20 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
     if (!selfiePreview) return;
     setIsVerifying(true);
     setVerificationStep(1); // "Analizando geometría facial..."
-    
+
     await new Promise(r => setTimeout(r, 1100));
     setVerificationStep(2); // "Sintonizando con tu signatura solar..."
-    
+
     await new Promise(r => setTimeout(r, 1300));
     setVerificationStep(3); // "Generando certificado cósmico..."
-    
+
     try {
       const res = await apiFetch('/api/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_verified: true })
       });
-      
+
       await new Promise(r => setTimeout(r, 800));
       setIsVerifying(false);
       setVerificationSuccess(true);
@@ -318,7 +320,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
               localStorage.setItem('zodia_session', JSON.stringify(parsed));
               sessionStorage.setItem('zodia_session', JSON.stringify(parsed));
             }
-          } catch {}
+          } catch { }
         }
         setSaveSuccessMsg('Foto de perfil actualizada en Cloudflare R2 ✨');
       } else {
@@ -355,7 +357,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ photos: updatedPhotos })
       });
-    } catch {}
+    } catch { }
   };
 
   // ── Confirmación de Recorte de Video y Subida a Cloudflare R2 ──────────────
@@ -406,7 +408,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ video_url: null })
       });
-    } catch {}
+    } catch { }
   };
 
   // Guardar cambios del perfil
@@ -450,7 +452,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
 
             // Sync directo e incondicional con Cloudflare D1
             const syncUrl = `/api/check-user?action=sync&email=${encodeURIComponent(parsed.email || `${parsed.id}@zodia.eter`)}&name=${encodeURIComponent(editName || parsed.name || 'Sintonizador')}&image=${encodeURIComponent(parsed.image || '')}&dob=${encodeURIComponent(editDob || parsed.dob || '1998-07-15')}&id=${encodeURIComponent(parsed.id || '')}`;
-            apiFetch(syncUrl).catch(() => {});
+            apiFetch(syncUrl).catch(() => { });
           }
         } catch (storageErr) {
           console.warn('Storage sync error:', storageErr);
@@ -704,16 +706,32 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                     Estrella azul por selfie y modo fantasma reversible
                   </p>
                 </div>
-                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
-                  isVerified
-                    ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
-                    : isGhostMode
-                      ? 'bg-purple-500/15 border-purple-400/35 text-purple-200'
-                      : 'bg-white/[0.06] border-white/10 text-slate-300'
-                }`}>
+                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${isVerified
+                  ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                  : isGhostMode
+                    ? 'bg-purple-500/15 border-purple-400/35 text-purple-200'
+                    : 'bg-white/[0.06] border-white/10 text-slate-300'
+                  }`}>
                   {isVerified ? 'Verificado' : isGhostMode ? 'Fantasma' : 'Visible'}
                 </span>
                 <ChevronRight size={18} className="text-slate-500 group-hover:text-emerald-300 group-hover:translate-x-0.5 transition shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsSupportOpen(true)}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-cyan-500/12 border border-cyan-400/25 flex items-center justify-center text-cyan-200 shrink-0 group-hover:scale-105 transition-transform">
+                  <LifeBuoy size={20} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-white">Soporte & Ayuda</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Envía una consulta o revisa el estado de tus tickets
+                  </p>
+                </div>
+                <ChevronRight size={18} className="text-slate-500 group-hover:text-cyan-300 group-hover:translate-x-0.5 transition shrink-0" />
               </button>
 
               <button
@@ -765,22 +783,20 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
               <button
                 type="button"
                 onClick={() => setMediaSubTab('bio')}
-                className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
-                  mediaSubTab === 'bio'
-                    ? 'bg-cyan-400 text-[#05070e] border-cyan-300 shadow-sm'
-                    : 'bg-black/35 text-slate-300 border-white/10 hover:bg-white/[0.06]'
-                }`}
+                className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${mediaSubTab === 'bio'
+                  ? 'bg-cyan-400 text-[#05070e] border-cyan-300 shadow-sm'
+                  : 'bg-black/35 text-slate-300 border-white/10 hover:bg-white/[0.06]'
+                  }`}
               >
                 <ZodiaBioIcon size={16} /> Bio & Gustos
               </button>
               <button
                 type="button"
                 onClick={() => setMediaSubTab('galeria')}
-                className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
-                  mediaSubTab === 'galeria'
-                    ? 'bg-cyan-400 text-[#05070e] border-cyan-300'
-                    : 'bg-black/35 text-slate-300 border-white/10 hover:bg-white/[0.06]'
-                }`}
+                className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${mediaSubTab === 'galeria'
+                  ? 'bg-cyan-400 text-[#05070e] border-cyan-300'
+                  : 'bg-black/35 text-slate-300 border-white/10 hover:bg-white/[0.06]'
+                  }`}
               >
                 <ZodiaMediaIcon size={15} /> Galería ({editPhotos.length}/5)
               </button>
@@ -798,11 +814,10 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                   key={t.id}
                   type="button"
                   onClick={() => setAstralSubTab(t.id)}
-                  className={`min-h-[38px] rounded-xl text-xs font-bold border transition ${
-                    astralSubTab === t.id
-                      ? 'bg-violet-400 text-[#05070e] border-violet-300'
-                      : 'bg-black/35 text-slate-300 border-white/10 hover:bg-white/[0.06]'
-                  }`}
+                  className={`min-h-[38px] rounded-xl text-xs font-bold border transition ${astralSubTab === t.id
+                    ? 'bg-violet-400 text-[#05070e] border-violet-300'
+                    : 'bg-black/35 text-slate-300 border-white/10 hover:bg-white/[0.06]'
+                    }`}
                 >
                   {t.label}
                 </button>
@@ -846,636 +861,629 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
 
       {/* ── 2. SECCIÓN: SOBRE MÍ & INTERESES ── */}
       {profileSection === 'media' && mediaSubTab === 'bio' && (
-      <div className="space-y-4 animate-fadeIn">
-      <div className="glass-panel p-5 sm:p-6 relative">
-        <div className="flex justify-between items-center mb-3">
-          <h4 className="mystic-font text-base sm:text-lg text-white flex items-center gap-2">
-            <ZodiaSparkStarIcon size={18} className="text-cyan-400" /> Sobre Mí
-          </h4>
-          <button
-            type="button"
-            onClick={() => setIsEditModalOpen(true)}
-            className="text-xs text-cyan-300 hover:text-cyan-200 font-semibold flex items-center gap-1"
-          >
-            <Edit3 size={12} /> Editar
-          </button>
-        </div>
-        <div className="relative bg-black/40 p-4 rounded-2xl border border-white/10">
-          <p className="text-sm text-gray-200 leading-relaxed font-light italic">
-            “{editBio}”
-          </p>
-        </div>
-      </div>
-
-      <div className="glass-panel p-5 sm:p-6">
-        <div className="flex justify-between items-center mb-2">
-          <h4 className="mystic-font text-base sm:text-lg text-white flex items-center gap-2">
-            <ZodiaSparkStarIcon size={18} className="text-amber-400" /> Mis Pasiones
-          </h4>
-          <button
-            type="button"
-            onClick={() => setIsEditModalOpen(true)}
-            className="text-xs text-cyan-300 hover:text-cyan-200 font-semibold flex items-center gap-1"
-          >
-            <Edit3 size={12} /> Editar
-          </button>
-        </div>
-        <p className="text-xs text-slate-400 mb-3">
-          Potencian tu afinidad con personas que comparten tus gustos.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {editInterests && editInterests.length > 0 ? (
-            editInterests.map((interest, idx) => (
-              <span
-                key={idx}
-                className="px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-400/35 text-cyan-200 text-xs font-semibold flex items-center gap-1.5"
+        <div className="space-y-4 animate-fadeIn">
+          <div className="glass-panel p-5 sm:p-6 relative">
+            <div className="flex justify-between items-center mb-3">
+              <h4 className="mystic-font text-base sm:text-lg text-white flex items-center gap-2">
+                <ZodiaSparkStarIcon size={18} className="text-cyan-400" /> Sobre Mí
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(true)}
+                className="text-xs text-cyan-300 hover:text-cyan-200 font-semibold flex items-center gap-1"
               >
-                <Sparkles size={11} className="text-amber-300" />
-                {interest}
-              </span>
-            ))
-          ) : (
-            <p className="text-xs text-gray-500 italic">No has seleccionado pasiones aún.</p>
-          )}
+                <Edit3 size={12} /> Editar
+              </button>
+            </div>
+            <div className="relative bg-black/40 p-4 rounded-2xl border border-white/10">
+              <p className="text-sm text-gray-200 leading-relaxed font-light italic">
+                “{editBio}”
+              </p>
+            </div>
+          </div>
+
+          <div className="glass-panel p-5 sm:p-6">
+            <div className="flex justify-between items-center mb-2">
+              <h4 className="mystic-font text-base sm:text-lg text-white flex items-center gap-2">
+                <ZodiaSparkStarIcon size={18} className="text-amber-400" /> Mis Pasiones
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(true)}
+                className="text-xs text-cyan-300 hover:text-cyan-200 font-semibold flex items-center gap-1"
+              >
+                <Edit3 size={12} /> Editar
+              </button>
+            </div>
+            <p className="text-xs text-slate-400 mb-3">
+              Potencian tu afinidad con personas que comparten tus gustos.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {editInterests && editInterests.length > 0 ? (
+                editInterests.map((interest, idx) => (
+                  <span
+                    key={idx}
+                    className="px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-400/35 text-cyan-200 text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <Sparkles size={11} className="text-amber-300" />
+                    {interest}
+                  </span>
+                ))
+              ) : (
+                <p className="text-xs text-gray-500 italic">No has seleccionado pasiones aún.</p>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-      </div>
       )}
 
       {/* ── 3. MULTIMEDIA DE PRESENTACIÓN (1 MINI VIDEO 5S + 5 FOTOS WEBP) ── */}
       {profileSection === 'media' && mediaSubTab === 'galeria' && (
-      <div className="glass-panel p-5 sm:p-6 space-y-5 animate-fadeIn">
-        
-        {/* Cabecera del módulo multimedia */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-          <div>
-            <h4 className="mystic-font text-lg text-white flex items-center gap-2">
-              <Film className="text-sky-400" size={19} /> Multimedia de Presentación
-            </h4>
-            <p className="text-xs text-slate-400 mt-0.5">
-              1 mini video de 5s (reproducción prioritaria en Citas) + hasta 5 fotografías optimizadas en R2.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
-              editVideoUrl ? 'bg-sky-500/10 border-sky-400/40 text-sky-300' : 'bg-white/[0.03] border-white/10 text-slate-400'
-            }`}>
-              Video: {editVideoUrl ? '1 / 1' : '0 / 1'}
-            </span>
-            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
-              editPhotos.length > 0 ? 'bg-purple-500/10 border-purple-400/40 text-purple-300' : 'bg-white/[0.03] border-white/10 text-slate-400'
-            }`}>
-              Fotos: {editPhotos.length} / 5
-            </span>
-          </div>
-        </div>
+        <div className="glass-panel p-5 sm:p-6 space-y-5 animate-fadeIn">
 
-        {/* Feedback visual en vivo durante compresión y recorte */}
-        {isProcessingMedia && (
-          <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-400/30 flex items-center gap-3 animate-pulse">
-            <Loader2 className="animate-spin text-sky-400 shrink-0" size={20} />
-            <div className="flex-1">
-              <span className="text-xs font-bold text-white block">{mediaProgressMsg}</span>
-              {mediaProgressPercent > 0 && (
-                <div className="w-full bg-black/40 h-1.5 rounded-full mt-2 overflow-hidden">
-                  <div 
-                    className="bg-gradient-to-r from-sky-400 to-indigo-500 h-full rounded-full transition-all duration-300"
-                    style={{ width: `${mediaProgressPercent}%` }}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ── BLOQUE A: MINI VIDEO DE PRESENTACIÓN (MÁX 5 SEGUNDOS) ── */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Video size={14} /> Mini Video de Presentación (5s máx)
-            </span>
-            <span className="text-[10px] text-slate-400">Se reproduce primero en el carrusel de Citas</span>
-          </div>
-
-          {editVideoUrl ? (
-            <div className="relative rounded-2xl overflow-hidden border border-sky-500/40 bg-black group shadow-xl max-w-sm mx-auto">
-              <video
-                src={editVideoUrl}
-                autoPlay
-                loop
-                muted
-                playsInline
-                className="w-full h-56 sm:h-64 object-cover"
-              />
-              
-              {/* Badge superior */}
-              <div className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-md border border-sky-400/40 text-sky-300 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase flex items-center gap-1 shadow-md">
-                <Play size={10} className="fill-sky-300" /> Mini Video 5s
-              </div>
-
-              {/* Botón de eliminación y reemplazo en hover */}
-              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
-                <label className="p-2.5 bg-sky-500 hover:bg-sky-400 rounded-full text-black transition cursor-pointer shadow-lg" title="Cambiar video">
-                  <input type="file" accept="video/*" hidden onChange={handleVideoSelect} />
-                  <UploadCloud size={16} />
-                </label>
-                <button
-                  type="button"
-                  onClick={handleRemoveVideo}
-                  className="p-2.5 bg-rose-500 hover:bg-rose-600 rounded-full text-white transition shadow-lg"
-                  title="Eliminar video"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <label className="p-6 rounded-2xl border-2 border-dashed border-sky-500/30 hover:border-sky-400 bg-sky-500/[0.03] hover:bg-sky-500/[0.07] transition flex flex-col items-center justify-center cursor-pointer text-center group">
-              <input type="file" accept="video/*" hidden onChange={handleVideoSelect} />
-              <div className="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 group-hover:scale-110 transition-transform mb-2">
-                <Video size={24} />
-              </div>
-              <span className="text-xs font-bold text-white uppercase tracking-wider block">
-                Subir Mini Video (5s máx)
-              </span>
-              <p className="text-[11px] text-slate-400 max-w-xs mt-1">
-                Selecciona cualquier video: podrás elegir interactivamente el encuadre 3:4 y el mejor segmento de 5.0 segundos antes de subir a Cloudflare R2.
+          {/* Cabecera del módulo multimedia */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+            <div>
+              <h4 className="mystic-font text-lg text-white flex items-center gap-2">
+                <Film className="text-sky-400" size={19} /> Multimedia de Presentación
+              </h4>
+              <p className="text-xs text-slate-400 mt-0.5">
+                1 mini video de 5s (reproducción prioritaria en Citas) + hasta 5 fotografías optimizadas en R2.
               </p>
-            </label>
-          )}
-        </div>
-
-        {/* ── BLOQUE B: GALERÍA DE 5 FOTOGRAFÍAS (WEBP) ── */}
-        <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
-              <ImageIcon size={14} /> Fotografías ({editPhotos.length}/5)
-            </span>
-            <span className="text-[10px] text-slate-400">Compresión WebP automática</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${editVideoUrl ? 'bg-sky-500/10 border-sky-400/40 text-sky-300' : 'bg-white/[0.03] border-white/10 text-slate-400'
+                }`}>
+                Video: {editVideoUrl ? '1 / 1' : '0 / 1'}
+              </span>
+              <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${editPhotos.length > 0 ? 'bg-purple-500/10 border-purple-400/40 text-purple-300' : 'bg-white/[0.03] border-white/10 text-slate-400'
+                }`}>
+                Fotos: {editPhotos.length} / 5
+              </span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {editPhotos.map((photoUrl, idx) => (
-              <div
-                key={idx}
-                onClick={() => setActiveLightboxImg(photoUrl)}
-                className="relative aspect-square rounded-2xl overflow-hidden border border-white/10 group shadow-lg bg-black cursor-pointer hover:border-purple-400 transition-all hover:scale-[1.02]"
-              >
-                <img src={photoUrl} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
-                
-                {/* Overlay en hover */}
-                <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                  <Maximize2 size={18} className="text-white" />
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRemovePhoto(idx);
-                    }}
-                    className="p-1.5 bg-rose-500/80 hover:bg-rose-600 rounded-full text-white transition"
-                    title="Eliminar foto"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-
-                {idx === 0 && (
-                  <span className="absolute top-2 left-2 bg-sky-500 text-black text-[9px] font-extrabold px-2.5 py-0.5 rounded-full uppercase shadow-md">
-                    Principal
-                  </span>
+          {/* Feedback visual en vivo durante compresión y recorte */}
+          {isProcessingMedia && (
+            <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-400/30 flex items-center gap-3 animate-pulse">
+              <Loader2 className="animate-spin text-sky-400 shrink-0" size={20} />
+              <div className="flex-1">
+                <span className="text-xs font-bold text-white block">{mediaProgressMsg}</span>
+                {mediaProgressPercent > 0 && (
+                  <div className="w-full bg-black/40 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className="bg-gradient-to-r from-sky-400 to-indigo-500 h-full rounded-full transition-all duration-300"
+                      style={{ width: `${mediaProgressPercent}%` }}
+                    />
+                  </div>
                 )}
               </div>
-            ))}
+            </div>
+          )}
 
-            {editPhotos.length < 5 && (
-              <label className="aspect-square rounded-2xl border-2 border-dashed border-purple-500/30 hover:border-purple-400 bg-purple-500/5 hover:bg-purple-500/10 transition flex flex-col items-center justify-center cursor-pointer text-purple-300 gap-1.5 group">
-                <input type="file" accept="image/*" hidden onChange={handlePhotoSelect} />
-                <div className="p-3 rounded-full bg-purple-500/10 group-hover:scale-110 transition-transform">
-                  <Plus size={22} />
+          {/* ── BLOQUE A: MINI VIDEO DE PRESENTACIÓN (MÁX 5 SEGUNDOS) ── */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Video size={14} /> Mini Video de Presentación (5s máx)
+              </span>
+              <span className="text-[10px] text-slate-400">Se reproduce primero en el carrusel de Citas</span>
+            </div>
+
+            {editVideoUrl ? (
+              <div className="relative rounded-2xl overflow-hidden border border-sky-500/40 bg-black group shadow-xl max-w-sm mx-auto">
+                <video
+                  src={editVideoUrl}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className="w-full h-56 sm:h-64 object-cover"
+                />
+
+                {/* Badge superior */}
+                <div className="absolute top-2.5 left-2.5 bg-black/75 backdrop-blur-md border border-sky-400/40 text-sky-300 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase flex items-center gap-1 shadow-md">
+                  <Play size={10} className="fill-sky-300" /> Mini Video 5s
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider">Añadir Foto</span>
-                <span className="text-[9px] text-slate-500">({editPhotos.length}/5)</span>
+
+                {/* Botón de eliminación y reemplazo en hover */}
+                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+                  <label className="p-2.5 bg-sky-500 hover:bg-sky-400 rounded-full text-black transition cursor-pointer shadow-lg" title="Cambiar video">
+                    <input type="file" accept="video/*" hidden onChange={handleVideoSelect} />
+                    <UploadCloud size={16} />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleRemoveVideo}
+                    className="p-2.5 bg-rose-500 hover:bg-rose-600 rounded-full text-white transition shadow-lg"
+                    title="Eliminar video"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <label className="p-6 rounded-2xl border-2 border-dashed border-sky-500/30 hover:border-sky-400 bg-sky-500/[0.03] hover:bg-sky-500/[0.07] transition flex flex-col items-center justify-center cursor-pointer text-center group">
+                <input type="file" accept="video/*" hidden onChange={handleVideoSelect} />
+                <div className="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 group-hover:scale-110 transition-transform mb-2">
+                  <Video size={24} />
+                </div>
+                <span className="text-xs font-bold text-white uppercase tracking-wider block">
+                  Subir Mini Video (5s máx)
+                </span>
+                <p className="text-[11px] text-slate-400 max-w-xs mt-1">
+                  Selecciona cualquier video: podrás elegir interactivamente el encuadre 3:4 y el mejor segmento de 5.0 segundos antes de subir a Cloudflare R2.
+                </p>
               </label>
             )}
           </div>
-        </div>
 
-      </div>
+          {/* ── BLOQUE B: GALERÍA DE 5 FOTOGRAFÍAS (WEBP) ── */}
+          <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
+                <ImageIcon size={14} /> Fotografías ({editPhotos.length}/5)
+              </span>
+              <span className="text-[10px] text-slate-400">Compresión WebP automática</span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {editPhotos.map((photoUrl, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => setActiveLightboxImg(photoUrl)}
+                  className="relative aspect-square rounded-2xl overflow-hidden border border-white/10 group shadow-lg bg-black cursor-pointer hover:border-purple-400 transition-all hover:scale-[1.02]"
+                >
+                  <img src={photoUrl} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+
+                  {/* Overlay en hover */}
+                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                    <Maximize2 size={18} className="text-white" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRemovePhoto(idx);
+                      }}
+                      className="p-1.5 bg-rose-500/80 hover:bg-rose-600 rounded-full text-white transition"
+                      title="Eliminar foto"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+
+                  {idx === 0 && (
+                    <span className="absolute top-2 left-2 bg-sky-500 text-black text-[9px] font-extrabold px-2.5 py-0.5 rounded-full uppercase shadow-md">
+                      Principal
+                    </span>
+                  )}
+                </div>
+              ))}
+
+              {editPhotos.length < 5 && (
+                <label className="aspect-square rounded-2xl border-2 border-dashed border-purple-500/30 hover:border-purple-400 bg-purple-500/5 hover:bg-purple-500/10 transition flex flex-col items-center justify-center cursor-pointer text-purple-300 gap-1.5 group">
+                  <input type="file" accept="image/*" hidden onChange={handlePhotoSelect} />
+                  <div className="p-3 rounded-full bg-purple-500/10 group-hover:scale-110 transition-transform">
+                    <Plus size={22} />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider">Añadir Foto</span>
+                  <span className="text-[9px] text-slate-500">({editPhotos.length}/5)</span>
+                </label>
+              )}
+            </div>
+          </div>
+
+        </div>
       )}
 
       {/* ── 4. MAPA DE NUMEROLOGÍA COMPLETO ── */}
       {profileSection === 'astral' && astralSubTab === 'numerologia' && (
-      <div className="glass-panel p-5 sm:p-6 border border-purple-500/25 space-y-5 rounded-3xl animate-fadeIn">
-        
-        {/* Header del Mapa Numerológico */}
-        <div className="flex justify-between items-center border-b border-white/10 pb-4">
-          <div>
-            <h4 className="mystic-font text-xl text-white flex items-center gap-2">
-              <Sparkles className="text-purple-400" size={22} /> Mapa de Numerología Personal
-            </h4>
-            <p className="text-[11px] text-gray-400">Tus códigos numéricos celestiales desglosados con precisión</p>
-          </div>
-          <span className="px-3 py-1 bg-purple-500/10 border border-purple-500/30 rounded-full text-purple-300 text-xs font-bold">
-            {editName || user?.name}
-          </span>
-        </div>
+        <div className="glass-panel p-5 sm:p-6 border border-purple-500/25 space-y-5 rounded-3xl animate-fadeIn">
 
-        {/* Bloque 1: Números de Fecha de Nacimiento */}
-        <div className="space-y-2">
-          <span className="text-xs font-bold text-purple-300 uppercase tracking-wider block px-1">
-            Números de Fecha de Nacimiento
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Camino de Vida principal */}
-            <div
-              onClick={() => setActiveKnowledgeModal('lifepath')}
-              className="bg-gradient-to-br from-purple-900/40 to-black p-4 rounded-2xl border border-purple-500/40 flex flex-col items-center justify-center text-center shadow-md cursor-pointer hover:border-purple-400 transition"
-            >
-              <div className="p-3 rounded-full bg-purple-500/20 border border-purple-500/40 mb-2">
-                <Star size={24} className="text-amber-400" />
+          {/* Header del Mapa Numerológico */}
+          <div className="flex justify-between items-center border-b border-white/10 pb-4">
+            <div>
+              <h4 className="mystic-font text-xl text-white flex items-center gap-2">
+                <Sparkles className="text-purple-400" size={22} /> Mapa de Numerología Personal
+              </h4>
+              <p className="text-[11px] text-gray-400">Tus códigos numéricos celestiales desglosados con precisión</p>
+            </div>
+            <span className="px-3 py-1 bg-purple-500/10 border border-purple-500/30 rounded-full text-purple-300 text-xs font-bold">
+              {editName || user?.name}
+            </span>
+          </div>
+
+          {/* Bloque 1: Números de Fecha de Nacimiento */}
+          <div className="space-y-2">
+            <span className="text-xs font-bold text-purple-300 uppercase tracking-wider block px-1">
+              Números de Fecha de Nacimiento
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Camino de Vida principal */}
+              <div
+                onClick={() => setActiveKnowledgeModal('lifepath')}
+                className="bg-gradient-to-br from-purple-900/40 to-black p-4 rounded-2xl border border-purple-500/40 flex flex-col items-center justify-center text-center shadow-md cursor-pointer hover:border-purple-400 transition"
+              >
+                <div className="p-3 rounded-full bg-purple-500/20 border border-purple-500/40 mb-2">
+                  <Star size={24} className="text-amber-400" />
+                </div>
+                <span className="text-[10px] text-purple-300 uppercase font-bold tracking-widest">Camino de Vida</span>
+                <span className="mystic-font text-4xl text-amber-400 font-extrabold my-1">{numerologyData.lifePath}</span>
+                <span className="text-xs text-gray-300 italic">{archetype}</span>
               </div>
-              <span className="text-[10px] text-purple-300 uppercase font-bold tracking-widest">Camino de Vida</span>
-              <span className="mystic-font text-4xl text-amber-400 font-extrabold my-1">{numerologyData.lifePath}</span>
-              <span className="text-xs text-gray-300 italic">{archetype}</span>
-            </div>
 
-            {/* Filas de valores de fecha */}
-            <div className="sm:col-span-2 space-y-2">
-              <div className="flex justify-between items-center bg-black/60 p-3.5 rounded-xl border border-white/10">
-                <span className="text-xs text-gray-300 font-semibold flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400" /> Número de Actitud (Día + Mes)
-                </span>
-                <span className="mystic-font text-xl text-cyan-400 font-bold">{numerologyData.attitude}</span>
-              </div>
-              <div className="flex justify-between items-center bg-black/60 p-3.5 rounded-xl border border-white/10">
-                <span className="text-xs text-gray-300 font-semibold flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-purple-400" /> Número de Generación (Año)
-                </span>
-                <span className="mystic-font text-xl text-purple-400 font-bold">{numerologyData.generation}</span>
-              </div>
-              <div className="flex justify-between items-center bg-black/60 p-3.5 rounded-xl border border-white/10">
-                <span className="text-xs text-gray-300 font-semibold flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-amber-400" /> Día de Nacimiento
-                </span>
-                <span className="mystic-font text-xl text-amber-400 font-bold">{numerologyData.birthDay}</span>
+              {/* Filas de valores de fecha */}
+              <div className="sm:col-span-2 space-y-2">
+                <div className="flex justify-between items-center bg-black/60 p-3.5 rounded-xl border border-white/10">
+                  <span className="text-xs text-gray-300 font-semibold flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-cyan-400" /> Número de Actitud (Día + Mes)
+                  </span>
+                  <span className="mystic-font text-xl text-cyan-400 font-bold">{numerologyData.attitude}</span>
+                </div>
+                <div className="flex justify-between items-center bg-black/60 p-3.5 rounded-xl border border-white/10">
+                  <span className="text-xs text-gray-300 font-semibold flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-purple-400" /> Número de Generación (Año)
+                  </span>
+                  <span className="mystic-font text-xl text-purple-400 font-bold">{numerologyData.generation}</span>
+                </div>
+                <div className="flex justify-between items-center bg-black/60 p-3.5 rounded-xl border border-white/10">
+                  <span className="text-xs text-gray-300 font-semibold flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-400" /> Día de Nacimiento
+                  </span>
+                  <span className="mystic-font text-xl text-amber-400 font-bold">{numerologyData.birthDay}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Bloque 2: Los Números del Nombre */}
-        <div className="space-y-2">
-          <span className="text-xs font-bold text-cyan-300 uppercase tracking-wider block px-1">
-            Los Números del Nombre
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-            <div className="bg-black/60 p-4 rounded-2xl border border-cyan-500/30 text-center">
-              <span className="text-[10px] text-gray-400 uppercase tracking-widest block mb-1">Expresión (Destino)</span>
-              <span className="mystic-font text-3xl text-cyan-400 font-bold">{numerologyData.expression}</span>
-            </div>
-            <div className="bg-black/60 p-4 rounded-2xl border border-purple-500/30 text-center">
-              <span className="text-[10px] text-gray-400 uppercase tracking-widest block mb-1">Alma (Deseo Interior)</span>
-              <span className="mystic-font text-3xl text-purple-400 font-bold">{numerologyData.soul}</span>
-            </div>
-            <div className="bg-black/60 p-4 rounded-2xl border border-amber-500/30 text-center">
-              <span className="text-[10px] text-gray-400 uppercase tracking-widest block mb-1">Personalidad Externa</span>
-              <span className="mystic-font text-3xl text-amber-400 font-bold">{numerologyData.personality}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Bloque 3: Ciclos de Predicción Personales */}
-        <div className="space-y-2">
-          <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider block px-1">
-            Ciclos de Predicción Personales
-          </span>
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="bg-emerald-500/10 p-3.5 rounded-2xl border border-emerald-500/30 shadow-md">
-              <span className="text-[10px] text-emerald-400 uppercase font-bold tracking-widest block">Día Personal</span>
-              <span className="mystic-font text-3xl text-emerald-300 font-extrabold">{numerologyData.personalDay}</span>
-            </div>
-            <div className="bg-cyan-500/10 p-3.5 rounded-2xl border border-cyan-500/30 shadow-md">
-              <span className="text-[10px] text-cyan-400 uppercase font-bold tracking-widest block">Mes Personal</span>
-              <span className="mystic-font text-3xl text-cyan-300 font-extrabold">{numerologyData.personalMonth}</span>
-            </div>
-            <div className="bg-amber-500/10 p-3.5 rounded-2xl border border-amber-500/30 shadow-md">
-              <span className="text-[10px] text-amber-400 uppercase font-bold tracking-widest block">Año Personal</span>
-              <span className="mystic-font text-3xl text-amber-300 font-extrabold">{numerologyData.personalYear}</span>
+          {/* Bloque 2: Los Números del Nombre */}
+          <div className="space-y-2">
+            <span className="text-xs font-bold text-cyan-300 uppercase tracking-wider block px-1">
+              Los Números del Nombre
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div className="bg-black/60 p-4 rounded-2xl border border-cyan-500/30 text-center">
+                <span className="text-[10px] text-gray-400 uppercase tracking-widest block mb-1">Expresión (Destino)</span>
+                <span className="mystic-font text-3xl text-cyan-400 font-bold">{numerologyData.expression}</span>
+              </div>
+              <div className="bg-black/60 p-4 rounded-2xl border border-purple-500/30 text-center">
+                <span className="text-[10px] text-gray-400 uppercase tracking-widest block mb-1">Alma (Deseo Interior)</span>
+                <span className="mystic-font text-3xl text-purple-400 font-bold">{numerologyData.soul}</span>
+              </div>
+              <div className="bg-black/60 p-4 rounded-2xl border border-amber-500/30 text-center">
+                <span className="text-[10px] text-gray-400 uppercase tracking-widest block mb-1">Personalidad Externa</span>
+                <span className="mystic-font text-3xl text-amber-400 font-bold">{numerologyData.personality}</span>
+              </div>
             </div>
           </div>
 
-          {/* Afirmación / Vibración del Día */}
-          <div className="bg-black/50 p-4 rounded-2xl border border-emerald-500/20 text-xs italic text-emerald-200 mt-2 font-light">
-            💡 <strong>Vibración del Día Personal #{numerologyData.personalDay}:</strong> {NUMEROLOGY_DAILY_ADVICE[numerologyData.personalDay] || NUMEROLOGY_DAILY_ADVICE[1]}
+          {/* Bloque 3: Ciclos de Predicción Personales */}
+          <div className="space-y-2">
+            <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider block px-1">
+              Ciclos de Predicción Personales
+            </span>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="bg-emerald-500/10 p-3.5 rounded-2xl border border-emerald-500/30 shadow-md">
+                <span className="text-[10px] text-emerald-400 uppercase font-bold tracking-widest block">Día Personal</span>
+                <span className="mystic-font text-3xl text-emerald-300 font-extrabold">{numerologyData.personalDay}</span>
+              </div>
+              <div className="bg-cyan-500/10 p-3.5 rounded-2xl border border-cyan-500/30 shadow-md">
+                <span className="text-[10px] text-cyan-400 uppercase font-bold tracking-widest block">Mes Personal</span>
+                <span className="mystic-font text-3xl text-cyan-300 font-extrabold">{numerologyData.personalMonth}</span>
+              </div>
+              <div className="bg-amber-500/10 p-3.5 rounded-2xl border border-amber-500/30 shadow-md">
+                <span className="text-[10px] text-amber-400 uppercase font-bold tracking-widest block">Año Personal</span>
+                <span className="mystic-font text-3xl text-amber-300 font-extrabold">{numerologyData.personalYear}</span>
+              </div>
+            </div>
+
+            {/* Afirmación / Vibración del Día */}
+            <div className="bg-black/50 p-4 rounded-2xl border border-emerald-500/20 text-xs italic text-emerald-200 mt-2 font-light">
+              💡 <strong>Vibración del Día Personal #{numerologyData.personalDay}:</strong> {NUMEROLOGY_DAILY_ADVICE[numerologyData.personalDay] || NUMEROLOGY_DAILY_ADVICE[1]}
+            </div>
           </div>
-        </div>
 
-        {/* Bloque 4: Número de Madurez */}
-        <div className="flex justify-between items-center bg-gradient-to-r from-purple-950/40 to-black p-4 rounded-2xl border border-purple-500/30">
-          <span className="text-xs text-purple-200 font-bold uppercase tracking-wider flex items-center gap-2">
-            <Shield size={16} className="text-purple-400" /> Número de Madurez
-          </span>
-          <span className="mystic-font text-2xl text-amber-400 font-bold">{numerologyData.maturity}</span>
-        </div>
+          {/* Bloque 4: Número de Madurez */}
+          <div className="flex justify-between items-center bg-gradient-to-r from-purple-950/40 to-black p-4 rounded-2xl border border-purple-500/30">
+            <span className="text-xs text-purple-200 font-bold uppercase tracking-wider flex items-center gap-2">
+              <Shield size={16} className="text-purple-400" /> Número de Madurez
+            </span>
+            <span className="mystic-font text-2xl text-amber-400 font-bold">{numerologyData.maturity}</span>
+          </div>
 
-      </div>
+        </div>
       )}
 
       {/* ── 5. ESENCIA ASTRAL (SIGNO, CAMINO, MANDALA & DUALIDAD) ── */}
       {profileSection === 'astral' && astralSubTab === 'esencia' && (
-      <div className="space-y-4 animate-fadeIn">
-      <button
-        type="button"
-        onClick={() => setIsMandalaOpen(true)}
-        className="w-full p-4 rounded-2xl glass-panel border border-cyan-400/30 hover:border-cyan-300/60 transition flex items-center justify-between gap-3 group"
-      >
-        <div className="flex items-center gap-3 text-left">
-          <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-200 shrink-0">
-            <ZodiaAstrolabeIcon size={22} />
-          </div>
-          <div>
-            <h5 className="text-xs sm:text-sm font-bold text-white">Ver mi Mandala Astral & Casas</h5>
-            <p className="text-[11px] text-slate-400">Rueda natal interactiva con planetas y aspectos</p>
-          </div>
-        </div>
-        <ChevronRight size={16} className="text-cyan-300 group-hover:translate-x-0.5 transition-transform shrink-0" />
-      </button>
+        <div className="space-y-4 animate-fadeIn">
+          <button
+            type="button"
+            onClick={() => setIsMandalaOpen(true)}
+            className="w-full p-4 rounded-2xl glass-panel border border-cyan-400/30 hover:border-cyan-300/60 transition flex items-center justify-between gap-3 group"
+          >
+            <div className="flex items-center gap-3 text-left">
+              <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-200 shrink-0">
+                <ZodiaAstrolabeIcon size={22} />
+              </div>
+              <div>
+                <h5 className="text-xs sm:text-sm font-bold text-white">Ver mi Mandala Astral & Casas</h5>
+                <p className="text-[11px] text-slate-400">Rueda natal interactiva con planetas y aspectos</p>
+              </div>
+            </div>
+            <ChevronRight size={16} className="text-cyan-300 group-hover:translate-x-0.5 transition-transform shrink-0" />
+          </button>
 
-      <div className="flex items-center justify-between px-1">
-        <h4 className="mystic-font text-base text-white flex items-center gap-2">
-          <BookOpen className="text-amber-400" size={16} /> Tu Identidad Astral
-        </h4>
-        <span className="text-[10px] text-cyan-300 font-semibold uppercase tracking-wider flex items-center gap-1">
-          <Info size={12} /> Toca para leer
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Tarjeta Clickeable: Signo Solar */}
-        <div
-          onClick={() => setActiveKnowledgeModal('sign')}
-          className={`glass-panel p-6 bg-gradient-to-br ${currentElementUI.color} border ${currentElementUI.border} ${currentElementUI.glow} cursor-pointer hover:scale-[1.02] transition-all group relative overflow-hidden`}
-        >
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold flex items-center gap-1">
-              Signo Solar <Info size={12} className="text-cyan-400 group-hover:scale-125 transition-transform" />
-            </p>
-            {currentElementUI.icon}
-          </div>
-          <div className="flex items-center gap-3 my-2">
-            <span className="mystic-font text-3xl sm:text-4xl text-white font-bold group-hover:text-cyan-300 transition-colors">
-              {userSign}
-            </span>
-            <ZodiacBadge sign={userSign} size="md" zoom={1.35} />
-          </div>
-          <div className="flex items-center justify-between mt-3 border-t border-white/10 pt-2 text-[11px]">
-            <span className="font-bold uppercase text-amber-400">Elemento {userElement}</span>
-            <span className="text-cyan-300 font-bold flex items-center gap-1 group-hover:underline">
-              Saber más <BookOpen size={12} />
+          <div className="flex items-center justify-between px-1">
+            <h4 className="mystic-font text-base text-white flex items-center gap-2">
+              <BookOpen className="text-amber-400" size={16} /> Tu Identidad Astral
+            </h4>
+            <span className="text-[10px] text-cyan-300 font-semibold uppercase tracking-wider flex items-center gap-1">
+              <Info size={12} /> Toca para leer
             </span>
           </div>
-        </div>
 
-        {/* Tarjeta Clickeable: Camino de Vida */}
-        <div
-          onClick={() => setActiveKnowledgeModal('lifepath')}
-          className="glass-panel p-6 bg-gradient-to-br from-purple-950/30 via-amber-950/20 to-black border border-purple-500/40 shadow-[0_0_30px_rgba(168,85,247,0.15)] cursor-pointer hover:scale-[1.02] transition-all group relative overflow-hidden"
-        >
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold flex items-center gap-1">
-              Camino de Vida <Info size={12} className="text-purple-400 group-hover:scale-125 transition-transform" />
-            </p>
-            <Star className="text-purple-400" size={20} />
-          </div>
-          <div className="flex items-baseline gap-3 my-2">
-            <span className="mystic-font text-4xl sm:text-5xl text-amber-400 font-bold">{lifePath}</span>
-            <span className="text-base text-gray-200 italic font-mystic group-hover:text-purple-300 transition-colors">
-              {archetype}
-            </span>
-          </div>
-          <div className="flex items-center justify-between mt-3 border-t border-white/10 pt-2 text-[11px]">
-            <span className="text-purple-300 uppercase font-semibold">Numerología Natal</span>
-            <span className="text-amber-300 font-bold flex items-center gap-1 group-hover:underline">
-              Saber más <BookOpen size={12} />
-            </span>
-          </div>
-        </div>
-      </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Tarjeta Clickeable: Signo Solar */}
+            <div
+              onClick={() => setActiveKnowledgeModal('sign')}
+              className={`glass-panel p-6 bg-gradient-to-br ${currentElementUI.color} border ${currentElementUI.border} ${currentElementUI.glow} cursor-pointer hover:scale-[1.02] transition-all group relative overflow-hidden`}
+            >
+              <div className="flex justify-between items-start mb-2">
+                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold flex items-center gap-1">
+                  Signo Solar <Info size={12} className="text-cyan-400 group-hover:scale-125 transition-transform" />
+                </p>
+                {currentElementUI.icon}
+              </div>
+              <div className="flex items-center gap-3 my-2">
+                <span className="mystic-font text-3xl sm:text-4xl text-white font-bold group-hover:text-cyan-300 transition-colors">
+                  {userSign}
+                </span>
+                <ZodiacBadge sign={userSign} size="md" zoom={1.35} />
+              </div>
+              <div className="flex items-center justify-between mt-3 border-t border-white/10 pt-2 text-[11px]">
+                <span className="font-bold uppercase text-amber-400">Elemento {userElement}</span>
+                <span className="text-cyan-300 font-bold flex items-center gap-1 group-hover:underline">
+                  Saber más <BookOpen size={12} />
+                </span>
+              </div>
+            </div>
 
-      {/* ── 6. DUALIDAD INTERIOR (FORTALEZAS & DESAFÍOS) ── */}
-      <div className="glass-panel p-6 border border-white/10">
-        <h4 className="mystic-font text-lg text-white mb-4 flex items-center gap-2">
-          <Shield className="text-purple-400" size={18} /> Fortalezas y Desafíos
-        </h4>
-        <div className="space-y-4">
-          <div className="bg-black/50 p-4 rounded-2xl border border-cyan-500/20 shadow-inner">
-            <p className="text-xs text-cyan-400 uppercase tracking-wider font-bold mb-1 flex items-center gap-2">
-              <Sun className="text-cyan-400" size={16} /> Luz (Fortalezas Principales)
-            </p>
-            <p className="text-sm text-gray-200 pl-6 italic font-light">{signInfo.luz}</p>
+            {/* Tarjeta Clickeable: Camino de Vida */}
+            <div
+              onClick={() => setActiveKnowledgeModal('lifepath')}
+              className="glass-panel p-6 bg-gradient-to-br from-purple-950/30 via-amber-950/20 to-black border border-purple-500/40 shadow-[0_0_30px_rgba(168,85,247,0.15)] cursor-pointer hover:scale-[1.02] transition-all group relative overflow-hidden"
+            >
+              <div className="flex justify-between items-start mb-2">
+                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold flex items-center gap-1">
+                  Camino de Vida <Info size={12} className="text-purple-400 group-hover:scale-125 transition-transform" />
+                </p>
+                <Star className="text-purple-400" size={20} />
+              </div>
+              <div className="flex items-baseline gap-3 my-2">
+                <span className="mystic-font text-4xl sm:text-5xl text-amber-400 font-bold">{lifePath}</span>
+                <span className="text-base text-gray-200 italic font-mystic group-hover:text-purple-300 transition-colors">
+                  {archetype}
+                </span>
+              </div>
+              <div className="flex items-center justify-between mt-3 border-t border-white/10 pt-2 text-[11px]">
+                <span className="text-purple-300 uppercase font-semibold">Numerología Natal</span>
+                <span className="text-amber-300 font-bold flex items-center gap-1 group-hover:underline">
+                  Saber más <BookOpen size={12} />
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="bg-black/50 p-4 rounded-2xl border border-purple-500/20 shadow-inner">
-            <p className="text-xs text-purple-400 uppercase tracking-wider font-bold mb-1 flex items-center gap-2">
-              <Moon className="text-purple-400" size={16} /> Sombra (Desafíos de Crecimiento)
-            </p>
-            <p className="text-sm text-gray-200 pl-6 italic font-light">{signInfo.sombra}</p>
+
+          {/* ── 6. DUALIDAD INTERIOR (FORTALEZAS & DESAFÍOS) ── */}
+          <div className="glass-panel p-6 border border-white/10">
+            <h4 className="mystic-font text-lg text-white mb-4 flex items-center gap-2">
+              <Shield className="text-purple-400" size={18} /> Fortalezas y Desafíos
+            </h4>
+            <div className="space-y-4">
+              <div className="bg-black/50 p-4 rounded-2xl border border-cyan-500/20 shadow-inner">
+                <p className="text-xs text-cyan-400 uppercase tracking-wider font-bold mb-1 flex items-center gap-2">
+                  <Sun className="text-cyan-400" size={16} /> Luz (Fortalezas Principales)
+                </p>
+                <p className="text-sm text-gray-200 pl-6 italic font-light">{signInfo.luz}</p>
+              </div>
+              <div className="bg-black/50 p-4 rounded-2xl border border-purple-500/20 shadow-inner">
+                <p className="text-xs text-purple-400 uppercase tracking-wider font-bold mb-1 flex items-center gap-2">
+                  <Moon className="text-purple-400" size={16} /> Sombra (Desafíos de Crecimiento)
+                </p>
+                <p className="text-sm text-gray-200 pl-6 italic font-light">{signInfo.sombra}</p>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      </div>
       )}
 
       {/* ── 7. RUEDA ELEMENTAL INTERACTIVA ── */}
       {profileSection === 'astral' && astralSubTab === 'elementos' && (
-      <div className="glass-panel p-5 sm:p-6 text-center animate-fadeIn">
-        <h4 className="mystic-font text-lg text-white mb-1 flex items-center justify-center gap-2">
-          <ZodiaAstrolabeIcon size={20} className="text-cyan-300" /> Rueda de los 4 Elementos
-        </h4>
-        <p className="text-[11px] text-slate-400 mb-5">Toca cualquier elemento para conocer su influencia en tu personalidad</p>
+        <div className="glass-panel p-5 sm:p-6 text-center animate-fadeIn">
+          <h4 className="mystic-font text-lg text-white mb-1 flex items-center justify-center gap-2">
+            <ZodiaAstrolabeIcon size={20} className="text-cyan-300" /> Rueda de los 4 Elementos
+          </h4>
+          <p className="text-[11px] text-slate-400 mb-5">Toca cualquier elemento para conocer su influencia en tu personalidad</p>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { name: 'Fuego',  bg: 'bg-amber-500/10 border-amber-400/40' },
-            { name: 'Tierra', bg: 'bg-emerald-500/10 border-emerald-400/40' },
-            { name: 'Aire',   bg: 'bg-cyan-500/10 border-cyan-400/40' },
-            { name: 'Agua',   bg: 'bg-blue-500/10 border-blue-400/40' },
-          ].map((elem) => {
-            const isUserElem = elem.name === userElement;
-            return (
-              <div
-                key={elem.name}
-                onClick={() => setActiveKnowledgeModal('element')}
-                className={`p-3.5 rounded-2xl border transition-all cursor-pointer text-center flex flex-col items-center justify-center gap-2 group ${
-                  isUserElem
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { name: 'Fuego', bg: 'bg-amber-500/10 border-amber-400/40' },
+              { name: 'Tierra', bg: 'bg-emerald-500/10 border-emerald-400/40' },
+              { name: 'Aire', bg: 'bg-cyan-500/10 border-cyan-400/40' },
+              { name: 'Agua', bg: 'bg-blue-500/10 border-blue-400/40' },
+            ].map((elem) => {
+              const isUserElem = elem.name === userElement;
+              return (
+                <div
+                  key={elem.name}
+                  onClick={() => setActiveKnowledgeModal('element')}
+                  className={`p-3.5 rounded-2xl border transition-all cursor-pointer text-center flex flex-col items-center justify-center gap-2 group ${isUserElem
                     ? `${elem.bg} border-2 shadow-[0_0_20px_rgba(56,189,248,0.2)]`
                     : 'bg-black/35 border-white/10 opacity-75 hover:opacity-100'
-                }`}
-              >
-                <div className="group-hover:scale-110 transition-transform">
-                  <ElementIcon element={elem.name} size={42} className="border border-white/15" />
+                    }`}
+                >
+                  <div className="group-hover:scale-110 transition-transform">
+                    <ElementIcon element={elem.name} size={42} className="border border-white/15" />
+                  </div>
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">{elem.name}</span>
+                  {isUserElem ? (
+                    <span className="text-[9px] bg-cyan-400 text-black font-extrabold px-2 py-0.5 rounded-full uppercase">
+                      Natal
+                    </span>
+                  ) : (
+                    <span className="text-[9px] text-slate-400">Ver detalles</span>
+                  )}
                 </div>
-                <span className="text-xs font-bold text-white uppercase tracking-wider">{elem.name}</span>
-                {isUserElem ? (
-                  <span className="text-[9px] bg-cyan-400 text-black font-extrabold px-2 py-0.5 rounded-full uppercase">
-                    Natal
-                  </span>
-                ) : (
-                  <span className="text-[9px] text-slate-400">Ver detalles</span>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
       )}
 
       {/* ── 8. SECCIÓN DE SEGURIDAD & PRIVACIDAD ASTRAL (VERIFICACIÓN & MODO FANTASMA) ── */}
       {profileSection === 'seguridad' && (
-      <div className="space-y-4 animate-fadeIn">
-      <div className="glass-panel p-5 sm:p-6 space-y-4 rounded-3xl">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-              <ShieldCheck size={20} />
+        <div className="space-y-4 animate-fadeIn">
+          <div className="glass-panel p-5 sm:p-6 space-y-4 rounded-3xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                  <ShieldCheck size={20} />
+                </div>
+                <div>
+                  <h4 className="mystic-font text-base sm:text-lg text-white font-bold">
+                    Seguridad & Privacidad Astral
+                  </h4>
+                  <p className="text-[11px] text-gray-400">
+                    Control de visibilidad en el radar y autenticidad cósmica
+                  </p>
+                </div>
+              </div>
             </div>
-            <div>
-              <h4 className="mystic-font text-base sm:text-lg text-white font-bold">
-                Seguridad & Privacidad Astral
-              </h4>
-              <p className="text-[11px] text-gray-400">
-                Control de visibilidad en el radar y autenticidad cósmica
-              </p>
-            </div>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-          {/* Card 1: Verificación de Perfil Cósmico (Estrella Azul) */}
-          <div className={`p-4 rounded-2xl border transition-all ${
-            isVerified 
-              ? 'bg-cyan-950/30 border-cyan-400/40 shadow-[0_0_25px_rgba(6,182,212,0.15)]' 
-              : 'bg-black/50 border-white/10 hover:border-purple-500/40'
-          }`}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                    {isVerified ? (
-                      <>
-                        <CheckCircle2 size={16} className="fill-cyan-500 text-black" />
-                        Perfil Verificado
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={16} className="text-cyan-400" />
-                        Verificación Cósmica
-                      </>
-                    )}
-                  </span>
-                  {isVerified && (
-                    <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-cyan-500 text-black uppercase tracking-wider">
-                      Oficial
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+              {/* Card 1: Verificación de Perfil Cósmico (Estrella Azul) */}
+              <div className={`p-4 rounded-2xl border transition-all ${isVerified
+                ? 'bg-cyan-950/30 border-cyan-400/40 shadow-[0_0_25px_rgba(6,182,212,0.15)]'
+                : 'bg-black/50 border-white/10 hover:border-purple-500/40'
+                }`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                        {isVerified ? (
+                          <>
+                            <CheckCircle2 size={16} className="fill-cyan-500 text-black" />
+                            Perfil Verificado
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles size={16} className="text-cyan-400" />
+                            Verificación Cósmica
+                          </>
+                        )}
+                      </span>
+                      {isVerified && (
+                        <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-cyan-500 text-black uppercase tracking-wider">
+                          Oficial
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-300 leading-relaxed font-light">
+                      {isVerified
+                        ? 'Tu identidad estelar ha sido validada biométricamente. Cuentas con la Estrella Azul y prioridad cósmica en el radar.'
+                        : 'Valida tu identidad con una selfie rápida. Obtén la Estrella Azul para generar máxima confianza y 3x más resonancias.'}
+                    </p>
+                  </div>
+                </div>
+
+                {!isVerified ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelfiePreview(null);
+                      setSelfieFile(null);
+                      setVerificationSuccess(false);
+                      setIsVerificationModalOpen(true);
+                    }}
+                    className="mt-3.5 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(6,182,212,0.3)] transition active:scale-98 cursor-pointer"
+                  >
+                    <Camera size={15} />
+                    Verificar Perfil con Selfie
+                  </button>
+                ) : (
+                  <div className="mt-3 pt-2.5 border-t border-cyan-500/20 flex items-center justify-between text-[11px] text-cyan-300">
+                    <span className="flex items-center gap-1 font-medium">
+                      <Sparkles size={13} className="text-cyan-400" /> Insignia Estrella Azul Activa
                     </span>
-                  )}
+                    <span className="text-[10px] text-gray-400 font-mono">ID: {user?.id?.slice(0, 8) || 'ZODIA-VERIFIED'}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Card 2: Modo Fantasma (Pausa Astral) */}
+              <div className={`p-4 rounded-2xl border transition-all ${isGhostMode
+                ? 'bg-purple-950/40 border-purple-500/50 shadow-[0_0_25px_rgba(168,85,247,0.2)]'
+                : 'bg-black/50 border-white/10 hover:border-cyan-500/30'
+                }`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <EyeOff size={16} className={isGhostMode ? 'text-purple-400' : 'text-gray-400'} />
+                      <span className="text-xs font-bold text-white uppercase tracking-wider">
+                        Modo Fantasma (Pausa)
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-300 leading-relaxed font-light">
+                      {isGhostMode
+                        ? 'Tu carta está oculta en el Radar de Citas y en Resonancias. Tus matches actuales pueden seguir conversando contigo.'
+                        : 'Oculta temporalmente tu carta de personas nuevas en el radar sin perder tus conexiones y chats existentes.'}
+                    </p>
+                  </div>
+
+                  {/* Switch Toggle */}
+                  <button
+                    type="button"
+                    onClick={handleToggleGhostMode}
+                    disabled={isTogglingGhost}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isGhostMode ? 'bg-purple-600 shadow-[0_0_12px_rgba(168,85,247,0.5)]' : 'bg-white/20'
+                      } ${isTogglingGhost ? 'opacity-50 cursor-wait' : ''}`}
+                    role="switch"
+                    aria-checked={isGhostMode}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${isGhostMode ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                    />
+                  </button>
                 </div>
-                <p className="text-xs text-gray-300 leading-relaxed font-light">
-                  {isVerified 
-                    ? 'Tu identidad estelar ha sido validada biométricamente. Cuentas con la Estrella Azul y prioridad cósmica en el radar.'
-                    : 'Valida tu identidad con una selfie rápida. Obtén la Estrella Azul para generar máxima confianza y 3x más resonancias.'}
-                </p>
+
+                <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px]">
+                  <span className={`font-semibold ${isGhostMode ? 'text-purple-300' : 'text-gray-400'}`}>
+                    {isGhostMode ? '● Oculto del radar cósmico' : '○ Visible para nuevas resonancias'}
+                  </span>
+                  <span className="text-[10px] text-gray-500">Pausa reversible</span>
+                </div>
               </div>
             </div>
-
-            {!isVerified ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelfiePreview(null);
-                  setSelfieFile(null);
-                  setVerificationSuccess(false);
-                  setIsVerificationModalOpen(true);
-                }}
-                className="mt-3.5 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(6,182,212,0.3)] transition active:scale-98 cursor-pointer"
-              >
-                <Camera size={15} />
-                Verificar Perfil con Selfie
-              </button>
-            ) : (
-              <div className="mt-3 pt-2.5 border-t border-cyan-500/20 flex items-center justify-between text-[11px] text-cyan-300">
-                <span className="flex items-center gap-1 font-medium">
-                  <Sparkles size={13} className="text-cyan-400" /> Insignia Estrella Azul Activa
-                </span>
-                <span className="text-[10px] text-gray-400 font-mono">ID: {user?.id?.slice(0, 8) || 'ZODIA-VERIFIED'}</span>
-              </div>
-            )}
           </div>
 
-          {/* Card 2: Modo Fantasma (Pausa Astral) */}
-          <div className={`p-4 rounded-2xl border transition-all ${
-            isGhostMode 
-              ? 'bg-purple-950/40 border-purple-500/50 shadow-[0_0_25px_rgba(168,85,247,0.2)]' 
-              : 'bg-black/50 border-white/10 hover:border-cyan-500/30'
-          }`}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <EyeOff size={16} className={isGhostMode ? 'text-purple-400' : 'text-gray-400'} />
-                  <span className="text-xs font-bold text-white uppercase tracking-wider">
-                    Modo Fantasma (Pausa)
-                  </span>
-                </div>
-                <p className="text-xs text-gray-300 leading-relaxed font-light">
-                  {isGhostMode
-                    ? 'Tu carta está oculta en el Radar de Citas y en Resonancias. Tus matches actuales pueden seguir conversando contigo.'
-                    : 'Oculta temporalmente tu carta de personas nuevas en el radar sin perder tus conexiones y chats existentes.'}
-                </p>
-              </div>
-
-              {/* Switch Toggle */}
-              <button
-                type="button"
-                onClick={handleToggleGhostMode}
-                disabled={isTogglingGhost}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  isGhostMode ? 'bg-purple-600 shadow-[0_0_12px_rgba(168,85,247,0.5)]' : 'bg-white/20'
-                } ${isTogglingGhost ? 'opacity-50 cursor-wait' : ''}`}
-                role="switch"
-                aria-checked={isGhostMode}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                    isGhostMode ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px]">
-              <span className={`font-semibold ${isGhostMode ? 'text-purple-300' : 'text-gray-400'}`}>
-                {isGhostMode ? '● Oculto del radar cósmico' : '○ Visible para nuevas resonancias'}
-              </span>
-              <span className="text-[10px] text-gray-500">Pausa reversible</span>
-            </div>
+          {/* ── 5. SECCIÓN DE CIERRE DE SESIÓN AL FINAL DEL PERFIL ── */}
+          <div className="pt-3 pb-8 text-center">
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="w-full max-w-sm mx-auto py-3 px-6 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 hover:border-rose-400/60 text-rose-400 hover:text-rose-300 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest font-bold shadow-md group cursor-pointer active:scale-98"
+            >
+              <LogOut size={16} className="group-hover:-translate-x-0.5 transition-transform" />
+              Cerrar Sesión Cósmica
+            </button>
+            <p className="text-[10px] text-slate-500 font-light mt-2">
+              Podrás volver a sintonizar tu cuenta con tus credenciales en cualquier momento.
+            </p>
           </div>
         </div>
-      </div>
-
-      {/* ── 5. SECCIÓN DE CIERRE DE SESIÓN AL FINAL DEL PERFIL ── */}
-      <div className="pt-3 pb-8 text-center">
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="w-full max-w-sm mx-auto py-3 px-6 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 hover:border-rose-400/60 text-rose-400 hover:text-rose-300 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest font-bold shadow-md group cursor-pointer active:scale-98"
-        >
-          <LogOut size={16} className="group-hover:-translate-x-0.5 transition-transform" />
-          Cerrar Sesión Cósmica
-        </button>
-        <p className="text-[10px] text-slate-500 font-light mt-2">
-          Podrás volver a sintonizar tu cuenta con tus credenciales en cualquier momento.
-        </p>
-      </div>
-      </div>
       )}
 
       {/* ── MODAL DE PREVISUALIZACIÓN PÚBLICA (PORTAL CENTRADO AISLADO) ── */}
@@ -1877,11 +1885,10 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                       key={opt.id}
                       type="button"
                       onClick={() => setEditGender(editGender === opt.id ? '' : opt.id)}
-                      className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${
-                        editGender === opt.id
-                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                          : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
-                      }`}
+                      className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${editGender === opt.id
+                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                        : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -1903,11 +1910,10 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                       key={opt.id}
                       type="button"
                       onClick={() => setEditSeeking(opt.id)}
-                      className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${
-                        editSeeking === opt.id
-                          ? 'bg-pink-500/20 border-pink-400 text-pink-200'
-                          : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
-                      }`}
+                      className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${editSeeking === opt.id
+                        ? 'bg-pink-500/20 border-pink-400 text-pink-200'
+                        : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -2047,15 +2053,14 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                             key={tag}
                             type="button"
                             onClick={() => {
-                              setEditInterests(prev => 
+                              setEditInterests(prev =>
                                 isSelected ? prev.filter(t => t !== tag) : [...prev, tag]
                               );
                             }}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition border ${
-                              isSelected
-                                ? 'bg-cyan-500/25 border-cyan-400 text-white'
-                                : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
-                            }`}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition border ${isSelected
+                              ? 'bg-cyan-500/25 border-cyan-400 text-white'
+                              : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
+                              }`}
                           >
                             {tag}
                           </button>
@@ -2108,188 +2113,187 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
       {/* Modal de Mandala Astral & Carta Natal en Pantalla Completa */}
       {isMandalaOpen && (
         <ViewportPortal>
-        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/90 backdrop-blur-2xl flex flex-col p-3 sm:p-6 overflow-y-auto animate-fadeIn">
-          <div className="max-w-2xl w-full mx-auto flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300">
-                <Compass size={16} />
+          <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/90 backdrop-blur-2xl flex flex-col p-3 sm:p-6 overflow-y-auto animate-fadeIn">
+            <div className="max-w-2xl w-full mx-auto flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300">
+                  <Compass size={16} />
+                </div>
+                <div>
+                  <h3 className="mystic-font text-sm sm:text-base font-bold text-white">
+                    Mandala Astral Natal
+                  </h3>
+                  <p className="text-[10px] text-slate-400 font-light">
+                    Rueda cósmica personalizada • {userSign}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="mystic-font text-sm sm:text-base font-bold text-white">
-                  Mandala Astral Natal
-                </h3>
-                <p className="text-[10px] text-slate-400 font-light">
-                  Rueda cósmica personalizada • {userSign}
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsMandalaOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition"
+              >
+                <X size={20} />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsMandalaOpen(false)}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition"
-            >
-              <X size={20} />
-            </button>
-          </div>
 
-          <div className="max-w-2xl w-full mx-auto py-4 my-auto">
-            <MandalaAstral profile={profile} />
+            <div className="max-w-2xl w-full mx-auto py-4 my-auto">
+              <MandalaAstral profile={profile} />
+            </div>
           </div>
-        </div>
         </ViewportPortal>
       )}
       {/* Modal de Verificación Cósmica con Selfie */}
       {isVerificationModalOpen && (
         <ViewportPortal>
-        <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-2xl flex items-center justify-center p-4 animate-fadeIn">
-          <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-black to-[#0b0816] border border-cyan-500/40 rounded-3xl p-6 shadow-[0_0_50px_rgba(6,182,212,0.25)] relative overflow-hidden">
-            
-            {/* Botón Cerrar */}
-            <button
-              type="button"
-              onClick={() => {
-                if (!isVerifying) setIsVerificationModalOpen(false);
-              }}
-              disabled={isVerifying}
-              className="absolute top-4 right-4 p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition"
-            >
-              <X size={20} />
-            </button>
+          <div className="fixed inset-0 w-screen h-[100dvh] z-[99999] bg-black/85 backdrop-blur-2xl flex items-center justify-center p-4 animate-fadeIn">
+            <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-black to-[#0b0816] border border-cyan-500/40 rounded-3xl p-6 shadow-[0_0_50px_rgba(6,182,212,0.25)] relative overflow-hidden">
 
-            {/* Encabezado */}
-            <div className="text-center mb-5">
-              <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-black shadow-[0_0_20px_rgba(6,182,212,0.4)]">
-                <CheckCircle2 size={26} />
-              </div>
-              <h3 className="mystic-font text-xl font-bold text-white">
-                Verificación Estelar de Identidad
-              </h3>
-              <p className="text-xs text-gray-300 font-light mt-1 max-w-xs mx-auto">
-                Tómate una selfie mirando de frente para validar tu identidad astral y obtener la insignia oficial de Estrella Azul.
-              </p>
-            </div>
+              {/* Botón Cerrar */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isVerifying) setIsVerificationModalOpen(false);
+                }}
+                disabled={isVerifying}
+                className="absolute top-4 right-4 p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition"
+              >
+                <X size={20} />
+              </button>
 
-            {/* Vista previa o captura de selfie */}
-            <div className="relative aspect-[3/4] max-h-72 mx-auto rounded-2xl overflow-hidden border-2 border-dashed border-cyan-500/40 bg-black/60 flex items-center justify-center mb-5 group">
-              {selfiePreview ? (
-                <>
-                  <img
-                    src={selfiePreview}
-                    alt="Selfie de verificación"
-                    className="w-full h-full object-cover"
-                  />
-                  {/* Animación de escaneo biométrico láser */}
-                  {isVerifying && (
-                    <div className="absolute inset-0 bg-cyan-500/10 pointer-events-none">
-                      <div className="w-full h-1 bg-cyan-400 shadow-[0_0_15px_#22d3ee] animate-[bounce_2s_infinite]" />
-                      <div className="absolute inset-0 border-2 border-cyan-400/50 animate-pulse" />
-                    </div>
-                  )}
-                  {!isVerifying && !verificationSuccess && (
-                    <label className="absolute bottom-3 right-3 py-1.5 px-3 rounded-xl bg-black/80 hover:bg-black text-cyan-300 text-xs font-bold border border-cyan-400/40 flex items-center gap-1.5 cursor-pointer shadow-lg backdrop-blur-md">
-                      <Camera size={13} />
-                      <span>Cambiar</span>
-                      <input type="file" accept="image/*" capture="user" hidden onChange={handleSelfieSelect} />
-                    </label>
-                  )}
-                </>
-              ) : (
-                <label className="flex flex-col items-center justify-center cursor-pointer p-6 text-center text-cyan-300 gap-2 hover:opacity-90 transition">
-                  <div className="p-4 rounded-full bg-cyan-500/10 border border-cyan-500/30 group-hover:scale-110 transition-transform">
-                    <Camera size={30} className="text-cyan-400" />
-                  </div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-white">
-                    Tomar o Elegir Selfie
-                  </span>
-                  <span className="text-[10px] text-gray-400 font-light">
-                    Asegúrate de tener buena luz y el rostro despejado
-                  </span>
-                  <input type="file" accept="image/*" capture="user" hidden onChange={handleSelfieSelect} />
-                </label>
-              )}
-            </div>
-
-            {/* Mensajes de progreso de verificación */}
-            {isVerifying && (
-              <div className="space-y-2 mb-5 p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-center">
-                <div className="flex items-center justify-center gap-2 text-xs font-bold text-cyan-300">
-                  <Loader2 size={16} className="animate-spin text-cyan-400" />
-                  {verificationStep === 1 && 'Escaneando geometría facial...'}
-                  {verificationStep === 2 && `Sintonizando con tu carta (${userSign})...`}
-                  {verificationStep === 3 && 'Validando certificado estelar de autenticidad...'}
+              {/* Encabezado */}
+              <div className="text-center mb-5">
+                <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-black shadow-[0_0_20px_rgba(6,182,212,0.4)]">
+                  <CheckCircle2 size={26} />
                 </div>
-                <div className="w-full bg-black/60 rounded-full h-1.5 overflow-hidden">
-                  <div
-                    className="bg-cyan-400 h-full transition-all duration-700"
-                    style={{ width: `${(verificationStep / 3) * 100}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Éxito de verificación */}
-            {verificationSuccess && (
-              <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-center space-y-2 mb-5">
-                <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center text-emerald-400">
-                  <Check size={22} />
-                </div>
-                <h4 className="mystic-font text-base font-bold text-white">
-                  ¡Identidad Cósmica Verificada!
-                </h4>
-                <p className="text-xs text-gray-300">
-                  Ahora luces la insignia oficial de Estrella Azul en tu perfil y resonancias.
+                <h3 className="mystic-font text-xl font-bold text-white">
+                  Verificación Estelar de Identidad
+                </h3>
+                <p className="text-xs text-gray-300 font-light mt-1 max-w-xs mx-auto">
+                  Tómate una selfie mirando de frente para validar tu identidad astral y obtener la insignia oficial de Estrella Azul.
                 </p>
               </div>
-            )}
 
-            {/* Botones de acción */}
-            <div className="flex items-center gap-3">
-              {verificationSuccess ? (
-                <button
-                  type="button"
-                  onClick={() => setIsVerificationModalOpen(false)}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-black font-bold text-xs uppercase tracking-wider shadow-lg cursor-pointer"
-                >
-                  Continuar
-                </button>
-              ) : (
-                <>
+              {/* Vista previa o captura de selfie */}
+              <div className="relative aspect-[3/4] max-h-72 mx-auto rounded-2xl overflow-hidden border-2 border-dashed border-cyan-500/40 bg-black/60 flex items-center justify-center mb-5 group">
+                {selfiePreview ? (
+                  <>
+                    <img
+                      src={selfiePreview}
+                      alt="Selfie de verificación"
+                      className="w-full h-full object-cover"
+                    />
+                    {/* Animación de escaneo biométrico láser */}
+                    {isVerifying && (
+                      <div className="absolute inset-0 bg-cyan-500/10 pointer-events-none">
+                        <div className="w-full h-1 bg-cyan-400 shadow-[0_0_15px_#22d3ee] animate-[bounce_2s_infinite]" />
+                        <div className="absolute inset-0 border-2 border-cyan-400/50 animate-pulse" />
+                      </div>
+                    )}
+                    {!isVerifying && !verificationSuccess && (
+                      <label className="absolute bottom-3 right-3 py-1.5 px-3 rounded-xl bg-black/80 hover:bg-black text-cyan-300 text-xs font-bold border border-cyan-400/40 flex items-center gap-1.5 cursor-pointer shadow-lg backdrop-blur-md">
+                        <Camera size={13} />
+                        <span>Cambiar</span>
+                        <input type="file" accept="image/*" capture="user" hidden onChange={handleSelfieSelect} />
+                      </label>
+                    )}
+                  </>
+                ) : (
+                  <label className="flex flex-col items-center justify-center cursor-pointer p-6 text-center text-cyan-300 gap-2 hover:opacity-90 transition">
+                    <div className="p-4 rounded-full bg-cyan-500/10 border border-cyan-500/30 group-hover:scale-110 transition-transform">
+                      <Camera size={30} className="text-cyan-400" />
+                    </div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-white">
+                      Tomar o Elegir Selfie
+                    </span>
+                    <span className="text-[10px] text-gray-400 font-light">
+                      Asegúrate de tener buena luz y el rostro despejado
+                    </span>
+                    <input type="file" accept="image/*" capture="user" hidden onChange={handleSelfieSelect} />
+                  </label>
+                )}
+              </div>
+
+              {/* Mensajes de progreso de verificación */}
+              {isVerifying && (
+                <div className="space-y-2 mb-5 p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-center">
+                  <div className="flex items-center justify-center gap-2 text-xs font-bold text-cyan-300">
+                    <Loader2 size={16} className="animate-spin text-cyan-400" />
+                    {verificationStep === 1 && 'Escaneando geometría facial...'}
+                    {verificationStep === 2 && `Sintonizando con tu carta (${userSign})...`}
+                    {verificationStep === 3 && 'Validando certificado estelar de autenticidad...'}
+                  </div>
+                  <div className="w-full bg-black/60 rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className="bg-cyan-400 h-full transition-all duration-700"
+                      style={{ width: `${(verificationStep / 3) * 100}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Éxito de verificación */}
+              {verificationSuccess && (
+                <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-center space-y-2 mb-5">
+                  <div className="w-10 h-10 mx-auto rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center text-emerald-400">
+                    <Check size={22} />
+                  </div>
+                  <h4 className="mystic-font text-base font-bold text-white">
+                    ¡Identidad Cósmica Verificada!
+                  </h4>
+                  <p className="text-xs text-gray-300">
+                    Ahora luces la insignia oficial de Estrella Azul en tu perfil y resonancias.
+                  </p>
+                </div>
+              )}
+
+              {/* Botones de acción */}
+              <div className="flex items-center gap-3">
+                {verificationSuccess ? (
                   <button
                     type="button"
                     onClick={() => setIsVerificationModalOpen(false)}
-                    disabled={isVerifying}
-                    className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-semibold text-xs transition"
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-black font-bold text-xs uppercase tracking-wider shadow-lg cursor-pointer"
                   >
-                    Cancelar
+                    Continuar
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleStartVerification}
-                    disabled={!selfiePreview || isVerifying}
-                    className={`flex-1 py-3 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition cursor-pointer ${
-                      !selfiePreview || isVerifying
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsVerificationModalOpen(false)}
+                      disabled={isVerifying}
+                      className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-semibold text-xs transition"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStartVerification}
+                      disabled={!selfiePreview || isVerifying}
+                      className={`flex-1 py-3 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition cursor-pointer ${!selfiePreview || isVerifying
                         ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
                         : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black shadow-[0_0_20px_rgba(6,182,212,0.4)] active:scale-98'
-                    }`}
-                  >
-                    {isVerifying ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" />
-                        Validando...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={16} />
-                        Validar Perfil
-                      </>
-                    )}
-                  </button>
-                </>
-              )}
-            </div>
+                        }`}
+                    >
+                      {isVerifying ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          Validando...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={16} />
+                          Validar Perfil
+                        </>
+                      )}
+                    </button>
+                  </>
+                )}
+              </div>
 
+            </div>
           </div>
-        </div>
         </ViewportPortal>
       )}
 
@@ -2299,6 +2303,12 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
         onClose={() => setIsPassportModalOpen(false)}
         profile={profile}
         user={user}
+      />
+
+      {/* ── MODAL DE SOPORTE & TICKETS ── */}
+      <SupportTicketModal
+        isOpen={isSupportOpen}
+        onClose={() => setIsSupportOpen(false)}
       />
     </div>
   );

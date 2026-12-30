@@ -17,7 +17,8 @@ import {
   Newspaper,
   Gamepad2,
   ShieldAlert,
-  Flag
+  Flag,
+  LifeBuoy
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { AppStarfieldBackground } from '../ui/AppStarfieldBackground';
@@ -80,6 +81,7 @@ export default function AdminLayout({ children }) {
     { name: 'Moderación de Chats', href: '/admin/conversations', icon: MessageSquare },
     { name: 'Muro e Historias', href: '/admin/content', icon: Newspaper },
     { name: 'Reportes & Denuncias', href: '/admin/reports', icon: Flag },
+    { name: 'Soporte & Tickets', href: '/admin/support', icon: LifeBuoy },
     { name: 'Mensajería y Difusión', href: '/admin/messaging', icon: Radio },
     { name: 'Auditoría & Limpieza', href: '/admin/maintenance', icon: ShieldAlert },
   ];

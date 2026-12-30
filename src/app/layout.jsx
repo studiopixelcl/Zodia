@@ -1,6 +1,7 @@
 import '../styles/globals.css';
 import { Cinzel, Space_Grotesk } from 'next/font/google';
 import AuthProvider from "../components/AuthProvider";
+import { SITE_NAME, SITE_FULL_TITLE, SITE_ORIGIN, SITE_BASE_URL, CREATOR_NAME } from '../lib/site-config';
 
 const cinzel = Cinzel({
   subsets: ['latin'],
@@ -22,17 +23,17 @@ export const viewport = {
 };
 
 export const metadata = {
-  metadataBase: new URL('https://zodia.studiopixel.cl'),
-  title: 'Zodia | Astrología & Compatibilidad Consciente',
-  description: 'Conexiones auténticas basadas en quién eres realmente. Descubre tu perfil astral, química de elementos y numerología.',
-  applicationName: 'Zodia',
-  authors: [{ name: 'Studio Pixel' }],
-  keywords: ['Zodia', 'Astrología', 'Compatibilidad', 'Citas conscientes', 'Numerología', 'Signos zodiacales', 'Horóscopo', 'Sinastría'],
+  metadataBase: new URL(SITE_ORIGIN),
+  title: SITE_FULL_TITLE,
+  description: 'Conexiones auténticas basadas en quién eres realmente. Astrología, numerología, comunidad viva y videojuegos RPG en un solo lugar.',
+  applicationName: SITE_NAME,
+  authors: [{ name: CREATOR_NAME }],
+  keywords: ['Zodia', 'Astrología', 'Numerología', 'Conexiones', 'Citas conscientes', 'Signos zodiacales', 'Horóscopo', 'Sinastría', 'Zelios'],
   manifest: '/zodia/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Zodia',
+    title: SITE_NAME,
   },
   icons: {
     icon: [
@@ -45,17 +46,17 @@ export const metadata = {
     shortcut: '/zodia/assets/logo.png',
   },
   openGraph: {
-    title: 'Zodia | Astrología & Compatibilidad Consciente',
-    description: 'Conexiones auténticas basadas en quién eres realmente. Descubre tu perfil astral, química de elementos y numerología.',
-    url: 'https://zodia.studiopixel.cl/zodia',
-    siteName: 'Zodia',
+    title: SITE_FULL_TITLE,
+    description: 'Conexiones auténticas basadas en quién eres realmente. Astrología, numerología, comunidad viva y videojuegos RPG en un solo lugar.',
+    url: SITE_BASE_URL,
+    siteName: SITE_NAME,
     images: [
       {
-        url: 'https://zodia.studiopixel.cl/zodia/assets/og-banner.png',
+        url: `${SITE_BASE_URL}/assets/og-banner.png`,
         width: 1200,
         height: 675,
         type: 'image/png',
-        alt: 'Zodia | Astrología & Compatibilidad Consciente',
+        alt: SITE_FULL_TITLE,
       },
     ],
     locale: 'es_CL',
@@ -63,9 +64,9 @@ export const metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Zodia | Astrología & Compatibilidad Consciente',
-    description: 'Conexiones auténticas basadas en quién eres realmente. Descubre tu perfil astral, química de elementos y numerología.',
-    images: ['https://zodia.studiopixel.cl/zodia/assets/og-banner.png'],
+    title: SITE_FULL_TITLE,
+    description: 'Conexiones auténticas basadas en quién eres realmente. Astrología, numerología, comunidad viva y videojuegos RPG en un solo lugar.',
+    images: [`${SITE_BASE_URL}/assets/og-banner.png`],
   },
 };
 
@@ -74,12 +75,12 @@ export default function RootLayout({ children }) {
     <html lang="es" className={`${cinzel.variable} ${spaceGrotesk.variable}`}>
       <head>
         {/* Fallback directo para crawlers de WhatsApp y mensajería */}
-        <meta property="og:image" content="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
-        <meta property="og:image:secure_url" content="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
+        <meta property="og:image" content={`${SITE_BASE_URL}/assets/og-banner.png`} />
+        <meta property="og:image:secure_url" content={`${SITE_BASE_URL}/assets/og-banner.png`} />
         <meta property="og:image:type" content="image/png" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="675" />
-        <link rel="image_src" href="https://zodia.studiopixel.cl/zodia/assets/og-banner.png" />
+        <link rel="image_src" href={`${SITE_BASE_URL}/assets/og-banner.png`} />
       </head>
       <body>
         <AuthProvider>

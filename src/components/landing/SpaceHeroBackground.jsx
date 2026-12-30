@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 /**
  * Fondo espacial animado en loop (60fps, cero peso de descarga) con:
@@ -7,10 +7,27 @@ import React, { useEffect, useRef } from 'react';
  * - Campo estelar en paralaje suave
  * - Anillos orbitales de astrolabio rotando lentamente
  * - Estrellas fugaces ocasionales y discretas
- * - Soporte opcional para <video src="..." autoPlay loop muted playsInline>
+ * - Soporte para 1 video (videoSrc) o hasta 3 escenas en crossfade (videoScenes: [{ webm, mp4 }])
  */
-export function SpaceHeroBackground({ videoSrc = null }) {
+export function SpaceHeroBackground({ videoSrc = null, videoScenes = null }) {
   const canvasRef = useRef(null);
+  const [activeScene, setActiveScene] = useState(0);
+  const [allowVideo, setAllowVideo] = useState(false);
+
+  const normalizedScenes = Array.isArray(videoScenes) && videoScenes.length > 0
+    ? videoScenes.slice(0, 3)
+    : (videoSrc ? [{ mp4: videoSrc }] : []);
+
+  useEffect(() => {
+    if (normalizedScenes.length === 0 || typeof window === 'undefined') return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) setAllowVideo(true);
+    if (normalizedScenes.length <= 1 || reduced) return;
+    const timer = setInterval(() => {
+      setActiveScene((prev) => (prev + 1) % normalizedScenes.length);
+    }, 8500);
+    return () => clearInterval(timer);
+  }, [normalizedScenes.length]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -223,17 +240,26 @@ export function SpaceHeroBackground({ videoSrc = null }) {
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" aria-hidden="true">
-      {videoSrc && (
-        <video
-          src={videoSrc}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute inset-0 w-full h-full object-cover opacity-55"
-        />
-      )}
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
+      {allowVideo && normalizedScenes.map((scene, idx) => {
+        const isVisible = idx === activeScene;
+        return (
+          <video
+            key={scene.webm || scene.mp4 || idx}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload={idx === 0 ? 'metadata' : 'none'}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-[1600ms] ease-in-out ${
+              isVisible ? 'opacity-45' : 'opacity-0'
+            }`}
+          >
+            {scene.webm && <source src={scene.webm} type="video/webm" />}
+            {scene.mp4 && <source src={scene.mp4} type="video/mp4" />}
+          </video>
+        );
+      })}
       {/* Viñeta suave inferior para fundir perfectamente con el resto de la página */}
       <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#07080D] via-[#07080D]/60 to-transparent" />
     </div>

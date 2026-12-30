@@ -4,6 +4,7 @@ import { getDB, getR2Bucket } from '../../../lib/cloudflare';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
 import { isPairBlocked } from '../../../lib/blocks';
+import { checkRateLimit } from '../../../lib/security';
 
 export const runtime = 'edge';
 
@@ -294,6 +295,10 @@ export async function POST(request) {
   if (db) {
     try {
       await ensureDatabaseSchema(db);
+      const rl = await checkRateLimit(db, `msg:${myId}`, 50, 300);
+      if (!rl.allowed) {
+        return NextResponse.json({ error: 'Enviaste muchos mensajes seguidos. Espera un momento.' }, { status: 429 });
+      }
       targetUser = await db.prepare(
         "SELECT id, name, email FROM users WHERE id = ? OR (email IS NOT NULL AND LOWER(email) = LOWER(?))"
       ).bind(receiverId, receiverId.toLowerCase().trim()).first();

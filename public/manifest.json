@@ -1,8 +1,8 @@
 {
-  "name": "ZODIA | Citas Astrales & Compatibilidad Cósmica",
+  "name": "Zodia — Astrología • Numerología • Conexiones",
   "short_name": "Zodia",
   "id": "/zodia/",
-  "description": "Encuentra tu conexión predestinada según tu sintonía zodiacal, sinastría y numerología.",
+  "description": "Astrología, numerología, conexiones conscientes y RPG táctico en una sola plataforma.",
   "start_url": "/zodia/dashboard",
   "scope": "/zodia/",
   "display": "standalone",

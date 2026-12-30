@@ -424,7 +424,7 @@ export default function Dashboard() {
               ZODIA
             </h2>
             <p className="text-[9px] text-slate-400 uppercase tracking-wider font-medium mt-0.5">
-              Compatibilidad & Conexiones
+              Astrología • Numerología • Conexiones
             </p>
           </div>
         </div>

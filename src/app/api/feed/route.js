@@ -5,6 +5,7 @@ import { resolveAstralImage, isPlaceholderImageUrl } from '../../../lib/astral-a
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { sendNotification } from '../../../lib/push-notifications';
 import { getBlockedUserIds } from '../../../lib/blocks';
+import { checkRateLimit } from '../../../lib/security';
 
 export const runtime = 'edge';
 
@@ -261,6 +262,14 @@ export async function POST(request) {
   const { action } = body;
   const db = await getDB();
   const rawId = resolveUserId(token);
+
+  if (db) {
+    await ensureDatabaseSchema(db);
+    const rl = await checkRateLimit(db, `feed:${rawId}`, action === 'create_post' ? 12 : 60, 300);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: 'Estás publicando muy rápido. Espera unos minutos.' }, { status: 429 });
+    }
+  }
 
   // ── 1. CREAR PUBLICACIÓN EN EL MURO ──
   if (action === 'create_post') {
