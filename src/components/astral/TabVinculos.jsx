@@ -5,7 +5,7 @@ import {
   Mic, Trash2, Check, CheckCheck, Loader2, Volume2, AlertCircle,
   Image as ImageIcon, Search, X, Palette, Eye, Lock, MoreVertical,
   Reply, Smile, User, ShieldCheck, MapPin, Ban, UserX, RefreshCw,
-  Compass, ChevronLeft, ChevronRight, Clock, Flag
+  Compass, ChevronLeft, ChevronRight, Clock, Flag, Gamepad2
 } from 'lucide-react';
 import { getZodiacSymbol } from '../../lib/astrology';
 import { resolveAstralImage, extractRealPhotos, getAstralAvatarDataUri } from '../../lib/astral-avatar';
@@ -213,6 +213,9 @@ function formatLastMessagePreview(content) {
     if (parsed.type === 'cosmic_prompt') {
       return `✨ ${parsed.question || 'Pregunta cósmica para dos'}`;
     }
+    if (parsed.type === 'game_invite') {
+      return `🎮 Invitación a jugar ${parsed.label || 'Juego Astral'}`;
+    }
   }
   return content;
 }
@@ -325,7 +328,7 @@ function AudioMessagePlayer({ audioUrl, duration = 8, isMine }) {
   );
 }
 
-export const TabVinculos = ({ selectedUserId, onClearSelection, profile, currentUser, onUnreadCountChange }) => {
+export const TabVinculos = ({ selectedUserId, onClearSelection, onOpenGame, profile, currentUser, onUnreadCountChange }) => {
   const [vinculos, setVinculos]         = useState([]);
   const [loadingList, setLoadingList]   = useState(true);
   const [activeUser, setActiveUser]     = useState(null);
@@ -348,9 +351,10 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
   const [confirmUnmatchMode, setConfirmUnmatchMode] = useState(null); // null | 'unmatch' | 'block'
   const [isUnmatching, setIsUnmatching]           = useState(false);
 
-  // Dinámica "Pregunta Cósmica para Dos"
+  // Dinámica "Pregunta Cósmica para Dos" e invitación a Juegos Casuales
   const [showPromptModal, setShowPromptModal]     = useState(false);
   const [promptIdx, setPromptIdx]                 = useState(0);
+  const [showGameModal, setShowGameModal]         = useState(false);
 
   // Temas por conversación persistidos en localStorage
   const [chatThemesMap, setChatThemesMap]         = useState({});
@@ -1062,6 +1066,17 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
     await transmitMessageContent(payload);
   };
 
+  const handleSendGameInvite = async (gameId, label, promptText) => {
+    setShowGameModal(false);
+    const payload = JSON.stringify({
+      type: 'game_invite',
+      gameId,
+      label,
+      text: promptText
+    });
+    await transmitMessageContent(payload);
+  };
+
   const transmitMessageContent = async (content) => {
     setSending(true);
     playMessageSentSound();
@@ -1393,6 +1408,8 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
               const imageData = parsed?.type === 'image' ? parsed : null;
               const replyData = parsed?.type === 'reply' ? parsed : null;
               const cosmicPromptData = parsed?.type === 'cosmic_prompt' ? parsed : null;
+              const gameInviteData = parsed?.type === 'game_invite' ? parsed : null;
+              const isTriviaChallengeText = !parsed && typeof msg.content === 'string' && msg.content.includes('Desafío Preguntados');
               const quotedReply = parsed?.replyTo || null;
 
               const msgDate = parseUtcDate(msg.created_at);
@@ -1473,6 +1490,8 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
                         className={`px-3.5 py-2.5 transition cursor-pointer ${
                           cosmicPromptData
                             ? 'rounded-2xl bg-gradient-to-br from-purple-950/90 via-indigo-950/90 to-cyan-950/90 border border-purple-400/45 text-white shadow-[0_0_24px_rgba(168,85,247,0.25)]'
+                            : (gameInviteData || isTriviaChallengeText)
+                              ? 'rounded-2xl bg-gradient-to-br from-rose-950/90 via-[#15102b]/95 to-cyan-950/90 border border-rose-400/45 text-white shadow-[0_0_24px_rgba(244,63,94,0.2)]'
                             : isMine
                               ? `${activeTheme.myBubbleClass} rounded-2xl rounded-tr-none`
                               : 'bg-white/10 text-gray-100 rounded-2xl rounded-tl-none border border-white/15 backdrop-blur-md shadow-md'
@@ -1594,6 +1613,30 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
                             >
                               ↩ Responder a esta pregunta
                             </button>
+                          </div>
+                        ) : (gameInviteData || isTriviaChallengeText) ? (
+                          /* TARJETA INTERACTIVA DE DESAFÍO / JUEGO CASUAL */
+                          <div className="space-y-2 max-w-xs">
+                            <div className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-widest text-rose-300">
+                              <Gamepad2 size={12} />
+                              <span>{gameInviteData ? `Invitación • ${gameInviteData.label || 'Juego Astral'}` : 'Desafío • Preguntados «Conectar»'}</span>
+                            </div>
+                            <p className="text-xs leading-relaxed text-white/95 font-light">
+                              {gameInviteData ? (gameInviteData.text || `¿Jugamos una partida rápida de ${gameInviteData.label}?`) : msg.content}
+                            </p>
+                            {onOpenGame && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenGame(gameInviteData?.gameId || 'trivia');
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-400 via-fuchsia-400 to-cyan-400 px-3 py-1.5 text-[11px] font-black text-black hover:brightness-110 transition cursor-pointer"
+                              >
+                                <Gamepad2 size={13} />
+                                <span>Jugar ahora</span>
+                              </button>
+                            )}
                           </div>
                         ) : (
                           /* TEXTO PLANO O RESPUESTA DE TEXTO */
@@ -1777,6 +1820,15 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
             >
               <Compass size={12} className="text-pink-300" />
               <span>Pregunta para Dos</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowGameModal(true)}
+              className="px-2.5 py-1 rounded-full bg-rose-950/50 hover:bg-rose-900/60 border border-rose-400/35 text-[10px] sm:text-[11px] text-rose-200 hover:text-white transition flex items-center gap-1 font-semibold cursor-pointer"
+            >
+              <Gamepad2 size={12} className="text-rose-300" />
+              <span>Jugar juntos</span>
             </button>
           </div>
 
@@ -2255,6 +2307,48 @@ export const TabVinculos = ({ selectedUserId, onClearSelection, profile, current
             >
               <Send size={13} /> Lanzar Pregunta al Chat
             </button>
+          </div>
+        </AstralPortalModal>
+
+        {/* 6b. MODAL INVITAR A JUEGO CASUAL DESDE EL CHAT */}
+        <AstralPortalModal
+          isOpen={showGameModal}
+          onClose={() => setShowGameModal(false)}
+          maxWidth="max-w-sm"
+          className="bg-[#0b1022] border border-rose-400/35 p-5 space-y-3 shadow-2xl"
+        >
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
+              <Gamepad2 size={16} className="text-rose-300" /> Invitar a {activeUser.name?.split(' ')[0]}
+            </h4>
+            <button
+              type="button"
+              onClick={() => setShowGameModal(false)}
+              className="p-1 rounded-full text-gray-400 hover:text-white cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <p className="text-xs text-gray-300">
+            Envía una tarjeta interactiva al chat para romper el hielo jugando.
+          </p>
+          <div className="space-y-2">
+            {[
+              { id: 'trivia', label: 'Preguntados «Conectar»', desc: '5 preguntas de afinidad y astrología', text: '¿Jugamos una ronda de Preguntados «Conectar» para comparar respuestas?' },
+              { id: 'escoba', label: 'La Escoba Zodia', desc: 'Partida rápida de cartas sumando 15', text: '¡Te desafío a una mano rápida de La Escoba Zodia!' },
+              { id: 'ludo', label: 'Ludo Astral', desc: 'Carrera elemental de 4 facciones', text: '¿Nos echamos una partida de Ludo Astral?' },
+              { id: 'zelios', label: 'Zelios RPG', desc: 'Compañeros en el Mapa Estelar', text: '¿Entras a Zelios? ¡Agreguémonos como compañeros en el Árbol de la Vida!' },
+            ].map((game) => (
+              <button
+                key={game.id}
+                type="button"
+                onClick={() => handleSendGameInvite(game.id, game.label, game.text)}
+                className="w-full min-h-[52px] rounded-2xl border border-white/10 hover:border-rose-400/50 bg-white/[0.04] hover:bg-rose-500/10 px-3.5 py-2.5 text-left transition cursor-pointer"
+              >
+                <div className="text-xs font-bold text-white">{game.label}</div>
+                <div className="text-[11px] text-gray-400">{game.desc}</div>
+              </button>
+            ))}
           </div>
         </AstralPortalModal>
 

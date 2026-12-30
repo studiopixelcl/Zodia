@@ -260,6 +260,18 @@ export default function Dashboard() {
     }
   };
 
+  const handleOpenGame = (gameId, roomCode = null) => {
+    setSelectedUserId(null);
+    setInitialGame(gameId);
+    setInitialRoomCode(roomCode);
+    setActiveTab('juegos');
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams({ tab: 'juegos', game: gameId });
+      if (roomCode) params.set('room', roomCode);
+      window.history.pushState({ tab: 'juegos', game: gameId }, '', `/zodia/dashboard?${params.toString()}`);
+    }
+  };
+
   useEffect(() => {
     let activeUser = session?.user;
     if (!activeUser && typeof window !== 'undefined') {
@@ -554,6 +566,7 @@ export default function Dashboard() {
                 window.history.pushState({ tab: 'vinculos' }, '', '/zodia/dashboard?tab=vinculos');
               }
             }}
+            onOpenGame={handleOpenGame}
             profile={profile}
             currentUser={currentUser}
             onUnreadCountChange={setUnreadMatchesCount}

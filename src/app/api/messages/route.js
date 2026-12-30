@@ -83,6 +83,10 @@ function buildMessagePreview(cleanContent) {
       const q = String(parsed.question || 'Pregunta cósmica para dos').trim();
       return `✨ ${q.length > 46 ? q.slice(0, 46) + '...' : q}`;
     }
+    if (parsed.type === 'game_invite') {
+      const label = String(parsed.label || 'Juego Astral').trim();
+      return `🎮 Te invitó a jugar ${label}`;
+    }
   }
   return cleanContent.length > 50 ? cleanContent.slice(0, 50) + '...' : cleanContent;
 }
