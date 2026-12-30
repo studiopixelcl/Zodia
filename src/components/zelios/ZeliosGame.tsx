@@ -14,6 +14,7 @@ import {
   Hammer,
   Heart,
   Music,
+  Network,
   PawPrint,
   RotateCcw,
   ScanSearch,
@@ -89,6 +90,8 @@ import { ZeliosUnitInspector } from "./ZeliosUnitInspector";
 import { ZeliosSandboxModal, type SandboxLaunchConfig } from "./ZeliosSandboxModal";
 import { ZeliosVictoryModal } from "./ZeliosVictoryModal";
 import { ZeliosCompanionModal } from "./ZeliosCompanionModal";
+import { ZeliosProgressionModal } from "./ZeliosProgressionModal";
+import { getAvailableTreePoints } from "@/src/zelios/tree-of-life";
 import { ElementIcon } from "@/src/components/ui/ElementIcon";
 
 const ELEMENT_ICON: Record<ZeliosElement, string> = {
@@ -142,7 +145,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   }>({ firstWinBonus: false, questsAdvanced: [] });
   const [showOutcomeModal, setShowOutcomeModal] = useState(false);
   const [openModal, setOpenModal] = useState<
-    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | "daily" | null
+    "workshop-equip" | "workshop-upgrade" | "workshop-craft" | "skills" | "forge" | "pets" | "sandbox" | "companions" | "daily" | "progression" | null
   >(null);
   const [hubView, setHubView] = useState<"menu" | "campana">("menu");
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
@@ -317,6 +320,31 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             cloud.inventory.length > (Array.isArray(prev.inventory) ? prev.inventory.length : 0)
               ? { inventory: cloud.inventory }
               : {}),
+            ...(Array.isArray(cloud.zeliosTreeNodes) &&
+            (!Array.isArray(prev.zeliosTreeNodes) || cloud.zeliosTreeNodes.length > prev.zeliosTreeNodes.length)
+              ? { zeliosTreeNodes: cloud.zeliosTreeNodes }
+              : {}),
+            ...(cloud.zeliosPetEgg &&
+            (!prev.zeliosPetEgg ||
+              Number((cloud.zeliosPetEgg as Record<string, unknown>).feeds || 0) >=
+                Number((prev.zeliosPetEgg as Record<string, unknown>).feeds || 0))
+              ? { zeliosPetEgg: cloud.zeliosPetEgg }
+              : {}),
+            ...(cloud.zeliosGatheringClaims && typeof cloud.zeliosGatheringClaims === "object"
+              ? {
+                  zeliosGatheringClaims: {
+                    ...(prev.zeliosGatheringClaims && typeof prev.zeliosGatheringClaims === "object"
+                      ? (prev.zeliosGatheringClaims as Record<string, string>)
+                      : {}),
+                    ...(cloud.zeliosGatheringClaims as Record<string, string>),
+                  },
+                }
+              : {}),
+            ...(Array.isArray(cloud.zeliosFriendCompanions) &&
+            (!Array.isArray(prev.zeliosFriendCompanions) ||
+              cloud.zeliosFriendCompanions.length >= prev.zeliosFriendCompanions.length)
+              ? { zeliosFriendCompanions: cloud.zeliosFriendCompanions }
+              : {}),
           };
           const synced = initializeOrSyncDailyQuests(merged);
           saveHeroProfile(synced as never);
@@ -370,6 +398,10 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             activePetId: updatedHero.activePetId || null,
             maxTowerFloor: updatedHero.maxTowerFloor || 1,
             eclipseCleared: updatedHero.eclipseCleared || [],
+            zeliosTreeNodes: updatedHero.zeliosTreeNodes || [],
+            zeliosPetEgg: updatedHero.zeliosPetEgg || null,
+            zeliosGatheringClaims: updatedHero.zeliosGatheringClaims || {},
+            zeliosFriendCompanions: updatedHero.zeliosFriendCompanions || [],
           }),
         });
       } catch {
@@ -1151,6 +1183,39 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                   </p>
                 </div>
               </button>
+
+              {/* PANEL TRANSVERSAL BLOQUE 4: ÁRBOL DE LA VIDA, MASCOTA & COMPAÑEROS REALES */}
+              <button
+                type="button"
+                onClick={() => setOpenModal("progression")}
+                className="group flex min-h-[84px] flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-emerald-400/45 bg-gradient-to-r from-[#07261f] via-[#0a162c] to-[#1a1033] px-5 py-4 text-left transition hover:border-emerald-300 active:scale-[0.99] md:col-span-12"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/40 bg-emerald-500/20 text-emerald-200">
+                    <Network className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-black uppercase tracking-wide text-white sm:text-lg">
+                        Árbol de la Vida · Incubadora & Sets
+                      </h3>
+                      <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
+                        {getAvailableTreePoints(
+                          Number(hero?.level || 1),
+                          clearedIds.length,
+                          Array.isArray(hero?.zeliosTreeNodes) ? hero.zeliosTreeNodes.map(String) : []
+                        )} pts libres
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300">
+                      Distribuye puntos de Zodia, consulta reacciones elementales, incuba tu huevo astral, reclama recolección diaria y agrega compañeros reales.
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-400/90 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-black">
+                  Abrir <ChevronRight className="h-4 w-4" />
+                </span>
+              </button>
             </div>
           ) : (
             /* SUBMENÚ: CAMPAÑA · CAPÍTULOS DE LA HISTORIA */
@@ -1393,6 +1458,12 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           baseHero={hero}
           onClose={() => setOpenModal(null)}
           onLaunch={startSandbox}
+        />
+        <ZeliosProgressionModal
+          isOpen={openModal === "progression"}
+          hero={hero}
+          onClose={() => setOpenModal(null)}
+          onUpdateHero={(h) => void persistHero(h)}
         />
         </div>
       </div>

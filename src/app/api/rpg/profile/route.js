@@ -143,6 +143,10 @@ export async function POST(request) {
       'activePetId',
       'maxTowerFloor',
       'eclipseCleared',
+      'zeliosTreeNodes',
+      'zeliosPetEgg',
+      'zeliosGatheringClaims',
+      'zeliosFriendCompanions',
     ];
     const nextExtra = { ...prevExtra };
     const sourceExtra = body.extraState && typeof body.extraState === 'object' ? { ...body, ...body.extraState } : body;

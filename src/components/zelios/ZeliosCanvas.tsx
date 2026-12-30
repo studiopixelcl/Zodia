@@ -421,6 +421,7 @@ export function ZeliosCanvas({
         ev.kind === "damage" ||
         ev.kind === "pet" ||
         ev.kind === "resonance" ||
+        ev.kind === "reaction" ||
         ev.kind === "heal" ||
         ev.kind === "shield" ||
         ev.kind === "tackle"
@@ -429,8 +430,8 @@ export function ZeliosCanvas({
           pos: ev.pos,
           color: fxColor,
           startedAt: now,
-          duration: 480,
-          maxRadius: 38,
+          duration: ev.kind === "reaction" ? 620 : 480,
+          maxRadius: ev.kind === "reaction" ? 54 : 38,
         });
       }
 
@@ -439,7 +440,7 @@ export function ZeliosCanvas({
       const count =
         ev.kind === "ko"
           ? 20
-          : ev.kind === "crit"
+          : ev.kind === "crit" || ev.kind === "reaction"
             ? 18
             : ev.kind === "damage" || ev.kind === "pet"
               ? 12

@@ -8,6 +8,12 @@ import {
 } from "@/src/components/astral/rpg/rpg-data";
 import { calculateHeroTotalStats } from "@/src/components/astral/rpg/rpg-engine";
 import { getUnlockedSpellSlots } from "./star-map";
+import { computeTreeBonuses } from "./tree-of-life";
+import {
+  getPetEggBonus,
+  isPetIncubatorUnlocked,
+  type ZeliosPetEggState,
+} from "./pet-incubator";
 import type {
   ZeliosConsumableSlot,
   ZeliosElement,
@@ -253,17 +259,27 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
     critRate: number;
   };
 
-  // Escalado táctico equilibrado (3 PM estándar, 4 PM solo con velocidad muy alta)
-  const scaledMaxHp = Math.max(82, Math.round(totals.maxHp * 0.24));
-  const scaledPatk = Math.max(14, Math.round(totals.patk * 0.34));
-  const scaledMatk = Math.max(14, Math.round(totals.matk * 0.34));
-  const scaledPdef = Math.max(6, Math.round(totals.pdef * 0.28));
-  const scaledMdef = Math.max(6, Math.round(totals.mdef * 0.28));
-  const deriva = totals.spd >= 48 ? 4 : 3;
-
   const heroLevel = Math.max(1, Number(hero?.level || 1));
+  const clearedCount = Array.isArray(hero?.zeliosClearedChapters) ? hero.zeliosClearedChapters.length : 0;
+  const treeBonuses = computeTreeBonuses(hero?.zeliosTreeNodes);
+  const petUnlocked = isPetIncubatorUnlocked(heroLevel, clearedCount);
+  const petBonus = getPetEggBonus(
+    hero?.zeliosPetEgg as ZeliosPetEggState | null | undefined,
+    petUnlocked
+  );
+
+  // Escalado táctico equilibrado + bonos reales del Árbol de la Vida y Mascota incubada
+  const scaledMaxHp = Math.max(82, Math.round(totals.maxHp * 0.24) + treeBonuses.hp + petBonus.hp);
+  const scaledPatk = Math.max(14, Math.round(totals.patk * 0.34) + treeBonuses.patk);
+  const scaledMatk = Math.max(14, Math.round(totals.matk * 0.34) + treeBonuses.matk + petBonus.matk);
+  const scaledPdef = Math.max(6, Math.round(totals.pdef * 0.28) + treeBonuses.pdef);
+  const scaledMdef = Math.max(6, Math.round(totals.mdef * 0.28) + treeBonuses.mdef);
+  const totalSpd = totals.spd + treeBonuses.spd + petBonus.spd;
+  const deriva = totalSpd >= 48 ? 4 : 3;
+
   const unlockedSpellSlots = getUnlockedSpellSlots(heroLevel);
-  const zodiaRegen = Math.min(3, 1 + (heroLevel >= 3 ? 1 : 0) + (element === "Aire" || element === "Fuego" ? 0 : 0));
+  const zodiaRegen = Math.min(5, Math.max(1, (heroLevel >= 3 ? 2 : 1) + treeBonuses.zodiaRegen));
+  const maxPulso = (heroLevel >= 5 ? 6 : 5) + treeBonuses.maxPulso;
 
   const equippedRaw = getEquippedSkills(hero as never) as Array<Record<string, unknown>>;
   const fallbackSkill0 = heroClass.skill as Record<string, unknown>;
@@ -347,12 +363,12 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
     matk: scaledMatk,
     pdef: scaledPdef,
     mdef: scaledMdef,
-    spd: totals.spd,
-    critRate: Math.min(0.65, totals.critRate || 0.16),
-    tackle: Math.round(totals.spd * 0.45 + scaledPdef * 1.1),
-    dodge: Math.round(totals.spd * 0.68),
-    pulso: 3,
-    maxPulso: heroLevel >= 5 ? 6 : 5,
+    spd: totalSpd,
+    critRate: Math.min(0.75, (totals.critRate || 0.16) + treeBonuses.critRate),
+    tackle: Math.round(totalSpd * 0.45 + scaledPdef * 1.1 + treeBonuses.tackle),
+    dodge: Math.round(totalSpd * 0.68 + treeBonuses.dodge),
+    pulso: Math.min(maxPulso, 3 + Math.min(1, treeBonuses.maxPulso)),
+    maxPulso,
     zodiaRegen,
     unlockedSpellSlots,
     deriva,

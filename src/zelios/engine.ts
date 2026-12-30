@@ -16,6 +16,7 @@ import {
 } from "./adapter";
 import { buildActiveCompanionUnit } from "./companions";
 import { ZELIOS_ARSENAL_CATALOG } from "./arsenal";
+import { resolveElementalReaction } from "./reactions";
 import type {
   BoardPos,
   ZeliosAction,
@@ -761,6 +762,43 @@ function applyDamageToUnit(
     pushFx(state, "ko", target.pos, "DERROTADO", "#f43f5e");
     pushLog(state, `${sourceName} derrota a ${target.name}.`, "ko", sourceName);
     checkOutcome(state);
+    return rawDamage;
+  }
+
+  // Reacciones elementales (si se golpea con un elemento distinto al último registrado)
+  if (element && fxKind !== "dot" && fxKind !== "push" && fxKind !== "reaction") {
+    const reaction = resolveElementalReaction(target.lastElementHit, element);
+    if (reaction) {
+      target.lastElementHit = undefined;
+      const rxDmg = Math.min(reaction.bonusDamage, Math.max(0, target.hp));
+      target.hp = Math.max(0, target.hp - rxDmg);
+      pushFx(state, "reaction", target.pos, `${reaction.name.toUpperCase()} -${reaction.bonusDamage}`, reaction.color, fromPos, element);
+      pushLog(state, `¡Reacción ${reaction.summary} sobre ${target.name}!`, "astral", sourceName);
+
+      if (reaction.statusApplied) {
+        if (reaction.statusApplied.kind === "burn" || reaction.statusApplied.kind === "poison") {
+          target.status.dotTurns = reaction.statusApplied.turns;
+          target.status.dotDamage = reaction.statusApplied.dot;
+          target.status.dotKind = reaction.statusApplied.kind;
+        } else if (reaction.statusApplied.kind === "slow") {
+          target.status.slowTurns = reaction.statusApplied.turns;
+        } else if (reaction.statusApplied.kind === "def_break") {
+          target.status.defBreakTurns = reaction.statusApplied.turns;
+        } else if (reaction.statusApplied.kind === "overload") {
+          target.status.overloadTurns = reaction.statusApplied.turns;
+        }
+      }
+
+      if (target.hp <= 0) {
+        target.alive = false;
+        pushFx(state, "ko", target.pos, "DERROTADO", "#f43f5e");
+        pushLog(state, `${reaction.name} derrota a ${target.name}.`, "ko", sourceName);
+        checkOutcome(state);
+      }
+      return rawDamage + reaction.bonusDamage;
+    } else {
+      target.lastElementHit = element;
+    }
   }
   return rawDamage;
 }

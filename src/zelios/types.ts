@@ -131,6 +131,8 @@ export interface ZeliosUnit {
   zodiaRegen?: number;
   /** Ranuras de hechizo desbloqueadas por nivel (2 → 3 → 4). */
   unlockedSpellSlots?: number;
+  /** Último elemento que impactó a la unidad (para disparar reacciones elementales). */
+  lastElementHit?: ZeliosElement;
   deriva: number;
   maxDeriva: number;
   tension: number;
@@ -167,7 +169,7 @@ export interface ZeliosTileEffect {
 
 export interface ZeliosFx {
   seq: number;
-  kind: "damage" | "crit" | "heal" | "shield" | "push" | "resonance" | "dot" | "pet" | "item" | "ko" | "tackle";
+  kind: "damage" | "crit" | "heal" | "shield" | "push" | "resonance" | "reaction" | "dot" | "pet" | "item" | "ko" | "tackle";
   pos: BoardPos;
   fromPos?: BoardPos;
   element?: ZeliosElement;
