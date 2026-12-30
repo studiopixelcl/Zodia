@@ -11,6 +11,6 @@ describe('security & site-config', () => {
 
   it('defines official slogan and terms version', () => {
     expect(SITE_SLOGAN).toBe('Astrología • Numerología • Conexiones');
-    expect(TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(-v\d+)?$/);
   });
 });

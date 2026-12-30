@@ -38,16 +38,16 @@ export default function NormasPage() {
           </section>
 
           <section className="space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
-            <h2 className="text-sm font-bold text-white">2. Autenticidad</h2>
+            <h2 className="text-sm font-bold text-white">2. Autenticidad y cero ventas o estafas</h2>
             <p>
-              Usa fotos y datos reales. Están prohibidos los perfiles falsos, bots, estafas, enlaces de phishing y cualquier tipo de spam comercial en el Muro, Conectar o chats.
+              Usa fotos y datos reales. Están estrictamente prohibidos los perfiles falsos, bots, estafas, venta de contenido para adultos, venta de productos o servicios, apuestas, promoción de criptomonedas, solicitudes de dinero, enlaces de phishing y cualquier tipo de spam comercial en el Muro, Conectar, Historias o chats.
             </p>
           </section>
 
           <section className="space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
-            <h2 className="text-sm font-bold text-white">3. Contenido seguro y consentimiento</h2>
+            <h2 className="text-sm font-bold text-white">3. Contenido seguro, encuentros y consentimiento</h2>
             <p>
-              No publiques ni envíes contenido sexual explícito no solicitado, violencia ni material ilegal. Las fotos efímeras y la Cita a Ciegas existen para proteger tu privacidad: respeta siempre el consentimiento mutuo.
+              No publiques ni envíes contenido sexual explícito no solicitado, violencia ni material ilegal (tolerancia cero ante explotación infantil o contenido íntimo sin consentimiento). Si decides conocer a alguien fuera de la app, hazlo bajo tu propia precaución en un lugar público y avisa a alguien de confianza. Las fotos efímeras ayudan a cuidar tu privacidad, pero no impiden capturas externas desde otro dispositivo.
             </p>
           </section>
 

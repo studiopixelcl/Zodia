@@ -44,9 +44,9 @@ export default function PrivacidadPage() {
           </section>
 
           <section className="space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
-            <h2 className="text-sm font-bold text-white">3. Almacenamiento y fotos efímeras</h2>
+            <h2 className="text-sm font-bold text-white">3. Almacenamiento, fotos efímeras y terceros</h2>
             <p>
-              Los archivos multimedia se almacenan en infraestructura segura de Cloudflare (R2 y D1). Las fotos efímeras del chat se marcan como autodestruidas tras su lectura y puedes eliminar tus publicaciones, historias o fotos desde tu perfil en cualquier momento.
+              Los archivos multimedia se almacenan en infraestructura segura de Cloudflare (R2 y D1). Las fotos efímeras del chat se marcan como autodestruidas tras su lectura (aunque ningún sistema puede impedir capturas o fotos tomadas desde otro dispositivo) y puedes eliminar tus publicaciones, historias o fotos desde tu perfil en cualquier momento. Asimismo, podemos preservar información estrictamente necesaria cuando exista un requerimiento legal válido o un reporte grave de seguridad.
             </p>
           </section>
 
