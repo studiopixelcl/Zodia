@@ -92,7 +92,9 @@ export default function Dashboard() {
   const [activeTab,      setActiveTab]      = useState('espejo');
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
-  const [selectedUserId, setSelectedUserId] = useState(null);
+  const [selectedUserId,  setSelectedUserId]  = useState(null);
+  const [initialGame,     setInitialGame]     = useState(null);
+  const [initialRoomCode, setInitialRoomCode] = useState(null);
 
   // Estados de Notificaciones Cósmicas In-App y Mensajes No Leídos
   const [notifications,      setNotifications]      = useState([]);
@@ -185,8 +187,15 @@ export default function Dashboard() {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
       const userParam = params.get('userId');
+      const gameParam = params.get('game');
+      const roomParam = params.get('room');
 
-      if (tabParam && ['espejo', 'eter', 'vinculos', 'oraculo', 'juegos', 'feed'].includes(tabParam)) {
+      const validGames = ['zelios', 'chronicles', 'arena', 'ludo', 'trivia', 'escoba'];
+      if (gameParam && validGames.includes(gameParam)) {
+        setInitialGame(gameParam);
+        setActiveTab('juegos');
+        if (roomParam) setInitialRoomCode(String(roomParam).trim().toUpperCase().slice(0, 12));
+      } else if (tabParam && ['espejo', 'eter', 'vinculos', 'oraculo', 'juegos', 'feed'].includes(tabParam)) {
         setActiveTab(tabParam);
       } else {
         setActiveTab('espejo');
@@ -229,7 +238,11 @@ export default function Dashboard() {
   // Cambiar pestaña actualizando el historial para permitir retroceso suave
   const handleSwitchTab = (newTab) => {
     if (newTab === activeTab && !selectedUserId) return;
-    if (newTab !== 'juegos') setIsGameActive(false);
+    if (newTab !== 'juegos') {
+      setIsGameActive(false);
+      setInitialGame(null);
+      setInitialRoomCode(null);
+    }
     setSelectedUserId(null);
     setActiveTab(newTab);
     if (typeof window !== 'undefined') {
@@ -553,7 +566,14 @@ export default function Dashboard() {
             onNavigateToUser={(targetId) => handleSelectUser(targetId)}
           />
         )}
-        {activeTab === 'juegos'   && <TabJuegos profile={profile} onGameActiveChange={setIsGameActive} />}
+        {activeTab === 'juegos' && (
+          <TabJuegos
+            profile={profile}
+            initialGame={initialGame}
+            initialRoomCode={initialRoomCode}
+            onGameActiveChange={setIsGameActive}
+          />
+        )}
       </main>
 
       {/* Nav Inferior cristal translúcido en su propio espacio (siempre visible fuera de un juego activo) */}

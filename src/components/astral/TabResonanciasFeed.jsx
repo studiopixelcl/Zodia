@@ -248,6 +248,9 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
     }
   };
 
+  const loadMoreRef = useRef(null);
+  const loadMorePostsRef = useRef(null);
+
   const loadMorePosts = async () => {
     if (!hasMorePosts || !nextCursor || loadingMore) return;
     setLoadingMore(true);
@@ -269,6 +272,23 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
       setLoadingMore(false);
     }
   };
+  loadMorePostsRef.current = loadMorePosts;
+
+  useEffect(() => {
+    if (!hasMorePosts || activeFeedTab !== 'para_ti' || searchQuery.trim()) return;
+    const node = loadMoreRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadMorePostsRef.current?.();
+        }
+      },
+      { rootMargin: '220px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMorePosts, activeFeedTab, searchQuery, nextCursor]);
 
   useEffect(() => {
     fetchFeed();
@@ -1556,7 +1576,7 @@ export function TabResonanciasFeed({ profile, currentUser, onNavigateToUser }) {
             );
           })}
           {hasMorePosts && activeFeedTab === 'para_ti' && !searchQuery.trim() && (
-            <div className="pt-1 pb-2 flex justify-center">
+            <div ref={loadMoreRef} className="pt-1 pb-2 flex justify-center">
               <button
                 type="button"
                 disabled={loadingMore}

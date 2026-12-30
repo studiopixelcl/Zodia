@@ -30,14 +30,24 @@ import {
   Shield,
 } from 'lucide-react';
 
-export const TabJuegos = ({ profile, onGameActiveChange }) => {
+export const TabJuegos = ({ profile, initialGame = null, initialRoomCode = null, onGameActiveChange }) => {
   const [activeGame, setActiveGame] = useState(null);
   const [hero, setHero] = useState(null);
   const [packFilter, setPackFilter] = useState('all'); // 'all' | 'rpg' | 'casual'
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   useEffect(() => {
     setHero(getOrCreateHeroProfile(profile));
   }, [profile]);
+
+  useEffect(() => {
+    if (initialGame && ['zelios', 'chronicles', 'arena', 'ludo', 'trivia', 'escoba'].includes(initialGame)) {
+      if (initialGame === 'zelios') zeliosMusic.unlock('menu');
+      setActiveGame(initialGame);
+      if (onGameActiveChange) onGameActiveChange(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialGame]);
 
   useEffect(() => {
     return () => {
@@ -55,7 +65,29 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
   };
 
   if (activeGame === 'ludo') {
-    return <TabLudoAstral profile={profile} onBack={() => handleSelectGame(null)} />;
+    return (
+      <div className="space-y-2">
+        {initialRoomCode && (
+          <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs text-emerald-100">
+            <span>
+              Invitación recibida · Sala <strong className="font-mono text-white">{initialRoomCode}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(initialRoomCode).catch(() => {});
+                setCopiedInvite(true);
+                setTimeout(() => setCopiedInvite(false), 2000);
+              }}
+              className="rounded-lg bg-emerald-400 px-2.5 py-1 text-[11px] font-black text-black"
+            >
+              {copiedInvite ? 'Copiado' : 'Copiar código'}
+            </button>
+          </div>
+        )}
+        <TabLudoAstral profile={profile} onBack={() => handleSelectGame(null)} />
+      </div>
+    );
   }
 
   if (activeGame === 'trivia') {

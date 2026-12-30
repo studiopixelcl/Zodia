@@ -1,5 +1,5 @@
 // Service Worker Cósmico de Zodia para Web Push Notifications y PWA Offline
-const CACHE_NAME = 'zodia-cache-v24';
+const CACHE_NAME = 'zodia-cache-v25';
 const STATIC_ASSETS = [
   '/zodia/manifest.json',
   '/zodia/assets/logo.png',
@@ -46,10 +46,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache First para imágenes y assets estáticos
+  // Cache First para imágenes y assets estáticos (incluye .webp/.jpg optimizados)
   if (
     url.pathname.includes('/assets/') ||
     url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.jpg') ||
+    url.pathname.endsWith('.jpeg') ||
     url.pathname.endsWith('.svg') ||
     url.pathname.endsWith('.ico') ||
     url.pathname.endsWith('.woff2')
