@@ -7,6 +7,7 @@ import {
   getHeroActivePet,
 } from "@/src/components/astral/rpg/rpg-data";
 import { calculateHeroTotalStats } from "@/src/components/astral/rpg/rpg-engine";
+import { getUnlockedSpellSlots } from "./star-map";
 import type {
   ZeliosConsumableSlot,
   ZeliosElement,
@@ -204,8 +205,8 @@ export function adaptHeroConsumables(hero: Record<string, unknown>): ZeliosConsu
 
 function inferWeaponProfile(
   hero: Record<string, unknown>,
-  fallbackType: "physical" | "magical"
-): { weaponName: string; range: number; damageType: "physical" | "magical" } {
+  fallbackType: "physical" | "magical" | "elemental"
+): { weaponName: string; range: number; damageType: "physical" | "magical" | "elemental" } {
   const eq = (hero?.equipped as Record<string, Record<string, unknown> | null> | undefined)?.weapon;
   if (!eq) {
     return { weaponName: "Puños de Zodia", range: 2, damageType: fallbackType };
@@ -260,15 +261,69 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
   const scaledMdef = Math.max(6, Math.round(totals.mdef * 0.28));
   const deriva = totals.spd >= 48 ? 4 : 3;
 
+  const heroLevel = Math.max(1, Number(hero?.level || 1));
+  const unlockedSpellSlots = getUnlockedSpellSlots(heroLevel);
+  const zodiaRegen = Math.min(3, 1 + (heroLevel >= 3 ? 1 : 0) + (element === "Aire" || element === "Fuego" ? 0 : 0));
+
   const equippedRaw = getEquippedSkills(hero as never) as Array<Record<string, unknown>>;
   const fallbackSkill0 = heroClass.skill as Record<string, unknown>;
   const fallbackSkill1 = heroClass.ultimate as Record<string, unknown>;
-  const skill0 = adaptChroniclesSkill(equippedRaw[0] || fallbackSkill0, signName, 0);
-  const skill1 = adaptChroniclesSkill(equippedRaw[1] || fallbackSkill1, signName, 1);
+  const adaptedSkills: ZeliosSkill[] = [
+    adaptChroniclesSkill(equippedRaw[0] || fallbackSkill0, signName, 0),
+    adaptChroniclesSkill(equippedRaw[1] || fallbackSkill1, signName, 1),
+  ];
+
+  // Ranura 3 (desbloqueada en Nv.3)
+  if (unlockedSpellSlots >= 3) {
+    adaptedSkills.push(
+      equippedRaw[2]
+        ? adaptChroniclesSkill(equippedRaw[2], signName, 2)
+        : {
+            id: `zodia_pulse_${element.toLowerCase()}`,
+            name: `Pulso de ${element}`,
+            shortLabel: "Pulso",
+            description: `Descarga elemental de ${element} a distancia que ignora Línea de Visión.`,
+            pulsoCost: 2,
+            minRange: 1,
+            maxRange: 4,
+            cooldown: 2,
+            multiplier: 1.25,
+            damageType: "elemental",
+            targetKind: "enemy",
+            aoeShape: "single",
+            requiresLoS: false,
+            effect: { type: "overcharge", turns: 2 },
+          }
+    );
+  }
+
+  // Ranura 4 (desbloqueada en Nv.5)
+  if (unlockedSpellSlots >= 4) {
+    adaptedSkills.push(
+      equippedRaw[3]
+        ? adaptChroniclesSkill(equippedRaw[3], signName, 3)
+        : {
+            id: `zodia_ward_${element.toLowerCase()}`,
+            name: "Égida Zodia",
+            shortLabel: "Égida",
+            description: "Canaliza tu Zodia interior para ganar Escudo y curarte.",
+            pulsoCost: 2,
+            minRange: 0,
+            maxRange: 2,
+            cooldown: 3,
+            multiplier: 1.0,
+            damageType: "elemental",
+            targetKind: "ally",
+            aoeShape: "single",
+            requiresLoS: false,
+            effect: { type: "shield_heal", shield: 18, heal: 14 },
+          }
+    );
+  }
 
   const basicRaw = heroClass.basicAttack as Record<string, unknown> | undefined;
-  const fallbackType: "physical" | "magical" =
-    basicRaw?.damageType === "magical" ? "magical" : "physical";
+  const fallbackType: "physical" | "elemental" =
+    basicRaw?.damageType === "magical" || basicRaw?.damageType === "elemental" ? "elemental" : "physical";
   const weapon = inferWeaponProfile(hero, fallbackType);
   const avatarUrl = String(hero?.avatarUrl || extractProfilePhoto(userProfile as never) || "");
 
@@ -297,7 +352,9 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
     tackle: Math.round(totals.spd * 0.45 + scaledPdef * 1.1),
     dodge: Math.round(totals.spd * 0.68),
     pulso: 3,
-    maxPulso: 5,
+    maxPulso: heroLevel >= 5 ? 6 : 5,
+    zodiaRegen,
+    unlockedSpellSlots,
     deriva,
     maxDeriva: deriva,
     tension: 1,
@@ -309,7 +366,7 @@ export function buildPlayerZeliosUnit(hero: Record<string, unknown>, userProfile
     basicAttackType: weapon.damageType,
     weaponName: weapon.weaponName,
     basicAttackUsed: false,
-    skills: [skill0, skill1],
+    skills: adaptedSkills,
     cooldowns: {},
     petSkill: adaptPetSkill(hero),
     petUsedThisBattle: false,

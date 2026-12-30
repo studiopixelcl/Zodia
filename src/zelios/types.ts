@@ -9,6 +9,8 @@ export type ZeliosInteractionMode =
   | "attack"
   | "skill-0"
   | "skill-1"
+  | "skill-2"
+  | "skill-3"
   | "pet"
   | "item";
 
@@ -27,7 +29,7 @@ export interface ZeliosSkill {
   maxRange: number;
   cooldown: number;
   multiplier: number;
-  damageType: "physical" | "magical";
+  damageType: "physical" | "magical" | "elemental";
   targetKind: "enemy" | "ally" | "any_tile";
   aoeShape: "single" | "cross";
   /** Estilo Dofus/Wakfu: si false, el ataque/hechizo ignora la Línea de Visión (por defecto true). */
@@ -125,6 +127,10 @@ export interface ZeliosUnit {
   dodge: number;
   pulso: number;
   maxPulso: number;
+  /** Regeneración automática de energía Zodia al iniciar cada turno. */
+  zodiaRegen?: number;
+  /** Ranuras de hechizo desbloqueadas por nivel (2 → 3 → 4). */
+  unlockedSpellSlots?: number;
   deriva: number;
   maxDeriva: number;
   tension: number;
@@ -133,10 +139,10 @@ export interface ZeliosUnit {
   inertiaSteps: number;
   basicAttackRange: number;
   basicAttackName: string;
-  basicAttackType: "physical" | "magical";
+  basicAttackType: "physical" | "magical" | "elemental";
   weaponName?: string;
   basicAttackUsed: boolean;
-  skills: [ZeliosSkill, ZeliosSkill];
+  skills: ZeliosSkill[];
   cooldowns: Record<string, number>;
   petSkill?: ZeliosPetSkill | null;
   petUsedThisBattle?: boolean;
@@ -217,7 +223,7 @@ export interface ZeliosChapter {
     spd: number;
     critRate: number;
     range: number;
-    skills: [ZeliosSkill, ZeliosSkill];
+    skills: ZeliosSkill[];
   }>;
   initialTiles: Array<{
     kind: ZeliosTileKind;
@@ -277,7 +283,7 @@ export type ZeliosAction =
   | { type: "start_battle" }
   | { type: "move"; unitId: string; to: BoardPos }
   | { type: "attack"; unitId: string; target: BoardPos }
-  | { type: "skill"; unitId: string; skillIndex: 0 | 1; target: BoardPos }
+  | { type: "skill"; unitId: string; skillIndex: number; target: BoardPos }
   | { type: "pet"; unitId: string; target: BoardPos }
   | { type: "item"; unitId: string; itemId: string }
   | { type: "end_turn"; unitId: string };

@@ -255,7 +255,7 @@ function resolveEnemyAvatar(id: string): string | undefined {
     inertiaSteps: 0,
     basicAttackRange: e.range,
     basicAttackName: e.isPillar ? "Rayo Extractor" : "Golpe Imperial",
-    basicAttackType: e.matk > e.patk ? "magical" : "physical",
+    basicAttackType: e.matk > e.patk ? "elemental" : "physical",
     weaponName: e.isPillar ? "Emisor Corrupto" : "Armamento Imperial",
     basicAttackUsed: false,
     skills: [e.skills[0], e.skills[1]],
@@ -518,7 +518,7 @@ export function getBasicAttackTargets(state: ZeliosMatchState, unit: ZeliosUnit)
   return targets;
 }
 
-export function canUseSkill(unit: ZeliosUnit, skillIndex: 0 | 1): { ok: boolean; reason?: string } {
+export function canUseSkill(unit: ZeliosUnit, skillIndex: number): { ok: boolean; reason?: string } {
   if (!unit.alive) return { ok: false, reason: "Unidad caída" };
   const skill = unit.skills[skillIndex];
   if (!skill) return { ok: false, reason: "Habilidad no disponible" };
@@ -531,7 +531,7 @@ export function canUseSkill(unit: ZeliosUnit, skillIndex: 0 | 1): { ok: boolean;
 export function getSkillTargets(
   state: ZeliosMatchState,
   unit: ZeliosUnit,
-  skillIndex: 0 | 1
+  skillIndex: number
 ): BoardPos[] {
   const check = canUseSkill(unit, skillIndex);
   if (!check.ok) return [];
@@ -578,7 +578,7 @@ export function getSkillTargets(
 export function getBlockedLoSTiles(
   state: ZeliosMatchState,
   unit: ZeliosUnit,
-  mode: "move" | "attack" | "skill-0" | "skill-1" | "pet" | "item"
+  mode: "move" | "attack" | "skill-0" | "skill-1" | "skill-2" | "skill-3" | "pet" | "item"
 ): BoardPos[] {
   if (!unit.alive || mode === "move" || mode === "item" || mode === "pet") return [];
 
@@ -590,7 +590,7 @@ export function getBlockedLoSTiles(
     minRange = 1;
     maxRange = unit.basicAttackRange;
   } else {
-    const idx: 0 | 1 = mode === "skill-0" ? 0 : 1;
+    const idx = Number(mode.replace("skill-", "")) || 0;
     const skill = unit.skills[idx];
     if (!skill) return [];
     minRange = skill.minRange;
@@ -621,7 +621,7 @@ export function getBlockedLoSTiles(
 export function getRangeFootprintTiles(
   state: ZeliosMatchState,
   unit: ZeliosUnit,
-  mode: "move" | "attack" | "skill-0" | "skill-1" | "pet" | "item"
+  mode: "move" | "attack" | "skill-0" | "skill-1" | "skill-2" | "skill-3" | "pet" | "item"
 ): BoardPos[] {
   if (!unit.alive || mode === "move" || mode === "item") return [];
 
@@ -631,8 +631,8 @@ export function getRangeFootprintTiles(
   if (mode === "attack") {
     minRange = 1;
     maxRange = unit.basicAttackRange;
-  } else if (mode === "skill-0" || mode === "skill-1") {
-    const idx: 0 | 1 = mode === "skill-0" ? 0 : 1;
+  } else if (mode.startsWith("skill-")) {
+    const idx = Number(mode.replace("skill-", "")) || 0;
     const skill = unit.skills[idx];
     if (!skill) return [];
     minRange = skill.minRange;
@@ -686,12 +686,13 @@ function estimateRawDamage(
   state: ZeliosMatchState,
   attacker: ZeliosUnit,
   defender: ZeliosUnit,
-  damageType: "physical" | "magical",
+  damageType: "physical" | "magical" | "elemental",
   multiplier: number,
   flatBonus = 0
 ): { dmg: number; resonance: boolean; advantage: "super" | "resist" | "neutral" } {
-  const atkStat = damageType === "magical" ? attacker.matk : attacker.patk;
-  const rawDef = damageType === "magical" ? defender.mdef : defender.pdef;
+  const isElemental = damageType === "magical" || damageType === "elemental";
+  const atkStat = isElemental ? attacker.matk : attacker.patk;
+  const rawDef = isElemental ? defender.mdef : defender.pdef;
   const defMult = defender.status.defBreakTurns > 0 ? 0.7 : 1.0;
   const defStat = rawDef * defMult;
 
@@ -811,7 +812,7 @@ function applyPush(
 
 export function previewZeliosAction(
   state: ZeliosMatchState,
-  mode: "move" | "attack" | "skill-0" | "skill-1" | "pet",
+  mode: "move" | "attack" | "skill-0" | "skill-1" | "skill-2" | "skill-3" | "pet",
   unit: ZeliosUnit,
   target: BoardPos
 ): ZeliosPreview | null {
@@ -851,8 +852,8 @@ export function previewZeliosAction(
     };
   }
 
-  if (mode === "skill-0" || mode === "skill-1") {
-    const idx: 0 | 1 = mode === "skill-0" ? 0 : 1;
+  if (mode.startsWith("skill-")) {
+    const idx = Number(mode.replace("skill-", "")) || 0;
     const skill: ZeliosSkill | undefined = unit.skills[idx];
     if (!skill) return null;
     const valid = getSkillTargets(state, unit, idx).some((p) => samePos(p, target));
@@ -927,14 +928,14 @@ function advanceTurn(state: ZeliosMatchState): void {
       nextUnit.inertiaSteps = 0;
       nextUnit.inertiaDir = null;
 
-      // Regenerar pulso
+      // Regenerar energía Zodia (escala según zodiaRegen + runas puras)
       const tile = getTileEffect(state, nextUnit.pos);
-      let gain = 1;
+      let gain = Math.max(1, Number(nextUnit.zodiaRegen ?? 1));
       if (tile?.kind === "zodia_pure") gain += 1;
       if (nextUnit.status.stunned) {
         gain = 0;
         nextUnit.status.stunned = false;
-        pushLog(state, `${nextUnit.name} sufre interferencia y pierde pulso.`, "astral", nextUnit.name);
+        pushLog(state, `${nextUnit.name} sufre interferencia y no regenera Zodia.`, "astral", nextUnit.name);
       }
       nextUnit.pulso = clamp(nextUnit.pulso + gain, 0, nextUnit.maxPulso);
       return;

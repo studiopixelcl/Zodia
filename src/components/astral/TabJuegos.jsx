@@ -253,7 +253,7 @@ export const TabJuegos = ({ profile, onGameActiveChange }) => {
                   ZELIOS · CRÓNICAS TÁCTICAS
                 </h5>
                 <p className="text-xs text-gray-200 font-light mt-1 mb-4 leading-relaxed">
-                  RPG táctico por turnos con Línea de Visión, Placaje/Huida, Taller de Dax, Laboratorio 7×7–9×9 y 5 capítulos de historia.
+                  RPG táctico unificado con Mapa Estelar de 12 Casas, energía Zodia regenerativa, daño Físico vs. Elemental, Línea de Visión, Taller de Dax y 2→4 hechizos progresivos.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2">

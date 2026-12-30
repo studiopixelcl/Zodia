@@ -56,6 +56,8 @@ import { CosmicForgeModal } from "@/src/components/astral/rpg/CosmicForgeModal";
 import { DailyRewardsModal } from "@/src/components/astral/rpg/DailyRewardsModal";
 import PetSanctuaryModal from "@/src/components/astral/rpg/PetSanctuaryModal";
 import { ZELIOS_CHAPTERS } from "@/src/zelios/chapters";
+import { ZELIOS_STAR_MAP, formatDamageCategory, getUnlockedSpellSlots } from "@/src/zelios/star-map";
+import { ZELIOS_TUTORIAL_STEPS, CHAPTER_1_LORE_DIALOGUES } from "@/src/zelios/tutorials";
 import { chooseZeliosAiAction } from "@/src/zelios/ai";
 import {
   applyZeliosAction,
@@ -131,6 +133,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
   const [turnTimerSec, setTurnTimerSec] = useState(30);
   const [timeLeft, setTimeLeft] = useState(30);
   const [showItemBar, setShowItemBar] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [tutorialStep, setTutorialStep] = useState(0);
   const [rewardResult, setRewardResult] = useState<ChapterRewardResult | null>(null);
   const [victoryMeta, setVictoryMeta] = useState<{
     firstWinBonus: boolean;
@@ -687,6 +691,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
       else if (key === "a") setMode("attack");
       else if (key === "1") setMode("skill-0");
       else if (key === "2") setMode("skill-1");
+      else if (key === "3" && activeUnit.skills[2]) setMode("skill-2");
+      else if (key === "4" && activeUnit.skills[3]) setMode("skill-3");
       else if (key === "p") setMode("pet");
       else if (key === "i") setShowItemBar((v) => !v);
       else if (key === "x") {
@@ -725,6 +731,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
     if (mode === "attack") return getBasicAttackTargets(match, activeUnit);
     if (mode === "skill-0") return getSkillTargets(match, activeUnit, 0);
     if (mode === "skill-1") return getSkillTargets(match, activeUnit, 1);
+    if (mode === "skill-2") return getSkillTargets(match, activeUnit, 2);
+    if (mode === "skill-3") return getSkillTargets(match, activeUnit, 3);
     if (mode === "pet") return getPetTargets(match, activeUnit);
     return [];
   }, [match, activeUnit, isPlayerControlledTurn, mode]);
@@ -755,8 +763,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
           executeAction({ type: "attack", unitId: activeUnit.id, target: pos });
           setMode("move");
         }
-      } else if (mode === "skill-0" || mode === "skill-1") {
-        const idx: 0 | 1 = mode === "skill-0" ? 0 : 1;
+      } else if (mode.startsWith("skill-")) {
+        const idx = Number(mode.replace("skill-", "")) || 0;
         if (targetTiles.some((p) => p.x === pos.x && p.y === pos.y)) {
           executeAction({ type: "skill", unitId: activeUnit.id, skillIndex: idx, target: pos });
           setMode("move");
@@ -1157,75 +1165,174 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 </button>
                 <div className="text-right">
                   <h2 className="text-sm font-black uppercase tracking-widest text-cyan-200">
-                    Campaña · Crónicas de Zodia
+                    Mapa Estelar · 12 Casas Zodiacales
                   </h2>
                   <span className="text-xs text-slate-400">
-                    {clearedIds.length} / {ZELIOS_CHAPTERS.length} completados
+                    {clearedIds.length} / {ZELIOS_CHAPTERS.length} activas · {ZELIOS_STAR_MAP.length} Casas totales · Ranuras de hechizo: {getUnlockedSpellSlots(Number(hero?.level || 1))}/4
                   </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-                {ZELIOS_CHAPTERS.map((chapter) => {
-                  const cleared = clearedIds.includes(chapter.id);
+              {/* Diálogo breve de apertura sobre energía Zodia */}
+              <div className="rounded-2xl border border-cyan-400/25 bg-[#061124]/80 p-3.5 text-xs text-slate-200 space-y-1.5">
+                {CHAPTER_1_LORE_DIALOGUES.map((d) => (
+                  <p key={d.speaker} className="leading-snug">
+                    <strong className="text-cyan-300">{d.speaker}</strong>{" "}
+                    <span className="text-[10px] text-slate-400">({d.role}):</span> “{d.text}”
+                  </p>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTutorialStep(0);
+                    setShowTutorial(true);
+                  }}
+                  className="mt-1 inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/20"
+                >
+                  ? Ver micro-tutorial (PM · Zodia · Físico/Elemental)
+                </button>
+              </div>
+
+              {/* Mapa Estelar 12 Casas */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {ZELIOS_STAR_MAP.map((house) => {
+                  const chapter = house.chapterId
+                    ? ZELIOS_CHAPTERS.find((c) => c.id === house.chapterId) || null
+                    : null;
+                  const cleared = Boolean(house.chapterId && clearedIds.includes(house.chapterId));
+                  const unlocked = Boolean(chapter) && (house.number === 1 || clearedIds.length >= house.requiredClearedHouses || cleared);
+
                   return (
                     <div
-                      key={chapter.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#070f1d]/90 p-4 transition hover:border-cyan-400/50 hover:bg-[#0a162b]"
+                      key={house.number}
+                      className={`group flex flex-col justify-between rounded-2xl border p-4 transition ${
+                        chapter && unlocked
+                          ? "border-cyan-400/35 bg-[#070f1d]/90 hover:border-cyan-300/70 hover:bg-[#0a162b]"
+                          : "border-white/[0.08] bg-[#060b14]/65 opacity-80"
+                      }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                            Capítulo {chapter.number} · Nv.{chapter.recommendedLevel}
+                            {house.glyph} Casa {house.number} · {house.sign} · Nv.{house.recommendedLevel}
                           </span>
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${DIFF_COLORS[chapter.difficulty]}`}
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              chapter
+                                ? cleared
+                                  ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                                  : unlocked
+                                    ? DIFF_COLORS[chapter.difficulty]
+                                    : "border-slate-500/40 bg-slate-800/50 text-slate-300"
+                                : "border-violet-400/25 bg-violet-500/10 text-violet-200"
+                            }`}
                           >
-                            {chapter.difficulty}
+                            {chapter ? (cleared ? "Purificada" : unlocked ? chapter.difficulty : "Bloqueada") : "Pronto"}
                           </span>
                         </div>
 
-                        <h3 className="mt-2 flex items-center gap-2 text-base font-bold text-white group-hover:text-cyan-200">
-                          <span>{chapter.title}</span>
-                          {cleared && (
-                            <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
-                          )}
+                        <h3 className="mt-2 flex items-center gap-2 text-base font-bold text-white">
+                          <span>{house.title}</span>
+                          {cleared && <Trophy className="h-4 w-4 shrink-0 text-amber-400" />}
                         </h3>
-                        <p className="text-[11px] font-medium text-cyan-300/80">{chapter.location}</p>
-                        <p className="mt-2 text-xs leading-relaxed text-slate-300">{chapter.excerpt}</p>
+                        <p className="text-[11px] font-medium text-cyan-300/80">{house.location}</p>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-300">{house.lore}</p>
 
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {chapter.enemies.map((e) => (
-                            <span
-                              key={e.id}
-                              className="rounded-md border border-rose-400/25 bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-200"
-                            >
-                              {e.isBoss ? "♛ " : ""}
-                              {e.name}
-                            </span>
-                          ))}
-                        </div>
+                        {chapter && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {chapter.enemies.map((e) => (
+                              <span
+                                key={e.id}
+                                className="rounded-md border border-rose-400/25 bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-200"
+                              >
+                                {e.isBoss ? "♛ " : ""}
+                                {e.name}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-                        <div className="text-[10px] text-slate-300">
-                          <span className="font-bold text-cyan-300">+{chapter.rewards.exp} EXP</span> ·{" "}
-                          <span className="font-bold text-amber-300">
-                            +{chapter.rewards.polvoEstelar} ✦
+                        {chapter ? (
+                          <>
+                            <div className="text-[10px] text-slate-300">
+                              <span className="font-bold text-cyan-300">+{chapter.rewards.exp} EXP</span> ·{" "}
+                              <span className="font-bold text-amber-300">+{chapter.rewards.polvoEstelar} ✦</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => startChapter(chapter)}
+                              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-3.5 py-2 text-xs font-extrabold uppercase tracking-wider text-black transition hover:brightness-110"
+                            >
+                              {cleared ? "Rejugar" : "Desplegar"} <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">
+                            Se desbloquea al completar la Casa {house.number - 1} en próxima temporada.
                           </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => startChapter(chapter)}
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-3.5 py-2 text-xs font-extrabold uppercase tracking-wider text-black transition hover:brightness-110"
-                        >
-                          Desplegar <ChevronRight className="h-3.5 w-3.5" />
-                        </button>
+                        )}
                       </div>
                     </div>
                   );
                 })}
               </div>
+
+              {/* Micro-Tutorial interactivo */}
+              {showTutorial && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+                  <div className="w-full max-w-md space-y-4 rounded-3xl border border-cyan-400/40 bg-[#081020] p-5 shadow-2xl">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-200">
+                        {ZELIOS_TUTORIAL_STEPS[tutorialStep].tag} · {tutorialStep + 1}/{ZELIOS_TUTORIAL_STEPS.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowTutorial(false)}
+                        className="rounded-lg bg-white/10 px-2.5 py-1 text-xs text-slate-200"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-bold text-white">
+                        {ZELIOS_TUTORIAL_STEPS[tutorialStep].title}
+                      </h3>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                        {ZELIOS_TUTORIAL_STEPS[tutorialStep].description}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-2">
+                      <button
+                        type="button"
+                        disabled={tutorialStep === 0}
+                        onClick={() => setTutorialStep((s) => Math.max(0, s - 1))}
+                        className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 disabled:opacity-40"
+                      >
+                        Anterior
+                      </button>
+                      {tutorialStep < ZELIOS_TUTORIAL_STEPS.length - 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setTutorialStep((s) => s + 1)}
+                          className="rounded-xl bg-cyan-400 px-4 py-2 text-xs font-black text-black"
+                        >
+                          Siguiente
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowTutorial(false)}
+                          className="rounded-xl bg-emerald-400 px-4 py-2 text-xs font-black text-black"
+                        >
+                          ¡Entendido!
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1683,12 +1790,13 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                 blockedLoSTiles.some((p) => p.x === hoveredTile.x && p.y === hoveredTile.y)
                 ? "✕ Sin línea de visión (un obstáculo o unidad bloquea el tiro)"
                 : mode === "attack"
-                  ? `${activeUnit.basicAttackName} · Alc. 1–${activeUnit.basicAttackRange} · 0P · Requiere LdV`
-                  : mode === "skill-0" || mode === "skill-1"
+                  ? `${activeUnit.basicAttackName} · ${formatDamageCategory(activeUnit.basicAttackType)} · Alc. 1–${activeUnit.basicAttackRange} · 0 Zodia · Requiere LdV`
+                  : mode.startsWith("skill-")
                     ? (() => {
-                        const sk = activeUnit.skills[mode === "skill-0" ? 0 : 1];
+                        const sIdx = Number(mode.replace("skill-", "")) || 0;
+                        const sk = activeUnit.skills[sIdx];
                         return sk
-                          ? `${sk.name} · Alc. ${sk.minRange}–${sk.maxRange} · ${sk.pulsoCost}P · ${
+                          ? `${sk.name} · ${formatDamageCategory(sk.damageType)} · Alc. ${sk.minRange}–${sk.maxRange} · ${sk.pulsoCost} Zodia · ${
                               sk.requiresLoS === false ? "Ignora LdV" : "Requiere LdV"
                             } · ${sk.description}`
                           : "";
@@ -1696,8 +1804,8 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
                     : mode === "pet" && activeUnit.petSkill
                       ? `${activeUnit.petSkill.emoji} ${activeUnit.petSkill.name} · ${activeUnit.petSkill.description}`
                       : getMoveTacklePenalty(match, activeUnit) > 0
-                        ? `⚠ Placado en cuerpo a cuerpo (-1 PM extra al huir) · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso}`
-                        : `Turno de ${activeUnit.name} (${ELEMENT_ICON[activeUnit.element]} ${activeUnit.element}) · ${activeUnit.deriva} PM · Pulso ${activeUnit.pulso}/${activeUnit.maxPulso}`
+                        ? `⚠ Placado (-1 PM extra al huir) · Zodia ${activeUnit.pulso}/${activeUnit.maxPulso} (+${activeUnit.zodiaRegen ?? 1}/t)`
+                        : `Turno de ${activeUnit.name} (${ELEMENT_ICON[activeUnit.element]} ${activeUnit.element}) · ${activeUnit.deriva} PM · Zodia ${activeUnit.pulso}/${activeUnit.maxPulso} (+${activeUnit.zodiaRegen ?? 1}/t)`
               : autoPlay
                 ? "Auto-Batalla activa…"
                 : "Turno del Imperio…"}
@@ -1779,7 +1887,7 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             {activeUnit?.skills[0]?.shortLabel || "Skill 1"}
           </span>
           <span className="font-mono text-[9px] text-slate-400">
-            {activeUnit?.skills[0]?.pulsoCost || 0}P [1]
+            {activeUnit?.skills[0]?.pulsoCost || 0}Z [1]
           </span>
         </button>
 
@@ -1802,9 +1910,51 @@ export function ZeliosGame({ profile, onHeroUpdated }: ZeliosGameProps) {
             {activeUnit?.skills[1]?.shortLabel || "Skill 2"}
           </span>
           <span className="font-mono text-[9px] text-slate-400">
-            {activeUnit?.skills[1]?.pulsoCost || 0}P [2]
+            {activeUnit?.skills[1]?.pulsoCost || 0}Z [2]
           </span>
         </button>
+
+        {activeUnit?.skills[2] && (
+          <button
+            type="button"
+            disabled={!isPlayerControlledTurn || !canUseSkill(activeUnit, 2).ok}
+            onClick={() => setMode("skill-2")}
+            className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+              mode === "skill-2"
+                ? "border-cyan-400 bg-cyan-500/25 text-white"
+                : `${ELEMENT_BORDER[activeUnit.element]} bg-[#071120] text-slate-200 hover:border-cyan-400/60`
+            }`}
+          >
+            <ElementIcon element={activeUnit.element} size={18} />
+            <span className="mt-0.5 max-w-full truncate text-[11px] font-bold">
+              {activeUnit.skills[2].shortLabel}
+            </span>
+            <span className="font-mono text-[9px] text-slate-400">
+              {activeUnit.skills[2].pulsoCost}Z [3]
+            </span>
+          </button>
+        )}
+
+        {activeUnit?.skills[3] && (
+          <button
+            type="button"
+            disabled={!isPlayerControlledTurn || !canUseSkill(activeUnit, 3).ok}
+            onClick={() => setMode("skill-3")}
+            className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-2 text-center transition disabled:opacity-40 sm:min-h-[72px] ${
+              mode === "skill-3"
+                ? "border-amber-400 bg-amber-500/25 text-white"
+                : `${ELEMENT_BORDER[activeUnit.element]} bg-[#071120] text-slate-200 hover:border-amber-400/60`
+            }`}
+          >
+            <ElementIcon element={activeUnit.element} size={18} />
+            <span className="mt-0.5 max-w-full truncate text-[11px] font-bold">
+              {activeUnit.skills[3].shortLabel}
+            </span>
+            <span className="font-mono text-[9px] text-slate-400">
+              {activeUnit.skills[3].pulsoCost}Z [4]
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
