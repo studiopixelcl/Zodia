@@ -25,6 +25,8 @@ export async function GET(request) {
   const maxDistParam = searchParams.get('maxDist')?.toLowerCase() || 'todos';
   const locationScope = searchParams.get('locationScope')?.toLowerCase() || 'todos'; // 'todos' | 'ciudad'
   const onlyPhotos = searchParams.get('onlyPhotos') === '1';
+  const lifePathFilter = parseInt(searchParams.get('lifePath') || '0', 10) || 0;
+  const interestFilter = searchParams.get('interest')?.trim().toLowerCase() || '';
   const minAge = parseInt(searchParams.get('minAge') || '18', 10);
   const maxAge = parseInt(searchParams.get('maxAge') || '99', 10);
 
@@ -138,6 +140,7 @@ export async function GET(request) {
           AND u.id NOT LIKE 'candidate_%'
           AND u.id NOT LIKE 'guide_%'
           AND u.id != 'zodia_bot'
+          AND u.id != 'zodia_oficial'
           AND u.id != 'admin_zodia'
           AND (u.email IS NULL OR u.email NOT LIKE '%@zodia.eter')
           AND u.id != 'tuner_bot_spam'
@@ -279,6 +282,16 @@ export async function GET(request) {
 
   if (signFilter && signFilter !== 'todos') {
     resonances = resonances.filter(r => r.sign?.toLowerCase() === signFilter);
+  }
+
+  if (lifePathFilter > 0) {
+    resonances = resonances.filter(r => Number(r.path) === lifePathFilter);
+  }
+
+  if (interestFilter) {
+    resonances = resonances.filter(r =>
+      Array.isArray(r.interests) && r.interests.some(i => String(i).toLowerCase().includes(interestFilter))
+    );
   }
 
   if (intentFilter && intentFilter !== 'todos') {

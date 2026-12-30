@@ -9,7 +9,7 @@ import {
   MapPin, Heart, Plus, Trash2, X, Check, Camera, Image as ImageIcon,
   Sparkles, Info, BookOpen, UserCheck, Zap, Eye, Maximize2, Sun, Moon,
   Video, Play, Film, UploadCloud, Loader2, Calendar, AlertTriangle, ChevronRight, LogOut,
-  CheckCircle2, EyeOff, ShieldCheck, ArrowLeft, LifeBuoy
+  CheckCircle2, EyeOff, ShieldCheck, ArrowLeft, LifeBuoy, Sliders, Volume2, VolumeX, Award
 } from 'lucide-react';
 import { ElementIcon } from '../ui/ElementIcon';
 import {
@@ -27,6 +27,8 @@ import { AstralPortalModal } from './AstralPortalModal';
 import { ViewportPortal } from '../ui/ViewportPortal';
 import { SupportTicketModal } from '../ui/SupportTicketModal';
 import { showAppToast } from '../ui/ToastProvider';
+import { toggle432HzDrone, is432HzDronePlaying } from '../../lib/sound-effects';
+import { getGamificationStats } from '../../lib/gamification';
 import { MediaCropperModal } from '../ui/MediaCropperModal';
 import { VideoCropperModal } from '../ui/VideoCropperModal';
 import { MandalaAstral } from './MandalaAstral';
@@ -66,7 +68,21 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
   // Estados de edición del perfil social
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen]     = useState(false);
+  const [ambientEnabled, setAmbientEnabled]   = useState(false);
+  const [regionPref, setRegionPref]           = useState('es-CL');
+  const [streakDays, setStreakDays]           = useState(1);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      setAmbientEnabled(is432HzDronePlaying() || localStorage.getItem('zodia_ambient_audio_enabled') === '1');
+      const savedRegion = localStorage.getItem('zodia_region_pref');
+      if (savedRegion) setRegionPref(savedRegion);
+      const stats = getGamificationStats();
+      setStreakDays(Number(stats?.streak || 1));
+    } catch {}
+  }, []);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState(null);
 
   // Campos editables
@@ -719,6 +735,23 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
 
               <button
                 type="button"
+                onClick={() => openSection('ajustes')}
+                className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-violet-500/12 border border-violet-400/25 flex items-center justify-center text-violet-200 shrink-0 group-hover:scale-105 transition-transform">
+                  <Sliders size={20} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-white">Ajustes & Trofeos</h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    Audio ambiental, región, insignias y documentos legales
+                  </p>
+                </div>
+                <ChevronRight size={18} className="text-slate-500 group-hover:text-violet-300 group-hover:translate-x-0.5 transition shrink-0" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setIsSupportOpen(true)}
                 className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition group"
               >
@@ -771,6 +804,7 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                 {profileSection === 'astral' && 'Carta & Numerología'}
                 {profileSection === 'extras' && 'Pasaporte & Hoy'}
                 {profileSection === 'seguridad' && 'Privacidad & Verificación'}
+                {profileSection === 'ajustes' && 'Ajustes & Trofeos'}
               </span>
               <span className="text-[11px] text-slate-400">
                 {editName || user?.name} · {userSign}
@@ -1486,6 +1520,120 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
         </div>
       )}
 
+      {/* ── 9. SECCIÓN DE AJUSTES GLOBALES, AUDIO AMBIENTAL Y TROFEOS ── */}
+      {profileSection === 'ajustes' && (
+        <div className="space-y-4 animate-fadeIn pb-8">
+          {/* Trofeos y Títulos */}
+          <div className="glass-panel p-5 rounded-3xl space-y-3">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Award size={17} className="text-amber-300" /> Trofeos & Títulos
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+              {[
+                { id: 'founder', title: 'Fundador', desc: 'Marcha Blanca', unlocked: true },
+                { id: 'verified', title: 'Verificado', desc: 'Identidad estelar', unlocked: isVerified },
+                { id: 'streak3', title: 'Constancia', desc: 'Racha ≥ 3 días', unlocked: streakDays >= 3 },
+                { id: 'streak7', title: 'Llama Astral', desc: 'Racha ≥ 7 días', unlocked: streakDays >= 7 },
+                { id: 'plus', title: 'Zodia+', desc: 'Pase opcional', unlocked: profile?.plan_tier === 'plus' },
+                { id: 'prompts', title: 'Autenticidad', desc: 'Prompts activos', unlocked: editPrompts.length > 0 }
+              ].map((t) => (
+                <div
+                  key={t.id}
+                  className={`p-3 rounded-2xl border space-y-0.5 ${
+                    t.unlocked
+                      ? 'bg-amber-500/10 border-amber-400/35 text-amber-100'
+                      : 'bg-white/[0.02] border-white/[0.06] text-slate-500 opacity-70'
+                  }`}
+                >
+                  <span className="font-bold block text-[11px]">{t.unlocked ? '★ ' : '○ '}{t.title}</span>
+                  <span className="text-[10px] block">{t.desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Audio ambiental persistente & Región */}
+          <div className="glass-panel p-5 rounded-3xl space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  {ambientEnabled ? <Volume2 size={16} className="text-cyan-300" /> : <VolumeX size={16} className="text-slate-400" />}
+                  <span>Audio Ambiental 432Hz</span>
+                </h4>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Guarda tu preferencia de sonido relajante al navegar en Zodia.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !ambientEnabled;
+                  setAmbientEnabled(next);
+                  try { localStorage.setItem('zodia_ambient_audio_enabled', next ? '1' : '0'); } catch {}
+                  if (is432HzDronePlaying() !== next) {
+                    toggle432HzDrone();
+                  }
+                  showAppToast(next ? 'Audio 432Hz activado y guardado' : 'Audio ambiental silenciado', 'info', 2500);
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer shrink-0 ${
+                  ambientEnabled
+                    ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                    : 'bg-white/[0.05] border-white/10 text-slate-300'
+                }`}
+              >
+                {ambientEnabled ? 'Activo' : 'Silencio'}
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between gap-3">
+              <div>
+                <h4 className="text-xs font-bold text-white">Región / Idioma</h4>
+                <p className="text-[10px] text-slate-400">Formato de fechas y voz de lectura</p>
+              </div>
+              <select
+                value={regionPref}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRegionPref(val);
+                  try { localStorage.setItem('zodia_region_pref', val); } catch {}
+                  showAppToast('Preferencia regional guardada', 'success', 2000);
+                }}
+                className="rounded-xl bg-black/60 border border-white/10 px-3 py-2 text-xs text-white focus:border-cyan-400 outline-none"
+              >
+                <option value="es-CL">Chile (es-CL)</option>
+                <option value="es-AR">Argentina (es-AR)</option>
+                <option value="es-MX">México (es-MX)</option>
+                <option value="es-ES">España (es-ES)</option>
+              </select>
+            </div>
+
+            <div className="pt-3 border-t border-white/[0.07] flex flex-wrap gap-2 text-[11px]">
+              <a href="/zodia/terminos" className="px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 text-slate-300 hover:text-cyan-200">Términos</a>
+              <a href="/zodia/privacidad" className="px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 text-slate-300 hover:text-cyan-200">Privacidad</a>
+              <a href="/zodia/normas" className="px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 text-slate-300 hover:text-cyan-200">Normas</a>
+            </div>
+          </div>
+
+          {/* Pausa / Privacidad de cuenta */}
+          <div className="glass-panel p-5 rounded-3xl flex items-center justify-between gap-3">
+            <div>
+              <h4 className="text-xs font-bold text-white">Pausar visibilidad en Conectar</h4>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {isGhostMode ? 'Tu cuenta está en pausa (reversible).' : 'Oculta tu tarjeta sin perder tus chats.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isTogglingGhost}
+              onClick={handleToggleGhostMode}
+              className="px-3.5 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/35 text-xs font-bold text-purple-200 shrink-0 cursor-pointer"
+            >
+              {isGhostMode ? 'Reactivar' : 'Pausar'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ── MODAL DE PREVISUALIZACIÓN PÚBLICA (PORTAL CENTRADO AISLADO) ── */}
       <AstralPortalModal
         isOpen={isPublicPreviewOpen}
@@ -1879,7 +2027,10 @@ export const TabEspejo = ({ profile, user, avatarSrc, onAvatarChange, onNavigate
                   {[
                     { id: 'mujer', label: 'Mujer' },
                     { id: 'hombre', label: 'Hombre' },
-                    { id: 'no_binario', label: 'Otro' }
+                    { id: 'no_binario', label: 'No binario' },
+                    { id: 'fluido', label: 'Fluido' },
+                    { id: 'otro', label: 'Otro' },
+                    { id: 'prefiero_no', label: 'Omitir' }
                   ].map((opt) => (
                     <button
                       key={opt.id}

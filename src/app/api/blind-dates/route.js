@@ -146,6 +146,7 @@ async function findOptInCandidate(db, activeId, rawId, myEmail, myProfile) {
       AND u.id NOT LIKE 'candidate_%'
       AND u.id NOT LIKE 'guide_%'
       AND u.id != 'zodia_bot'
+      AND u.id != 'zodia_oficial'
     LIMIT 40
   `).bind(activeId, rawId, myEmail).all();
 

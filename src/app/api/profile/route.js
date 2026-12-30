@@ -7,6 +7,7 @@ import { parseAstralPrompts } from '../../../lib/dating';
 import { sendWelcomeEmail } from '../../../lib/resend';
 import { ensureDatabaseSchema } from '../../../lib/db-init';
 import { TERMS_VERSION } from '../../../lib/site-config';
+import { ensureOfficialWelcome } from '../../../lib/official-account';
 
 export const runtime = 'edge';
 
@@ -92,7 +93,8 @@ export async function GET(request) {
       SELECT
         p.*,
         COALESCE(NULLIF(u.nombre_actual, ''), NULLIF(u.nombre_completo, ''), NULLIF(u.name, ''), u.email, 'Sintonizador') AS user_name,
-        COALESCE(u.avatar_url, u.image) AS user_image
+        COALESCE(u.avatar_url, u.image) AS user_image,
+        COALESCE(u.plan_tier, 'free') AS plan_tier
       FROM astral_profiles p
       LEFT JOIN users u ON u.id = p.user_id
       WHERE p.user_id = ? 
@@ -213,7 +215,7 @@ export async function POST(request) {
   const acceptedTermsVer = acceptedTerms ? String(termsVersion || TERMS_VERSION).slice(0, 32) : '';
   const cleanBlindOptIn = blind_date_opt_in !== undefined ? (blind_date_opt_in ? 1 : 0) : undefined;
   const cleanPromptsStr = prompts !== undefined ? JSON.stringify(parseAstralPrompts(prompts)) : undefined;
-  const ALLOWED_GENDERS = new Set(['', 'mujer', 'hombre', 'no_binario']);
+  const ALLOWED_GENDERS = new Set(['', 'mujer', 'hombre', 'no_binario', 'fluido', 'otro', 'prefiero_no']);
   const ALLOWED_SEEKING = new Set(['todos', 'mujeres', 'hombres']);
   const cleanGender = gender !== undefined ? (ALLOWED_GENDERS.has(String(gender).toLowerCase()) ? String(gender).toLowerCase() : '') : undefined;
   const cleanSeeking = seeking !== undefined ? (ALLOWED_SEEKING.has(String(seeking).toLowerCase()) ? String(seeking).toLowerCase() : 'todos') : undefined;
@@ -417,6 +419,11 @@ export async function POST(request) {
       } catch (mailErr) {
         console.warn('[Resend Welcome Email Error]:', mailErr.message);
       }
+    }
+
+    // Enviar mensaje oficial de bienvenida una sola vez al completar onboarding legal
+    if (db && (wasWithoutDob || acceptedTermsVer)) {
+      await ensureOfficialWelcome(db, actualUserId, name || userName, astralProfile.sign, astralProfile.element);
     }
 
     const res = NextResponse.json({

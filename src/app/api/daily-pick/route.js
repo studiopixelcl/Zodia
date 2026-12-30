@@ -97,6 +97,7 @@ export async function GET(request) {
         AND u.id NOT LIKE 'candidate_%'
         AND u.id NOT LIKE 'guide_%'
         AND u.id != 'zodia_bot'
+        AND u.id != 'zodia_oficial'
         AND u.id != 'admin_zodia'
         AND (u.email IS NULL OR u.email NOT LIKE '%@zodia.eter')
         AND COALESCE(u.status, 'active') = 'active'

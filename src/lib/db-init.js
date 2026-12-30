@@ -61,6 +61,7 @@ export async function ensureDatabaseSchema(db) {
     "ALTER TABLE users ADD COLUMN last_seen_at DATETIME",
     "ALTER TABLE users ADD COLUMN accepted_terms_at DATETIME",
     "ALTER TABLE users ADD COLUMN accepted_terms_version TEXT DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN plan_tier TEXT DEFAULT 'free'",
 
     // 3. Tabla resonances
     `CREATE TABLE IF NOT EXISTS resonances (

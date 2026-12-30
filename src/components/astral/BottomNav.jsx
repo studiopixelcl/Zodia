@@ -7,7 +7,7 @@ export const BottomNav = ({ activeTab, setActiveTab, unreadMatchesCount = 0 }) =
     <div className="relative p-0.5 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-cyan-400/20 via-violet-400/20 to-sky-400/20 shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
       <div className="flex justify-around items-center px-1 py-1 rounded-[15px] sm:rounded-[22px] bg-[#080c18]/65 border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
         {[
-          { id: 'eter',     icon: <Flame size={17} className="sm:w-[19px] sm:h-[19px]" />,     label: 'Citas'    },
+          { id: 'eter',     icon: <Flame size={17} className="sm:w-[19px] sm:h-[19px]" />,     label: 'Conectar' },
           { id: 'vinculos', icon: <Heart size={17} className="sm:w-[19px] sm:h-[19px]" />,     label: 'Matches'  },
           { id: 'feed',     icon: <Sparkles size={17} className="sm:w-[19px] sm:h-[19px]" />,  label: 'Muro'     },
           { id: 'oraculo',  icon: <BookOpen size={17} className="sm:w-[19px] sm:h-[19px]" />,  label: 'Lecturas' },

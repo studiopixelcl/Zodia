@@ -61,6 +61,8 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   const [selectedIntent, setSelectedIntent] = useState('Todos');
   const [minAffinity, setMinAffinity] = useState(0);
   const [selectedLocationScope, setSelectedLocationScope] = useState('Todos'); // 'Todos' | 'ciudad'
+  const [selectedLifePath, setSelectedLifePath] = useState('Todos');
+  const [selectedInterest, setSelectedInterest] = useState('');
   const [onlyRealPhotos, setOnlyRealPhotos] = useState(false);
   const [selectedAgeRange, setSelectedAgeRange] = useState('Todos'); // 'Todos' | '18-24' | '25-30' | '31-40' | '40+'
   const [showQuickFilters, setShowQuickFilters] = useState(false);
@@ -109,7 +111,7 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
   // Cargar candidatos con caché SWR instantánea (0 ms al volver a Citas) + refresco silencioso
   const fetchCandidates = async () => {
     const apiMode = viewMode === 'likes' ? 'likes' : (viewMode === 'radar' ? 'radar' : 'deck');
-    const cacheKey = `eter_${apiMode}_${selectedElement}_${selectedSign}_${selectedIntent}_${minAffinity}_${selectedLocationScope}_${onlyRealPhotos ? '1' : '0'}_${selectedAgeRange}${searchQuery.trim() ? `_${searchQuery.trim()}` : ''}`;
+    const cacheKey = `eter_${apiMode}_${selectedElement}_${selectedSign}_${selectedIntent}_${minAffinity}_${selectedLocationScope}_${selectedLifePath}_${selectedInterest}_${onlyRealPhotos ? '1' : '0'}_${selectedAgeRange}${searchQuery.trim() ? `_${searchQuery.trim()}` : ''}`;
     const cached = readSwrCache(cacheKey);
 
     if (cached && Array.isArray(cached) && cached.length > 0) {
@@ -130,6 +132,8 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
       if (searchQuery.trim()) params.append('search', searchQuery.trim());
       if (minAffinity > 0) params.append('minScore', minAffinity);
       if (selectedLocationScope === 'ciudad') params.append('locationScope', 'ciudad');
+      if (selectedLifePath !== 'Todos') params.append('lifePath', selectedLifePath);
+      if (selectedInterest.trim()) params.append('interest', selectedInterest.trim());
       if (onlyRealPhotos) params.append('onlyPhotos', '1');
       if (selectedAgeRange !== 'Todos') {
         if (selectedAgeRange === '18-24') { params.append('minAge', '18'); params.append('maxAge', '24'); }
@@ -167,7 +171,7 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
     if (viewMode !== 'likes') {
       fetchIncomingLikesCount();
     }
-  }, [viewMode, selectedElement, selectedSign, selectedIntent, minAffinity, selectedLocationScope, onlyRealPhotos, selectedAgeRange]);
+  }, [viewMode, selectedElement, selectedSign, selectedIntent, minAffinity, selectedLocationScope, selectedLifePath, selectedInterest, onlyRealPhotos, selectedAgeRange]);
 
   const fetchDailyPick = async () => {
     setLoadingDailyPick(true);
@@ -657,6 +661,41 @@ export const TabEter = ({ profile, onSyncUser, userAvatar }) => {
                 {onlyRealPhotos ? '✓ Solo foto real' : 'Solo foto real'}
               </button>
             </div>
+          </div>
+
+          {/* Filtros avanzados de Conectar: Signo, Camino de Vida e Interés */}
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/5">
+            <select
+              value={selectedSign}
+              onChange={(e) => setSelectedSign(e.target.value)}
+              className="rounded-lg bg-black/60 border border-white/10 px-2 py-1.5 text-[10px] text-white outline-none focus:border-cyan-400"
+              aria-label="Filtrar por signo"
+            >
+              <option value="Todos">Todos los signos</option>
+              {['Aries','Tauro','Géminis','Cáncer','Leo','Virgo','Libra','Escorpio','Sagitario','Capricornio','Acuario','Piscis'].map(s => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+
+            <select
+              value={selectedLifePath}
+              onChange={(e) => setSelectedLifePath(e.target.value)}
+              className="rounded-lg bg-black/60 border border-white/10 px-2 py-1.5 text-[10px] text-white outline-none focus:border-cyan-400"
+              aria-label="Filtrar por camino de vida"
+            >
+              <option value="Todos">Cualquier Camino</option>
+              {[1,2,3,4,5,6,7,8,9,11,22,33].map(n => (
+                <option key={n} value={String(n)}>Camino {n}</option>
+              ))}
+            </select>
+
+            <input
+              type="text"
+              value={selectedInterest}
+              onChange={(e) => setSelectedInterest(e.target.value)}
+              placeholder="Interés (ej. Música, Tarot...)"
+              className="col-span-2 rounded-lg bg-black/60 border border-white/10 px-2.5 py-1.5 text-[10px] text-white placeholder:text-gray-500 outline-none focus:border-cyan-400"
+            />
           </div>
 
           {/* Filtro por Rango de Edad */}

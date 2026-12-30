@@ -10,6 +10,7 @@ import {
 } from '../../lib/astrology';
 import { ZodiacBadge } from './ZodiacBadge';
 import { ElementIcon } from '../ui/ElementIcon';
+import { ReadingTTSButton } from '../ui/ReadingTTSButton';
 import { MandalaAstral } from './MandalaAstral';
 import { DailyTransits } from './DailyTransits';
 import { DailyCosmicCapsule } from './DailyCosmicCapsule';
@@ -183,6 +184,7 @@ export const TabOraculo = ({ profile }) => {
 
   // Período de pronóstico: 'diario' | 'semanal' | 'mensual' | 'anual'
   const [forecastPeriod, setForecastPeriod] = useState('diario');
+  const [dailyTopic, setDailyTopic] = useState('amor'); // 'amor' | 'dinero' | 'familia' | 'trabajo' | 'energia'
 
   // Datos base del perfil activo
   const userSign = profile?.sign || 'Aries';
@@ -201,6 +203,45 @@ export const TabOraculo = ({ profile }) => {
 
   // Pronóstico calculado
   const forecast = getTemporalForecast(userSign, userLifePath, forecastPeriod);
+
+  // Lectura diaria directa y personalizada por interés (Signo + Elemento + Camino de Vida + día)
+  const DAILY_TOPICS = [
+    { id: 'amor', label: 'Amor', icon: Heart },
+    { id: 'dinero', label: 'Dinero', icon: Coins },
+    { id: 'familia', label: 'Familia', icon: Shield },
+    { id: 'trabajo', label: 'Trabajo', icon: Briefcase },
+    { id: 'energia', label: 'Energía', icon: Sparkles }
+  ];
+  const daySeed = Math.floor(Date.now() / 86_400_000);
+  const dailyMessagesByTopic = {
+    amor: [
+      `Hoy ${userSign} (${userElement}) brilla cuando escucha con calma antes de responder. Con tu Camino ${userLifePath}, una conversación honesta abre espacio para una conexión más real.`,
+      `La energía de hoy favorece los gestos pequeños pero auténticos. Como ${userSign}, evita suponer y pregunta lo que sientes: la claridad atrae afinidad genuina.`,
+      `Buen día para bajar el ritmo y valorar quién suma paz a tu entorno. Tu lado ${userElement} te guiará para distinguir entre química pasajera y sintonía real.`
+    ],
+    dinero: [
+      `Para ${userSign}, hoy conviene priorizar decisiones prácticas y revisar gastos pequeños antes de comprometer algo nuevo. Tu número ${userLifePath} favorece el orden.`,
+      `Energía estable para planificar metas de mediano plazo. Evita compras impulsivas hoy; una pausa estratégica te dejará en mejor posición esta semana.`,
+      `Buen momento para ordenar acuerdos, presupuestos o ideas que pueden generar ingresos extra desde tus talentos naturales de ${userElement}.`
+    ],
+    familia: [
+      `Un mensaje corto o una llamada sin prisa puede fortalecer mucho un vínculo cercano hoy. Como ${userSign}, tu presencia vale más que cualquier consejo.`,
+      `Si hubo roces recientes, hoy el clima astral favorece la empatía y los acuerdos sencillos. Escucha sin ponerte a la defensiva y cuida tu propia calma.`,
+      `Día propicio para compartir una rutina simple con quienes te apoyan. Tu Camino ${userLifePath} invita a equilibrar el dar con el poner límites sanos.`
+    ],
+    trabajo: [
+      `Como ${userSign}, hoy destacas al cerrar una tarea pendiente antes de abrir tres nuevas. Tu enfoque ${userElement} te dará ventaja si eliminas distracciones.`,
+      `Buen día para proponer una mejora concreta o pedir feedback claro. Con Camino ${userLifePath}, la constancia hoy pesa más que la velocidad.`,
+      `Organiza tu jornada por prioridad real y delega lo que no depende de ti. Una conversación breve puede destrabar un proyecto que parecía detenido.`
+    ],
+    energia: [
+      `Tu cuerpo y tu mente piden ritmo consciente hoy. Como ${userElement}, alternar movimiento suave con 10 minutos de silencio recargará tu foco.`,
+      `Buen momento para soltar pendientes mentales que no dependen de ti hoy. Hidratarte, dormir a buena hora y bajar pantallas potenciarán la claridad de ${userSign}.`,
+      `Energía favorable para empezar un hábito pequeño y sostenido. Usa tu intuición de Camino ${userLifePath} para decir "no" a lo que hoy te desgasta.`
+    ]
+  };
+  const topicIdx = DAILY_TOPICS.findIndex((t) => t.id === dailyTopic);
+  const dailyReadingText = (dailyMessagesByTopic[dailyTopic] || dailyMessagesByTopic.amor)[(daySeed + topicIdx + Number(userLifePath || 1)) % 3];
 
   // Lectura del signo seleccionado
   const signReading = ZODIAC_COMPREHENSIVE_READINGS[selectedSign] || ZODIAC_COMPREHENSIVE_READINGS.Aries;
@@ -258,15 +299,55 @@ export const TabOraculo = ({ profile }) => {
               </div>
             </div>
 
-            {/* Acceso directo de 1 toque a la lectura de hoy */}
+            {/* Lectura del Día segmentada por interés + Audio TTS */}
+            <div className="relative z-10 mt-4 pt-3.5 border-t border-white/10 space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {DAILY_TOPICS.map((topic) => {
+                  const TIcon = topic.icon;
+                  const active = dailyTopic === topic.id;
+                  return (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      onClick={() => setDailyTopic(topic.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${
+                        active
+                          ? 'bg-cyan-400/20 border-cyan-300/60 text-cyan-100'
+                          : 'bg-black/35 border-white/10 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <TIcon size={12} />
+                      <span>{topic.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-2xl bg-black/40 border border-white/10 p-3.5 space-y-2.5">
+                <p className="text-xs sm:text-[13px] text-slate-100 leading-relaxed">
+                  {dailyReadingText}
+                </p>
+                <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-white/5">
+                  <ReadingTTSButton
+                    text={`Lectura de ${dailyTopic} para ${userSign}. ${dailyReadingText}`}
+                    label="Escuchar lectura"
+                  />
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    {userSign} · Camino {userLifePath}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Acceso directo de 1 toque a tránsitos completos */}
             <button
               type="button"
               onClick={() => openSectionDirect('transitos')}
-              className="relative z-10 mt-4 w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-[#05070e] font-black text-xs uppercase tracking-wider px-4 flex items-center justify-between hover:brightness-110 active:scale-[0.99] transition shadow-lg"
+              className="relative z-10 mt-3 w-full min-h-[44px] rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-[#05070e] font-black text-xs uppercase tracking-wider px-4 flex items-center justify-between hover:brightness-110 active:scale-[0.99] transition shadow-lg"
             >
               <span className="flex items-center gap-2">
                 <Compass size={16} />
-                <span>Ver mi lectura de hoy ({userSign})</span>
+                <span>Ver tránsitos completos de hoy</span>
               </span>
               <ChevronRight size={17} />
             </button>

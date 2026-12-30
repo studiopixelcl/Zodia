@@ -112,6 +112,16 @@ export default function Dashboard() {
     setStreakCount(stats.streak || 1);
     setIsDroneActive(is432HzDronePlaying());
 
+    // Reanudar audio ambiental 432Hz solo si el usuario lo dejó activado en Ajustes
+    const resumeAmbientIfWanted = () => {
+      try {
+        if (localStorage.getItem('zodia_ambient_audio_enabled') === '1' && !is432HzDronePlaying()) {
+          toggle432HzDrone();
+        }
+      } catch {}
+    };
+    window.addEventListener('pointerdown', resumeAmbientIfWanted, { once: true });
+
     const handleDroneEvent = (e) => {
       setIsDroneActive(e.detail?.isPlaying || false);
     };
@@ -123,6 +133,7 @@ export default function Dashboard() {
     setIsOffline(!isDeviceOnline());
 
     return () => {
+      window.removeEventListener('pointerdown', resumeAmbientIfWanted);
       window.removeEventListener('zodia-drone-change', handleDroneEvent);
       window.removeEventListener('online', updateOnline);
       window.removeEventListener('offline', updateOnline);

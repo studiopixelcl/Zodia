@@ -580,7 +580,10 @@ export default function WelcomePage() {
                     {[
                       { id: 'mujer', label: 'Mujer' },
                       { id: 'hombre', label: 'Hombre' },
-                      { id: 'no_binario', label: 'Otro' }
+                      { id: 'no_binario', label: 'No binario' },
+                      { id: 'fluido', label: 'Fluido' },
+                      { id: 'otro', label: 'Otro' },
+                      { id: 'prefiero_no', label: 'Omitir' }
                     ].map((opt) => (
                       <button
                         key={opt.id}
